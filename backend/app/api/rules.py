@@ -157,6 +157,13 @@ def create_rule(
         raise HTTPException(status_code=400, detail="duration_value must be non-negative")
 
     code = payload.rule_code.strip().upper()
+    if not code:
+        raise HTTPException(status_code=400, detail="rule_code cannot be empty")
+    if code == "CUSTOM":
+        raise HTTPException(
+            status_code=400,
+            detail="rule_code 'CUSTOM' is reserved for manually created deadlines",
+        )
     existing = session.exec(select(DeadlineRule).where(DeadlineRule.rule_code == code)).first()
     if existing is not None:
         raise HTTPException(status_code=409, detail=f"Rule code '{code}' already exists")

@@ -160,6 +160,21 @@ export function CalendarWorkbench() {
     return deadlineDetailQuery.data?.deadlines.find((d) => d.id === selectedEvent.record_id) ?? null;
   }, [deadlineDetailQuery.data, selectedEvent]);
 
+  const isPrivateDeadlineCase = useMemo(() => {
+    if (!selectedEvent || selectedEvent.source_type !== "deadline") return false;
+    const visibility =
+      deadlineDetailQuery.data?.case.visibility ??
+      (selectedEvent.case_id
+        ? (casesQuery.data ?? []).find((c) => c.id === selectedEvent.case_id)?.visibility
+        : undefined);
+    return visibility === "private";
+  }, [selectedEvent, deadlineDetailQuery.data, casesQuery.data]);
+
+  const activeUsers = useMemo(
+    () => (usersQuery.data ?? []).filter((u) => u.is_active),
+    [usersQuery.data]
+  );
+
   useEffect(() => {
     if (!activeDeadline) return;
     setNotifyTargetType(activeDeadline.notify_target_type);
@@ -225,19 +240,22 @@ export function CalendarWorkbench() {
   const quickConfirmTriageMut = useMutation({
     mutationFn: async (ev: CalendarEventItem) => {
       if (!ev.case_id) throw new Error("未关联案件，请前往收件箱选择案件后确认");
-      const triageItems: InboxTriageRead[] = await queryClient.fetchQuery({
-        queryKey: ["inbox", "items"],
-        queryFn: () => inboxApi.list({ limit: 500 }),
-      });
-      const triage = triageItems.find((it) => it.id === ev.record_id);
-      const p = triage?.extracted_payload ?? {};
+      let triage: InboxTriageRead;
+      try {
+        triage = await inboxApi.get(ev.record_id);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "无法获取待确认记录详情";
+        throw new Error(`无法获取待确认记录详情，已中止确认：${msg}`);
+      }
+      if (!triage) {
+        throw new Error("未找到对应的收件箱记录，请刷新日历后重试");
+      }
+      const p = triage.extracted_payload ?? {};
       const cleanTitle = ev.title.replace(/^\[待确认\]\s*/, "").trim() || "开庭审理";
       const extractedEventType =
         typeof p.event_type_guess === "string" && p.event_type_guess.trim()
           ? p.event_type_guess.trim()
-          : ev.all_day
-            ? null
-            : null;
+          : null;
       const extractedEventDate =
         typeof p.event_date === "string" && /^\d{4}-\d{2}-\d{2}/.test(p.event_date)
           ? p.event_date.slice(0, 10)
@@ -252,10 +270,7 @@ export function CalendarWorkbench() {
         event_date: extractedEventDate,
         authority_specified_days:
           typeof p.authority_specified_days === "number" ? p.authority_specified_days : null,
-        new_stage:
-          (typeof p.suggested_stage === "string" && p.suggested_stage) ||
-          (typeof p.stage_suggestion === "string" && p.stage_suggestion) ||
-          null,
+        new_stage: null,
         create_hearing: hasHearing
           ? {
               category: "hearing",
@@ -407,6 +422,7 @@ export function CalendarWorkbench() {
         throw new Error("创建自定义期限必须关联一个案件");
       }
       const selectedCaseObj = (casesQuery.data ?? []).find((c) => String(c.id) === newCaseId);
+      const isPrivateSelectedCase = selectedCaseObj?.visibility === "private";
       return calendarApi.createDeadline({
         case_id: Number(newCaseId),
         title: newTitle.trim(),
@@ -415,7 +431,13 @@ export function CalendarWorkbench() {
         apply_holiday_roll: newApplyRoll,
         risk_level: newRiskLevel,
         reminder_offsets_days: newDlOffsets,
-        escalate_to_supervisor: selectedCaseObj?.visibility === "private" ? false : newDlEscalate,
+        ...(isPrivateSelectedCase
+          ? {
+              notify_target_type: "self" as NotifyTargetType,
+              notify_owner_id: selectedCaseObj.owner_id,
+            }
+          : {}),
+        escalate_to_supervisor: isPrivateSelectedCase ? false : newDlEscalate,
       });
     },
     onSuccess: () => {
@@ -892,67 +914,75 @@ export function CalendarWorkbench() {
 
                 <div className="lt-surface-tonal space-y-3 p-3">
                   <p className="text-xs font-semibold">提醒范围 & 个人定点闹钟</p>
-                  <div>
-                    <label htmlFor="dl-notify-type" className="block text-[11px] mb-1">
-                      接收范围
-                    </label>
-                    <MdSelect
-                      id="dl-notify-type"
-                      value={activeDeadline?.notify_target_type ?? notifyTargetType}
-                      onChange={(e) => {
-                        const val = e.target.value as NotifyTargetType;
-                        setNotifyTargetType(val);
-                        updateDeadlineMut.mutate({
-                          deadlineId: selectedEvent.record_id,
-                          payload: { notify_target_type: val },
-                        });
-                      }}
-                      className="py-1.5 text-xs"
-                    >
-                      {(Object.keys(NOTIFY_TARGET_LABELS) as NotifyTargetType[]).map((k) => (
-                        <option key={k} value={k}>
-                          {NOTIFY_TARGET_LABELS[k]}
-                        </option>
-                      ))}
-                    </MdSelect>
+                  {isPrivateDeadlineCase ? (
+                    <div className="rounded-[var(--md-sys-shape-corner-xs)] bg-[var(--md-sys-color-surface-container-lowest)] px-2.5 py-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                      接收范围：
+                      <strong className="text-[var(--md-sys-color-on-surface)]">仅本人接收</strong>
+                      （私密案件仅提醒案件本人）
+                    </div>
+                  ) : (
+                    <div>
+                      <label htmlFor="dl-notify-type" className="block text-[11px] mb-1">
+                        接收范围
+                      </label>
+                      <MdSelect
+                        id="dl-notify-type"
+                        value={activeDeadline?.notify_target_type ?? notifyTargetType}
+                        onChange={(e) => {
+                          const val = e.target.value as NotifyTargetType;
+                          setNotifyTargetType(val);
+                          updateDeadlineMut.mutate({
+                            deadlineId: selectedEvent.record_id,
+                            payload: { notify_target_type: val },
+                          });
+                        }}
+                        className="py-1.5 text-xs"
+                      >
+                        {(Object.keys(NOTIFY_TARGET_LABELS) as NotifyTargetType[]).map((k) => (
+                          <option key={k} value={k}>
+                            {NOTIFY_TARGET_LABELS[k]}
+                          </option>
+                        ))}
+                      </MdSelect>
 
-                    {(activeDeadline?.notify_target_type ?? notifyTargetType) === "custom" &&
-                      (usersQuery.data?.length ?? 0) > 0 && (
-                        <div className="pt-2 space-y-1">
-                          <span className="block text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-                            点选指定接收人员：
-                          </span>
-                          <div className="flex flex-wrap gap-1.5">
-                            {usersQuery.data!.map((u) => {
-                              const currentCustomIds = activeDeadline?.custom_notify_user_ids ?? [];
-                              const checked = currentCustomIds.includes(u.id);
-                              return (
-                                <button
-                                  key={u.id}
-                                  type="button"
-                                  disabled={updateDeadlineMut.isPending}
-                                  onClick={() => {
-                                    const nextIds = checked
-                                      ? currentCustomIds.filter((id) => id !== u.id)
-                                      : [...currentCustomIds, u.id];
-                                    updateDeadlineMut.mutate({
-                                      deadlineId: selectedEvent.record_id,
-                                      payload: {
-                                        notify_target_type: "custom",
-                                        custom_notify_user_ids: nextIds,
-                                      },
-                                    });
-                                  }}
-                                  className={`lt-chip py-0.5 text-[11px] ${checked ? "lt-chip-active" : ""}`}
-                                >
-                                  {u.full_name}
-                                </button>
-                              );
-                            })}
+                      {(activeDeadline?.notify_target_type ?? notifyTargetType) === "custom" &&
+                        activeUsers.length > 0 && (
+                          <div className="pt-2 space-y-1">
+                            <span className="block text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+                              点选指定接收人员：
+                            </span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {activeUsers.map((u) => {
+                                const currentCustomIds = activeDeadline?.custom_notify_user_ids ?? [];
+                                const checked = currentCustomIds.includes(u.id);
+                                return (
+                                  <button
+                                    key={u.id}
+                                    type="button"
+                                    disabled={updateDeadlineMut.isPending}
+                                    onClick={() => {
+                                      const nextIds = checked
+                                        ? currentCustomIds.filter((id) => id !== u.id)
+                                        : [...currentCustomIds, u.id];
+                                      updateDeadlineMut.mutate({
+                                        deadlineId: selectedEvent.record_id,
+                                        payload: {
+                                          notify_target_type: "custom",
+                                          custom_notify_user_ids: nextIds,
+                                        },
+                                      });
+                                    }}
+                                    className={`lt-chip py-0.5 text-[11px] ${checked ? "lt-chip-active" : ""}`}
+                                  >
+                                    {u.full_name}
+                                  </button>
+                                );
+                              })}
+                            </div>
                           </div>
-                        </div>
-                      )}
-                  </div>
+                        )}
+                    </div>
+                  )}
 
                   <div className="space-y-1">
                     <span className="block text-[11px]">重要程度</span>
@@ -970,7 +1000,7 @@ export function CalendarWorkbench() {
                     />
                   </div>
 
-                  {deadlineDetailQuery.data?.case.visibility !== "private" && (
+                  {!isPrivateDeadlineCase && (
                     <MdCheckbox
                       checked={activeDeadline?.escalate_to_supervisor ?? escalateSupervisor}
                       onChange={(checked) => {

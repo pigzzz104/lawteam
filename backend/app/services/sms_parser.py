@@ -706,6 +706,14 @@ def suggest_stage_for_event(
     return candidate
 
 
+def _case_key_matches_text(key: str, norm_text: str) -> bool:
+    if not key or not norm_text:
+        return False
+    if key.endswith("号"):
+        return key in norm_text
+    return bool(re.search(rf"{re.escape(key)}(?!\d)", norm_text))
+
+
 def match_case_with_confidence(
     session: Session,
     user: User,
@@ -746,12 +754,12 @@ def match_case_with_confidence(
                 if normalize_case_number(c.case_number) == target_case_no
                 or bool(_case_number_match_keys(c.case_number) & target_keys)
             ]
-    if not exact_matches and norm_combined:
+    elif norm_combined:
         exact_matches = [
             c
             for c in pool
             if c.case_number
-            and any(k in norm_combined for k in _case_number_match_keys(c.case_number))
+            and any(_case_key_matches_text(k, norm_combined) for k in _case_number_match_keys(c.case_number))
         ]
 
     if len(exact_matches) == 1:

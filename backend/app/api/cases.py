@@ -335,10 +335,12 @@ def create_case(
         )
 
     now = utcnow()
+    existing_paths = set(session.exec(select(Case.folder_rel_path)).all())
     folder_rel_path = file_bridge.build_case_folder_rel_path(
         case_number=payload.case_number,
         client_name=payload.client_name,
         case_title=payload.case_title,
+        existing_paths=existing_paths,
     )
     case = Case(
         case_title=payload.case_title.strip(),
@@ -366,27 +368,32 @@ def create_case(
         created_at=now,
         updated_at=now,
     )
-    session.add(case)
-    session.flush()
-    assert case.id is not None
+    try:
+        session.add(case)
+        session.flush()
+        assert case.id is not None
 
-    for uid, role in seen_users.items():
-        session.add(CaseMember(case_id=case.id, user_id=uid, role_in_case=role))
+        for uid, role in seen_users.items():
+            session.add(CaseMember(case_id=case.id, user_id=uid, role_in_case=role))
 
-    record_audit_log(
-        session,
-        actor_user_id=current_user.id,
-        action=AuditAction.CASE_CREATE,
-        entity_type="case",
-        entity_id=case.id,
-        case_id=case.id,
-        detail={
-            "case_title": case.case_title,
-            "case_category": case.case_category.value,
-            "folder_rel_path": case.folder_rel_path,
-        },
-    )
-    session.commit()
+        record_audit_log(
+            session,
+            actor_user_id=current_user.id,
+            action=AuditAction.CASE_CREATE,
+            entity_type="case",
+            entity_id=case.id,
+            case_id=case.id,
+            detail={
+                "case_title": case.case_title,
+                "case_category": case.case_category.value,
+                "folder_rel_path": case.folder_rel_path,
+            },
+        )
+        session.commit()
+    except Exception:
+        session.rollback()
+        file_bridge.release_empty_reserved_folder(folder_rel_path)
+        raise
     file_bridge.ensure_case_directories(folder_rel_path)
     session.refresh(case)
     return get_case_detail(case.id, current_user=current_user, session=session)

@@ -474,20 +474,25 @@ export function CaseDetail() {
   });
 
   const createCustomDlMut = useMutation({
-    mutationFn: () =>
-      calendarApi.createDeadline({
+    mutationFn: () => {
+      const isPrivateCase = c?.visibility === "private";
+      return calendarApi.createDeadline({
         case_id: id,
         title: dlTitle.trim(),
         due_date: dlDate,
         legal_basis: dlBasis.trim() || null,
         risk_level: dlRisk,
         apply_holiday_roll: dlApplyRoll,
-        notify_target_type: dlNotifyTarget,
-        notify_owner_id:
-          dlNotifyTarget === "self" && dlNotifyOwnerId ? Number(dlNotifyOwnerId) : null,
+        notify_target_type: isPrivateCase ? "self" : dlNotifyTarget,
+        notify_owner_id: isPrivateCase
+          ? (c?.owner_id ?? user?.id ?? null)
+          : dlNotifyTarget === "self" && dlNotifyOwnerId
+            ? Number(dlNotifyOwnerId)
+            : null,
         reminder_offsets_days: dlOffsets,
-        escalate_to_supervisor: c?.visibility === "private" ? false : dlEscalate,
-      }),
+        escalate_to_supervisor: isPrivateCase ? false : dlEscalate,
+      });
+    },
     onSuccess: () => {
       refreshCase();
       setDlModalOpen(false);
@@ -999,9 +1004,13 @@ export function CaseDetail() {
                 setDlModalError(null);
                 setDlRisk("high");
                 setDlOffsets(RISK_LEVEL_DEADLINE_PRESETS.high.offsets);
-                setDlEscalate(RISK_LEVEL_DEADLINE_PRESETS.high.escalate);
-                setDlNotifyTarget("case_team");
-                setDlNotifyOwnerId(user ? String(user.id) : "");
+                setDlEscalate(
+                  c.visibility === "private" ? false : RISK_LEVEL_DEADLINE_PRESETS.high.escalate
+                );
+                setDlNotifyTarget(c.visibility === "private" ? "self" : "case_team");
+                setDlNotifyOwnerId(
+                  c.visibility === "private" ? String(c.owner_id) : user ? String(user.id) : ""
+                );
                 setDlModalOpen(true);
               }}
               className="lt-btn-primary"
@@ -1829,42 +1838,50 @@ export function CaseDetail() {
               className="lt-input"
             />
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="cd-notify" className="block text-xs font-semibold mb-1">
-                提醒接收范围
-              </label>
-              <MdSelect
-                id="cd-notify"
-                value={dlNotifyTarget}
-                onChange={(e) => setDlNotifyTarget(e.target.value as NotifyTargetType)}
-              >
-                <option value="case_team">{NOTIFY_TARGET_LABELS.case_team}</option>
-                <option value="by_role">{NOTIFY_TARGET_LABELS.by_role}</option>
-                <option value="self">指定单人接收</option>
-              </MdSelect>
+          {c.visibility === "private" ? (
+            <div className="lt-surface-tonal px-3 py-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+              提醒接收范围：
+              <strong className="text-[var(--md-sys-color-on-surface)]">仅本人接收</strong>
+              （个人私密案件仅提醒案件本人）
             </div>
-            {dlNotifyTarget === "self" && (
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label htmlFor="cd-owner" className="block text-xs font-semibold mb-1">
-                  指定接收律师
+                <label htmlFor="cd-notify" className="block text-xs font-semibold mb-1">
+                  提醒接收范围
                 </label>
                 <MdSelect
-                  id="cd-owner"
-                  value={dlNotifyOwnerId}
-                  onChange={(e) => setDlNotifyOwnerId(e.target.value)}
+                  id="cd-notify"
+                  value={dlNotifyTarget}
+                  onChange={(e) => setDlNotifyTarget(e.target.value as NotifyTargetType)}
                 >
-                  {visibleMemberUsers
-                    .filter((u) => u.is_active)
-                    .map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.full_name}
-                      </option>
-                    ))}
+                  <option value="case_team">{NOTIFY_TARGET_LABELS.case_team}</option>
+                  <option value="by_role">{NOTIFY_TARGET_LABELS.by_role}</option>
+                  <option value="self">指定单人接收</option>
                 </MdSelect>
               </div>
-            )}
-          </div>
+              {dlNotifyTarget === "self" && (
+                <div>
+                  <label htmlFor="cd-owner" className="block text-xs font-semibold mb-1">
+                    指定接收律师
+                  </label>
+                  <MdSelect
+                    id="cd-owner"
+                    value={dlNotifyOwnerId}
+                    onChange={(e) => setDlNotifyOwnerId(e.target.value)}
+                  >
+                    {visibleMemberUsers
+                      .filter((u) => u.is_active)
+                      .map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.full_name}
+                        </option>
+                      ))}
+                  </MdSelect>
+                </div>
+              )}
+            </div>
+          )}
           <div className="flex flex-col gap-2.5 pt-0.5">
             {c.visibility !== "private" && (
               <MdCheckbox

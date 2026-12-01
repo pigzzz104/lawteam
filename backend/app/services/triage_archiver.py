@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import logging
+import os
+import shutil
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -39,6 +42,7 @@ from app.services.sms_parser import (
     suggest_stage_for_event,
 )
 
+logger = logging.getLogger(__name__)
 SHANGHAI_TZ = ZoneInfo("Asia/Shanghai")
 
 
@@ -181,52 +185,59 @@ def auto_create_case_for_triage(
             }
 
     now = utcnow()
+    existing_paths = {p for p in session.exec(select(Case.folder_rel_path)).all() if p}
     folder_rel_path = file_bridge.build_case_folder_rel_path(
         case_number=case_number,
         client_name=client_name,
         case_title=case_title,
+        existing_paths=existing_paths,
     )
-    new_case = Case(
-        case_title=case_title,
-        case_number=case_number,
-        case_category=case_cat,
-        procedure_subtype=subtype,
-        current_stage=stage,
-        stage_entered_at=now,
-        visibility=CaseVisibility.TEAM,
-        owner_id=owner.id,
-        client_name=client_name,
-        handling_agency=agency,
-        crime_type=ALLOWED_CRIME_TYPES[0] if case_cat == CaseCategory.CRIMINAL else None,
-        folder_rel_path=folder_rel_path,
-        created_at=now,
-        updated_at=now,
-    )
-    session.add(new_case)
-    session.flush()
-    assert new_case.id is not None
-
-    session.add(
-        CaseMember(
-            case_id=new_case.id,
-            user_id=owner.id,
-            role_in_case=CaseMemberRole.LEAD,
+    try:
+        new_case = Case(
+            case_title=case_title,
+            case_number=case_number,
+            case_category=case_cat,
+            procedure_subtype=subtype,
+            current_stage=stage,
+            stage_entered_at=now,
+            visibility=CaseVisibility.TEAM,
+            owner_id=owner.id,
+            client_name=client_name,
+            handling_agency=agency,
+            crime_type=ALLOWED_CRIME_TYPES[0] if case_cat == CaseCategory.CRIMINAL else None,
+            folder_rel_path=folder_rel_path,
+            created_at=now,
+            updated_at=now,
         )
-    )
-    record_audit_log(
-        session,
-        actor_user_id=owner.id,
-        action=AuditAction.CASE_AUTO_CREATE,
-        entity_type="case",
-        entity_id=new_case.id,
-        case_id=new_case.id,
-        detail={
-            "case_title": new_case.case_title,
-            "case_number": new_case.case_number,
-            "case_category": new_case.case_category.value,
-        },
-    )
-    file_bridge.ensure_case_directories(folder_rel_path)
+        session.add(new_case)
+        session.flush()
+        assert new_case.id is not None
+
+        session.add(
+            CaseMember(
+                case_id=new_case.id,
+                user_id=owner.id,
+                role_in_case=CaseMemberRole.LEAD,
+            )
+        )
+        record_audit_log(
+            session,
+            actor_user_id=owner.id,
+            action=AuditAction.CASE_AUTO_CREATE,
+            entity_type="case",
+            entity_id=new_case.id,
+            case_id=new_case.id,
+            detail={
+                "case_title": new_case.case_title,
+                "case_number": new_case.case_number,
+                "case_category": new_case.case_category.value,
+            },
+        )
+        file_bridge.ensure_case_directories(folder_rel_path)
+    except Exception:
+        if not file_bridge.release_empty_reserved_folder(folder_rel_path):
+            file_bridge.remove_empty_case_directory(folder_rel_path)
+        raise
     return new_case, True, related_hint
 
 
@@ -257,7 +268,7 @@ def build_confirm_kwargs_from_triage(
         "event_date": ev_date if ev_type else None,
         "authority_specified_days": auth_days,
         "event_notes": f"自动识别入案：{doc_hint}" if doc_hint else "收件箱快捷确认入案",
-        "new_stage": str(payload.get("suggested_stage") or "").strip() or None,
+        "new_stage": None,
     }
     if hearing_dt is not None:
         kwargs["hearing_category"] = "hearing"
@@ -313,134 +324,157 @@ def apply_triage_to_case(
             raise ValueError("hearing_end must be after hearing_start")
 
     archived_paths: list[str] = []
+    moved_files: list[tuple[str, str]] = []
     extracted = dict(item.extracted_payload or {})
-    for src_rel in list(item.downloaded_files or []):
-        desired_name = Path(src_rel).name
-        new_rel = file_bridge.move_rel_file_to_case(
-            src_rel,
-            target_case.folder_rel_path,
-            target_subfolder,
-            desired_filename=desired_name,
-        )
-        archived_paths.append(new_rel)
-        existing_doc = session.exec(
-            select(Document).where(Document.rel_file_path == src_rel)
-        ).first()
-        if existing_doc is not None:
-            existing_doc.case_id = target_case.id
-            existing_doc.folder_category = target_subfolder
-            existing_doc.file_name = Path(new_rel).name
-            existing_doc.rel_file_path = new_rel
-            session.add(existing_doc)
-        else:
-            session.add(
-                Document(
-                    case_id=target_case.id,
-                    folder_category=target_subfolder,
-                    file_name=Path(new_rel).name,
-                    rel_file_path=new_rel,
-                    doc_subtype=extracted.get("doc_title_hint"),
-                    invoice_meta=extracted.get("invoice_meta"),
-                    uploaded_by=actor_user.id,
-                )
+    try:
+        for src_rel in list(item.downloaded_files or []):
+            desired_name = Path(src_rel).name
+            new_rel = file_bridge.move_rel_file_to_case(
+                src_rel,
+                target_case.folder_rel_path,
+                target_subfolder,
+                desired_filename=desired_name,
             )
+            moved_files.append((src_rel, new_rel))
+            archived_paths.append(new_rel)
+            existing_doc = session.exec(
+                select(Document).where(Document.rel_file_path == src_rel)
+            ).first()
+            if existing_doc is not None:
+                existing_doc.case_id = target_case.id
+                existing_doc.folder_category = target_subfolder
+                existing_doc.file_name = Path(new_rel).name
+                existing_doc.rel_file_path = new_rel
+                session.add(existing_doc)
+            else:
+                session.add(
+                    Document(
+                        case_id=target_case.id,
+                        folder_category=target_subfolder,
+                        file_name=Path(new_rel).name,
+                        rel_file_path=new_rel,
+                        doc_subtype=extracted.get("doc_title_hint"),
+                        invoice_meta=extracted.get("invoice_meta"),
+                        uploaded_by=actor_user.id,
+                    )
+                )
 
-    created_event_id: Optional[int] = None
-    deadline_count = 0
-    clean_event_type = event_type.strip() if event_type else None
-    if clean_event_type and event_date:
-        ev = CaseEvent(
+        created_event_id: Optional[int] = None
+        deadline_count = 0
+        clean_event_type = event_type.strip() if event_type else None
+        if clean_event_type and event_date:
+            ev = CaseEvent(
+                case_id=target_case.id,
+                event_type=clean_event_type,
+                event_date=event_date,
+                service_method=service_method,
+                authority_specified_days=authority_specified_days,
+                source_sms_id=item.sms_id,
+                notes=event_notes,
+                created_by=actor_user.id,
+            )
+            session.add(ev)
+            session.flush()
+            created_event_id = ev.id
+            deadlines = derive_deadlines_for_event(session, target_case, ev)
+            deadline_count = len(deadlines)
+
+        created_schedule_id: Optional[int] = None
+        if st_utc is not None and en_utc is not None:
+            sched = ScheduleItem(
+                case_id=target_case.id,
+                owner_id=actor_user.id,
+                category=hearing_category,
+                title=(hearing_title or "开庭审理").strip(),
+                start_time=st_utc,
+                end_time=en_utc,
+                location=hearing_location,
+                risk_level=hearing_risk_level,
+            )
+            session.add(sched)
+            session.flush()
+            created_schedule_id = sched.id
+
+        previous_stage = target_case.current_stage
+        resolved_stage = new_stage.strip() if new_stage and new_stage.strip() else None
+        if not resolved_stage and auto_advance_stage and clean_event_type:
+            resolved_stage = suggest_stage_for_event(
+                target_case.case_category.value,
+                clean_event_type,
+                procedure_subtype=target_case.procedure_subtype,
+                current_stage=target_case.current_stage,
+            )
+        if resolved_stage and resolved_stage != target_case.current_stage:
+            extracted["previous_case_stage"] = previous_stage
+            target_case.current_stage = resolved_stage
+            target_case.stage_entered_at = now
+        target_case.updated_at = now
+        session.add(target_case)
+
+        if created_case:
+            extracted["auto_created_case_id"] = target_case.id
+            extracted["auto_created_case"] = True
+        extracted["auto_archived"] = auto_archived
+        extracted["archived_subfolder"] = target_subfolder
+        if created_event_id is not None:
+            extracted["auto_created_event_id"] = created_event_id
+        if created_schedule_id is not None:
+            extracted["auto_created_schedule_id"] = created_schedule_id
+        if auto_archived:
+            extracted["triage_decision"] = "auto_archived"
+        else:
+            extracted["triage_decision"] = "confirmed"
+        if triage_reason:
+            extracted["triage_reason"] = triage_reason
+
+        item.status = TriageStatus.CONFIRMED
+        item.matched_case_id = target_case.id
+        item.confirmed_by = actor_user.id
+        item.confirmed_at = now
+        item.error_or_manual_reason = None
+        item.extracted_payload = extracted
+        if archived_paths:
+            item.downloaded_files = archived_paths
+        session.add(item)
+
+        record_audit_log(
+            session,
+            actor_user_id=actor_user.id,
+            action=AuditAction.INBOX_AUTO_ARCHIVE if auto_archived else AuditAction.INBOX_CONFIRM,
+            entity_type="inbox_triage_item",
+            entity_id=item.id,
             case_id=target_case.id,
-            event_type=clean_event_type,
-            event_date=event_date,
-            service_method=service_method,
-            authority_specified_days=authority_specified_days,
-            source_sms_id=item.sms_id,
-            notes=event_notes,
-            created_by=actor_user.id,
+            detail={
+                "auto_archived": auto_archived,
+                "created_case": created_case,
+                "created_event_id": created_event_id,
+                "generated_deadline_count": deadline_count,
+                "created_schedule_id": created_schedule_id,
+                "archived_documents": archived_paths,
+                "new_stage": target_case.current_stage,
+                "reason": triage_reason,
+            },
         )
-        session.add(ev)
-        session.flush()
-        created_event_id = ev.id
-        deadlines = derive_deadlines_for_event(session, target_case, ev)
-        deadline_count = len(deadlines)
-
-    created_schedule_id: Optional[int] = None
-    if st_utc is not None and en_utc is not None:
-        sched = ScheduleItem(
-            case_id=target_case.id,
-            owner_id=actor_user.id,
-            category=hearing_category,
-            title=(hearing_title or "开庭审理").strip(),
-            start_time=st_utc,
-            end_time=en_utc,
-            location=hearing_location,
-            risk_level=hearing_risk_level,
-        )
-        session.add(sched)
-        session.flush()
-        created_schedule_id = sched.id
-
-    previous_stage = target_case.current_stage
-    resolved_stage = new_stage.strip() if new_stage and new_stage.strip() else None
-    if not resolved_stage and auto_advance_stage and clean_event_type:
-        resolved_stage = suggest_stage_for_event(
-            target_case.case_category.value,
-            clean_event_type,
-            procedure_subtype=target_case.procedure_subtype,
-            current_stage=target_case.current_stage,
-        )
-    if resolved_stage and resolved_stage != target_case.current_stage:
-        extracted["previous_case_stage"] = previous_stage
-        target_case.current_stage = resolved_stage
-        target_case.stage_entered_at = now
-    target_case.updated_at = now
-    session.add(target_case)
-
-    if created_case:
-        extracted["auto_created_case_id"] = target_case.id
-        extracted["auto_created_case"] = True
-    extracted["auto_archived"] = auto_archived
-    extracted["archived_subfolder"] = target_subfolder
-    if created_event_id is not None:
-        extracted["auto_created_event_id"] = created_event_id
-    if created_schedule_id is not None:
-        extracted["auto_created_schedule_id"] = created_schedule_id
-    if auto_archived:
-        extracted["triage_decision"] = "auto_archived"
-    else:
-        extracted["triage_decision"] = "confirmed"
-    if triage_reason:
-        extracted["triage_reason"] = triage_reason
-
-    item.status = TriageStatus.CONFIRMED
-    item.matched_case_id = target_case.id
-    item.confirmed_by = actor_user.id
-    item.confirmed_at = now
-    item.error_or_manual_reason = None
-    item.extracted_payload = extracted
-    if archived_paths:
-        item.downloaded_files = archived_paths
-    session.add(item)
-
-    record_audit_log(
-        session,
-        actor_user_id=actor_user.id,
-        action=AuditAction.INBOX_AUTO_ARCHIVE if auto_archived else AuditAction.INBOX_CONFIRM,
-        entity_type="inbox_triage_item",
-        entity_id=item.id,
-        case_id=target_case.id,
-        detail={
-            "auto_archived": auto_archived,
-            "created_case": created_case,
-            "created_event_id": created_event_id,
-            "generated_deadline_count": deadline_count,
-            "created_schedule_id": created_schedule_id,
-            "archived_documents": archived_paths,
-            "new_stage": target_case.current_stage,
-            "reason": triage_reason,
-        },
-    )
+    except Exception:
+        for orig_rel, dst_rel in reversed(moved_files):
+            try:
+                dst_abs = file_bridge.resolve_safe_path(dst_rel, must_exist=True)
+                orig_abs = file_bridge.resolve_safe_path(orig_rel, must_exist=False)
+                orig_abs.parent.mkdir(parents=True, exist_ok=True)
+                if not orig_abs.exists():
+                    shutil.move(os.fspath(dst_abs), os.fspath(orig_abs))
+                else:
+                    file_bridge.move_rel_file_to_staging(
+                        dst_rel,
+                        is_invoice=(item.item_type == "invoice_archive"),
+                        batch_key=f"triage_{item.id}_rollback",
+                        desired_filename=Path(orig_rel).name,
+                    )
+            except Exception:  # noqa: BLE001
+                logger.warning(
+                    "Failed to roll back moved file %s -> %s", dst_rel, orig_rel, exc_info=True
+                )
+        raise
 
     return TriageApplyResult(
         case_id=target_case.id,
@@ -465,6 +499,7 @@ def reopen_triage_item(
     batch_key = f"triage_{item.id}_reopen"
 
     restored_files: list[str] = []
+    missing_files: list[str] = []
     for rel_path in list(item.downloaded_files or []):
         try:
             new_rel = file_bridge.move_rel_file_to_staging(
@@ -487,6 +522,12 @@ def reopen_triage_item(
                 else:
                     session.delete(existing_doc)
         except (FileNotFoundError, file_bridge.PathSecurityError):
+            missing_files.append(rel_path)
+            stale_doc = session.exec(
+                select(Document).where(Document.rel_file_path == rel_path)
+            ).first()
+            if stale_doc is not None:
+                session.delete(stale_doc)
             continue
 
     sched_id = extracted.pop("auto_created_schedule_id", None)
@@ -525,8 +566,7 @@ def reopen_triage_item(
     item.confirmed_at = None
     item.error_or_manual_reason = None
     item.extracted_payload = extracted
-    if restored_files:
-        item.downloaded_files = restored_files
+    item.downloaded_files = restored_files
     session.add(item)
     session.flush()
 
@@ -571,6 +611,7 @@ def reopen_triage_item(
         case_id=None if deleted_empty_auto_case else prev_case_id,
         detail={
             "restored_files": restored_files,
+            "removed_missing_files": missing_files,
             "deleted_empty_auto_case": deleted_empty_auto_case,
         },
     )

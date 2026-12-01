@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any, Optional
 from zoneinfo import ZoneInfo
@@ -668,40 +669,130 @@ def _merge_court_pdf_metadata(
     return updated
 
 
-async def _enrich_with_session(
-    session: Session,
-    triage_id: int,
+@dataclass
+class _EnrichInputSnapshot:
+    triage_id: int
+    owner_id: int
+    item_type: str
+    payload: dict[str, Any]
+    sms_content: str
+    sms_received_at: Optional[datetime]
+    owner_phone_last4: Optional[str]
+    owner_id_card_last4: Optional[str]
+    owner_fetch_mode: Optional[str]
+
+
+@dataclass
+class _EnrichFetchArtifacts:
+    llm_fields: dict[str, Any] = field(default_factory=dict)
+    sms_content: str = ""
+    invoice_result: Any = None
+    court_result: Any = None
+    phone_tail: Optional[str] = None
+
+
+def _load_enrich_snapshot(session: Session, triage_id: int) -> Optional[_EnrichInputSnapshot]:
+    triage = session.get(InboxTriageItem, triage_id)
+    if triage is None or triage.status in (TriageStatus.CONFIRMED, TriageStatus.IGNORED):
+        return None
+    owner = session.get(User, triage.owner_user_id)
+    if owner is None or owner.id is None:
+        return None
+    sms_row = session.get(SmsInbound, triage.sms_id) if triage.sms_id else None
+    return _EnrichInputSnapshot(
+        triage_id=triage_id,
+        owner_id=owner.id,
+        item_type=triage.item_type,
+        payload=dict(triage.extracted_payload or {}),
+        sms_content=sms_row.content if sms_row else "",
+        sms_received_at=sms_row.received_at if sms_row else None,
+        owner_phone_last4=owner.phone_last4,
+        owner_id_card_last4=owner.id_card_last4,
+        owner_fetch_mode=owner.court_auto_fetch_mode,
+    )
+
+
+async def _run_enrich_io(
+    snapshot: _EnrichInputSnapshot,
     *,
     phone_last4_override: Optional[str] = None,
     id_card_last4_override: Optional[str] = None,
     confirm_sign: bool = False,
     run_fetch: bool = True,
-) -> None:
-    triage = session.get(InboxTriageItem, triage_id)
-    if triage is None or triage.status in (TriageStatus.CONFIRMED, TriageStatus.IGNORED):
-        return
-    owner = session.get(User, triage.owner_user_id)
-    sms_row = session.get(SmsInbound, triage.sms_id) if triage.sms_id else None
-    if owner is None:
-        return
-
-    payload = dict(triage.extracted_payload or {})
-    sms_content = sms_row.content if sms_row else ""
+) -> _EnrichFetchArtifacts:
+    """Execute slow LLM/HTTP/Playwright I/O completely outside any DB transaction."""
+    payload = dict(snapshot.payload)
+    llm_fields: dict[str, Any] = {}
+    sms_content = snapshot.sms_content
 
     # Optional LLM fallback when regex missed key factual fields; merge rather than clobbering existing fields
     if sms_content and not payload.get("llm_assisted"):
         reparsed = await parse_sms_with_optional_llm(
             sms_content,
-            received_at=sms_row.received_at if sms_row else None,
+            received_at=snapshot.sms_received_at,
         )
         for k, v in reparsed.items():
             if v is not None and v != "" and not payload.get(k):
                 payload[k] = v
+                llm_fields[k] = v
 
-    extra_match_parts: list[str] = [sms_content]
+    invoice_result: Any = None
+    court_result: Any = None
+    phone_tail: Optional[str] = None
 
-    if triage.item_type == "invoice_archive" and run_fetch and payload.get("invoice_links"):
-        inv_res = await fetch_and_stage_invoice(payload)
+    if snapshot.item_type == "invoice_archive" and run_fetch and payload.get("invoice_links"):
+        invoice_result = await fetch_and_stage_invoice(payload)
+    elif run_fetch and payload.get("court_links"):
+        phone_tail = (phone_last4_override or snapshot.owner_phone_last4 or "").strip() or None
+        id_tail = (id_card_last4_override or snapshot.owner_id_card_last4 or "").strip() or None
+        batch_key = f"triage_{snapshot.triage_id}"
+        eff_fetch_mode = snapshot.owner_fetch_mode or get_settings().court_auto_fetch_mode
+        court_result = await fetch_court_documents(
+            payload,
+            batch_key=batch_key,
+            phone_last4=phone_tail,
+            id_card_last4=id_tail,
+            confirm_sign=confirm_sign,
+            auto_fetch_mode=eff_fetch_mode,
+            sms_text=sms_content,
+        )
+
+    return _EnrichFetchArtifacts(
+        llm_fields=llm_fields,
+        sms_content=sms_content,
+        invoice_result=invoice_result,
+        court_result=court_result,
+        phone_tail=phone_tail,
+    )
+
+
+def _commit_enrich_result(
+    session: Session,
+    triage_id: int,
+    artifacts: _EnrichFetchArtifacts,
+) -> Optional[InboxTriageItem]:
+    """Re-read and lock ``InboxTriageItem`` via ``FOR UPDATE``, aborting if finalized concurrently."""
+    triage = session.exec(
+        select(InboxTriageItem)
+        .where(InboxTriageItem.id == triage_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).first()
+    if triage is None or triage.status in (TriageStatus.CONFIRMED, TriageStatus.IGNORED):
+        return None
+    owner = session.get(User, triage.owner_user_id)
+    if owner is None:
+        return None
+
+    payload = dict(triage.extracted_payload or {})
+    for k, v in artifacts.llm_fields.items():
+        if v is not None and v != "" and not payload.get(k):
+            payload[k] = v
+
+    extra_match_parts: list[str] = [artifacts.sms_content]
+
+    inv_res = artifacts.invoice_result
+    if inv_res is not None:
         if inv_res.status == "fetched" and inv_res.rel_file_path:
             files = list(triage.downloaded_files or [])
             if inv_res.rel_file_path not in files:
@@ -739,24 +830,12 @@ async def _enrich_with_session(
             triage.status = TriageStatus.MANUAL_FETCH_REQUIRED
             triage.error_or_manual_reason = inv_res.manual_reason
 
-    elif run_fetch and payload.get("court_links"):
-        phone_tail = (phone_last4_override or owner.phone_last4 or "").strip() or None
-        id_tail = (id_card_last4_override or owner.id_card_last4 or "").strip() or None
-        batch_key = f"triage_{triage.id}"
-        eff_fetch_mode = owner.court_auto_fetch_mode or get_settings().court_auto_fetch_mode
-        court_res = await fetch_court_documents(
-            payload,
-            batch_key=batch_key,
-            phone_last4=phone_tail,
-            id_card_last4=id_tail,
-            confirm_sign=confirm_sign,
-            auto_fetch_mode=eff_fetch_mode,
-            sms_text=sms_content,
-        )
+    court_res = artifacts.court_result
+    if court_res is not None:
         payload["fetch_tier"] = court_res.tier_used
         payload["requires_phone_last4"] = court_res.requires_phone_last4
-        if phone_tail:
-            payload["phone_last4_used"] = phone_tail
+        if artifacts.phone_tail:
+            payload["phone_last4_used"] = artifacts.phone_tail
 
         if court_res.status == "fetched":
             existing_files = list(triage.downloaded_files or [])
@@ -792,15 +871,49 @@ async def _enrich_with_session(
     session.add(triage)
     session.commit()
     session.refresh(triage)
+    return triage
 
-    if triage.status == TriageStatus.MANUAL_FETCH_REQUIRED:
-        from app.services.reminder_scheduler import push_manual_fetch_alert
 
-        push_manual_fetch_alert(session, triage)
-    elif triage.status == TriageStatus.PENDING:
-        from app.services.reminder_scheduler import push_pending_confirm_alert
+def _dispatch_post_enrich_alert(session: Session, triage: InboxTriageItem) -> None:
+    try:
+        if triage.status == TriageStatus.MANUAL_FETCH_REQUIRED:
+            from app.services.reminder_scheduler import push_manual_fetch_alert
 
-        push_pending_confirm_alert(session, triage)
+            push_manual_fetch_alert(session, triage)
+        elif triage.status == TriageStatus.PENDING:
+            from app.services.reminder_scheduler import push_pending_confirm_alert
+
+            push_pending_confirm_alert(session, triage)
+    except Exception:  # noqa: BLE001
+        logger.exception("Post-enrich alert dispatch failed for triage %s", triage.id)
+
+
+async def _enrich_with_session(
+    session: Session,
+    triage_id: int,
+    *,
+    phone_last4_override: Optional[str] = None,
+    id_card_last4_override: Optional[str] = None,
+    confirm_sign: bool = False,
+    run_fetch: bool = True,
+) -> None:
+    snapshot = _load_enrich_snapshot(session, triage_id)
+    if snapshot is None:
+        return
+    # Release read-only DB transaction/connection before slow async network/OCR work
+    if not session.new and not session.dirty and not session.deleted:
+        session.rollback()
+
+    artifacts = await _run_enrich_io(
+        snapshot,
+        phone_last4_override=phone_last4_override,
+        id_card_last4_override=id_card_last4_override,
+        confirm_sign=confirm_sign,
+        run_fetch=run_fetch,
+    )
+    triage = _commit_enrich_result(session, triage_id, artifacts)
+    if triage is not None:
+        _dispatch_post_enrich_alert(session, triage)
 
 
 async def enrich_and_fetch_triage_item(
@@ -824,25 +937,37 @@ async def enrich_and_fetch_triage_item(
         )
         return
 
-    with Session(engine) as bg_session:
-        try:
-            await _enrich_with_session(
-                bg_session,
-                triage_id,
-                phone_last4_override=phone_last4_override,
-                id_card_last4_override=id_card_last4_override,
-                confirm_sign=confirm_sign,
-                run_fetch=run_fetch,
-            )
-        except Exception as exc:  # noqa: BLE001
-            logger.exception("Unhandled error in enrich_and_fetch_triage_item(%s)", triage_id)
-            bg_session.rollback()
-            triage = bg_session.get(InboxTriageItem, triage_id)
+    try:
+        with Session(engine) as read_session:
+            snapshot = _load_enrich_snapshot(read_session, triage_id)
+        if snapshot is None:
+            return
+
+        artifacts = await _run_enrich_io(
+            snapshot,
+            phone_last4_override=phone_last4_override,
+            id_card_last4_override=id_card_last4_override,
+            confirm_sign=confirm_sign,
+            run_fetch=run_fetch,
+        )
+
+        with Session(engine) as write_session:
+            triage = _commit_enrich_result(write_session, triage_id, artifacts)
+            if triage is not None:
+                _dispatch_post_enrich_alert(write_session, triage)
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("Unhandled error in enrich_and_fetch_triage_item(%s)", triage_id)
+        with Session(engine) as err_session:
+            triage = err_session.exec(
+                select(InboxTriageItem)
+                .where(InboxTriageItem.id == triage_id)
+                .with_for_update()
+            ).first()
             if triage is not None and triage.status not in (
                 TriageStatus.CONFIRMED,
                 TriageStatus.IGNORED,
             ):
                 triage.status = TriageStatus.MANUAL_FETCH_REQUIRED
                 triage.error_or_manual_reason = f"自动抓取或解析异常：{str(exc)[:180]}"
-                bg_session.add(triage)
-                bg_session.commit()
+                err_session.add(triage)
+                err_session.commit()

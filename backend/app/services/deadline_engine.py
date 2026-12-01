@@ -120,9 +120,10 @@ def calculate_due_date(
         raise ValueError(f"Unsupported duration_unit: {duration_unit}")
 
     due_date = raw_due_date
-    raw_is_workday, raw_label, _ = is_china_workday(raw_due_date)
+    raw_is_workday, raw_label, raw_used_fallback = is_china_workday(raw_due_date)
 
     if holiday_roll_mode == HolidayRollMode.ROLL_FORWARD_WORKDAY:
+        used_fallback = raw_used_fallback
         if raw_is_workday:
             if raw_due_date.weekday() >= 5:
                 notes.append(
@@ -131,7 +132,9 @@ def calculate_due_date(
         else:
             cursor = raw_due_date
             for _ in range(60):
-                is_wk, _, _ = is_china_workday(cursor)
+                is_wk, _, cursor_fallback = is_china_workday(cursor)
+                if cursor_fallback:
+                    used_fallback = True
                 if is_wk:
                     due_date = cursor
                     break
@@ -141,6 +144,8 @@ def calculate_due_date(
                 f"原到期日 {raw_due_date.isoformat()}（{label_desc}），"
                 f"依法顺延至首个工作日 {due_date.isoformat()}"
             )
+        if used_fallback:
+            notes.append("目标年份超出内置节假日表范围，未核验法定节假日与调休，请人工复核")
     elif holiday_roll_mode == HolidayRollMode.NO_ROLL_CUSTODY:
         notes.append("刑事在押期间依法不因节假日顺延（刑诉法第105条第3款）")
     elif holiday_roll_mode == HolidayRollMode.CALENDAR_EXACT:
@@ -198,6 +203,74 @@ def rule_matches_case(rule: DeadlineRule, case: Case) -> bool:
     return True
 
 
+def _upsert_deadline_for_rule(
+    session: Session,
+    *,
+    case: Case,
+    event: CaseEvent,
+    rule: DeadlineRule,
+    existing: Optional[Deadline],
+) -> tuple[Deadline, bool]:
+    """Compute and upsert the single Deadline for ``(case, event, rule)``.
+
+    Never alters deadlines with ``is_manual_override=True`` or ``is_completed=True``.
+    Returns ``(deadline, created)``.
+    """
+    if case.id is None or event.id is None:
+        raise ValueError("Case and CaseEvent must be persisted before deriving deadlines")
+
+    eff_authority_days = (
+        event.authority_specified_days
+        if _allows_authority_specified_days(rule, event)
+        else None
+    )
+    calc = calculate_due_date(
+        event_date=event.event_date,
+        duration_value=rule.duration_value,
+        duration_unit=rule.duration_unit,
+        holiday_roll_mode=rule.holiday_roll_mode,
+        service_method=event.service_method,
+        authority_specified_days=eff_authority_days,
+    )
+
+    if existing is not None:
+        # Iron Rule #1: Manual overrides are immutable to automatic recalculation.
+        if not existing.is_manual_override and not existing.is_completed:
+            existing.title = rule.name
+            existing.legal_basis = rule.legal_basis
+            existing.base_date = calc.base_date
+            existing.raw_due_date = calc.raw_due_date
+            existing.due_date = calc.due_date
+            existing.holiday_roll_mode = rule.holiday_roll_mode
+            existing.roll_reason = calc.roll_reason
+            existing.risk_level = rule.risk_level
+            session.add(existing)
+        return existing, False
+
+    deadline = Deadline(
+        case_id=case.id,
+        source_event_id=event.id,
+        rule_code=rule.rule_code,
+        title=rule.name,
+        legal_basis=rule.legal_basis,
+        base_date=calc.base_date,
+        raw_due_date=calc.raw_due_date,
+        due_date=calc.due_date,
+        holiday_roll_mode=rule.holiday_roll_mode,
+        roll_reason=calc.roll_reason,
+        risk_level=rule.risk_level,
+        is_manual_override=False,
+        is_completed=False,
+        notify_target_type=NotifyTargetType.CASE_TEAM,
+        custom_notify_user_ids=[],
+        escalate_to_supervisor=(rule.risk_level == RiskLevel.CRITICAL),
+        reminder_offsets_days=list(rule.default_offsets_days or [7, 3, 1, 0]),
+        personal_custom_alerts=[],
+    )
+    session.add(deadline)
+    return deadline, True
+
+
 def derive_deadlines_for_event(
     session: Session, case: Case, event: CaseEvent
 ) -> list[Deadline]:
@@ -247,57 +320,13 @@ def derive_deadlines_for_event(
 
     derived: list[Deadline] = []
     for rule in matching_rules:
-        eff_authority_days = (
-            event.authority_specified_days
-            if _allows_authority_specified_days(rule, event)
-            else None
+        deadline, _ = _upsert_deadline_for_rule(
+            session,
+            case=case,
+            event=event,
+            rule=rule,
+            existing=existing_by_code.get(rule.rule_code),
         )
-        calc = calculate_due_date(
-            event_date=event.event_date,
-            duration_value=rule.duration_value,
-            duration_unit=rule.duration_unit,
-            holiday_roll_mode=rule.holiday_roll_mode,
-            service_method=event.service_method,
-            authority_specified_days=eff_authority_days,
-        )
-
-        existing = existing_by_code.get(rule.rule_code)
-        if existing is not None:
-            # Iron Rule #1: Manual overrides are immutable to automatic recalculation.
-            if not existing.is_manual_override and not existing.is_completed:
-                existing.title = rule.name
-                existing.legal_basis = rule.legal_basis
-                existing.base_date = calc.base_date
-                existing.raw_due_date = calc.raw_due_date
-                existing.due_date = calc.due_date
-                existing.holiday_roll_mode = rule.holiday_roll_mode
-                existing.roll_reason = calc.roll_reason
-                existing.risk_level = rule.risk_level
-                session.add(existing)
-            derived.append(existing)
-            continue
-
-        deadline = Deadline(
-            case_id=case.id,
-            source_event_id=event.id,
-            rule_code=rule.rule_code,
-            title=rule.name,
-            legal_basis=rule.legal_basis,
-            base_date=calc.base_date,
-            raw_due_date=calc.raw_due_date,
-            due_date=calc.due_date,
-            holiday_roll_mode=rule.holiday_roll_mode,
-            roll_reason=calc.roll_reason,
-            risk_level=rule.risk_level,
-            is_manual_override=False,
-            is_completed=False,
-            notify_target_type=NotifyTargetType.CASE_TEAM,
-            custom_notify_user_ids=[],
-            escalate_to_supervisor=(rule.risk_level == RiskLevel.CRITICAL),
-            reminder_offsets_days=list(rule.default_offsets_days or [7, 3, 1, 0]),
-            personal_custom_alerts=[],
-        )
-        session.add(deadline)
         derived.append(deadline)
 
     session.flush()
@@ -416,12 +445,17 @@ def recalculate_rule_deadlines(session: Session, rule: DeadlineRule) -> dict[str
                     stats["skipped_completed_count"] += 1
                     continue
 
-            derived = derive_deadlines_for_event(session, case, event)
-            matched = [d for d in derived if d.rule_code == rule.rule_code]
-            if matched:
-                if existing is None:
-                    stats["created_deadlines_count"] += len(matched)
-                else:
-                    stats["updated_deadlines_count"] += len(matched)
+            _, created = _upsert_deadline_for_rule(
+                session,
+                case=case,
+                event=event,
+                rule=rule,
+                existing=existing,
+            )
+            if created:
+                stats["created_deadlines_count"] += 1
+            else:
+                stats["updated_deadlines_count"] += 1
 
+    session.flush()
     return stats

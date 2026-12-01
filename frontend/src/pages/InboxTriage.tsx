@@ -170,6 +170,21 @@ export function InboxTriage() {
   const [uploadNotes, setUploadNotes] = useState("");
   const [uploadAutoArchive, setUploadAutoArchive] = useState(true);
 
+  const needsActionQuery = useQuery({
+    queryKey: ["inbox", "needs-action"],
+    queryFn: async () => {
+      const [pending, manual] = await Promise.all([
+        inboxApi.list({ status: "pending", limit: 500 }),
+        inboxApi.list({ status: "manual", limit: 500 }),
+      ]);
+      const byId = new Map<number, InboxTriageRead>();
+      for (const item of [...pending, ...manual]) {
+        byId.set(item.id, item);
+      }
+      return Array.from(byId.values()).sort((a, b) => b.id - a.id);
+    },
+  });
+
   const inboxQuery = useQuery({
     queryKey: ["inbox", "items"],
     queryFn: () => inboxApi.list({ limit: 500 }),
@@ -177,7 +192,7 @@ export function InboxTriage() {
 
   const casesQuery = useQuery({
     queryKey: ["cases", "all-for-inbox"],
-    queryFn: () => casesApi.list({ is_archived: false }),
+    queryFn: () => casesApi.list(),
   });
 
   const templatesQuery = useQuery({
@@ -197,7 +212,48 @@ export function InboxTriage() {
     setRetryIdLast4((prev) => prev || user.id_card_last4 || "");
   }, [user]);
 
-  const allItems = inboxQuery.data ?? [];
+  const queryIdNum =
+    queryIdParam && /^\d+$/.test(queryIdParam.trim()) ? Number(queryIdParam.trim()) : null;
+  const listsSettled = !inboxQuery.isLoading && !needsActionQuery.isLoading;
+  const hasQueryIdInLists =
+    queryIdNum !== null &&
+    ((needsActionQuery.data ?? []).some((it) => it.id === queryIdNum) ||
+      (inboxQuery.data ?? []).some((it) => it.id === queryIdNum));
+
+  const deepLinkQuery = useQuery({
+    queryKey: ["inbox", "item", queryIdNum],
+    queryFn: () => inboxApi.get(queryIdNum!),
+    enabled: queryIdNum !== null && listsSettled && !hasQueryIdInLists,
+    retry: false,
+  });
+
+  const needsActionItems = useMemo(() => {
+    const byId = new Map<number, InboxTriageRead>();
+    for (const item of needsActionQuery.data ?? []) {
+      byId.set(item.id, item);
+    }
+    const extra = deepLinkQuery.data;
+    if (extra && (extra.status === "pending" || extra.status === "manual") && !byId.has(extra.id)) {
+      byId.set(extra.id, extra);
+    }
+    return Array.from(byId.values()).sort((a, b) => b.id - a.id);
+  }, [needsActionQuery.data, deepLinkQuery.data]);
+
+  const allItems = useMemo(() => {
+    const byId = new Map<number, InboxTriageRead>();
+    for (const item of inboxQuery.data ?? []) {
+      byId.set(item.id, item);
+    }
+    for (const item of needsActionItems) {
+      if (!byId.has(item.id)) {
+        byId.set(item.id, item);
+      }
+    }
+    if (deepLinkQuery.data && !byId.has(deepLinkQuery.data.id)) {
+      byId.set(deepLinkQuery.data.id, deepLinkQuery.data);
+    }
+    return Array.from(byId.values()).sort((a, b) => b.id - a.id);
+  }, [inboxQuery.data, needsActionItems, deepLinkQuery.data]);
 
   // Deep-link sync `/inbox?id=123` only once per URL param change (so 30s refetches never snap viewTab back)
   useEffect(() => {
@@ -206,46 +262,45 @@ export function InboxTriage() {
       return;
     }
     if (lastSyncedIdRef.current === queryIdParam) return;
-    if (allItems.length === 0) return;
+    if (!listsSettled) return;
     const idNum = Number(queryIdParam);
     if (!Number.isFinite(idNum)) return;
+    const match = allItems.find((it) => it.id === idNum);
+    if (!match && deepLinkQuery.isLoading) return;
     lastSyncedIdRef.current = queryIdParam;
     setSelectedId(idNum);
-    const match = allItems.find((it) => it.id === idNum);
     if (match) {
       setViewTab(tabForItem(match));
     } else {
       setViewTab("all");
     }
-  }, [queryIdParam, allItems]);
+  }, [queryIdParam, listsSettled, allItems, deepLinkQuery.isLoading]);
 
   const counts = useMemo(() => {
-    let needsAction = 0;
     let autoArchived = 0;
     let manualConfirmed = 0;
     let ignored = 0;
     for (const it of allItems) {
-      if (it.status === "pending" || it.status === "manual") needsAction += 1;
-      else if (it.status === "confirmed") {
+      if (it.status === "confirmed") {
         if (it.auto_archived) autoArchived += 1;
         else manualConfirmed += 1;
-      } else if (it.status === "ignored") ignored += 1;
+      } else if (it.status === "ignored") {
+        ignored += 1;
+      }
     }
     return {
-      needsAction,
+      needsAction: needsActionItems.length,
       autoArchived,
       manualConfirmed,
       ignored,
       all: allItems.length,
     };
-  }, [allItems]);
+  }, [allItems, needsActionItems.length]);
 
   const items = useMemo(() => {
     const kw = searchKw.trim().toLowerCase();
-    return allItems.filter((it) => {
-      if (viewTab === "needs_action" && it.status !== "pending" && it.status !== "manual") {
-        return false;
-      }
+    const source = viewTab === "needs_action" ? needsActionItems : allItems;
+    return source.filter((it) => {
       if (viewTab === "auto_archived" && !(it.status === "confirmed" && it.auto_archived)) {
         return false;
       }
@@ -271,7 +326,7 @@ export function InboxTriage() {
         .toLowerCase();
       return haystack.includes(kw);
     });
-  }, [allItems, viewTab, searchKw]);
+  }, [allItems, needsActionItems, viewTab, searchKw]);
 
   const selectedItem: InboxTriageRead | undefined =
     items.find((i) => i.id === selectedId) ?? items[0];
@@ -298,6 +353,7 @@ export function InboxTriage() {
         : (p.doc_title_hint as string) || "短信导入新案件"
     );
     setNewCaseCategory((p.case_category_guess as CaseCategory) || "civil");
+    setNewVisibility("team");
     setNewClientName(
       (p.client_hint as string) || (p.client_name_guess as string) || "待补充委托人"
     );
@@ -457,6 +513,7 @@ export function InboxTriage() {
     onSuccess: (reopened) => {
       refreshInbox();
       setErrorMsg(null);
+      lastSyncedIdRef.current = String(reopened.id);
       setViewTab("needs_action");
       setSelectedId(reopened.id);
       setSearchParams({ id: String(reopened.id) }, { replace: true });
@@ -496,6 +553,7 @@ export function InboxTriage() {
       refreshInbox();
       setSimOpen(false);
       setSimError(null);
+      lastSyncedIdRef.current = String(created.id);
       setSelectedId(created.id);
       setSearchParams({ id: String(created.id) }, { replace: true });
       setViewTab(tabForItem(created));
@@ -526,6 +584,7 @@ export function InboxTriage() {
       setUploadFiles([]);
       setUploadCaseId("");
       setUploadNotes("");
+      lastSyncedIdRef.current = String(created.id);
       setSelectedId(created.id);
       setSearchParams({ id: String(created.id) }, { replace: true });
       setViewTab(tabForItem(created));
@@ -549,10 +608,15 @@ export function InboxTriage() {
     },
   });
 
+  const sortedCases = useMemo(() => {
+    const list = casesQuery.data ?? [];
+    return [...list].sort((a, b) => Number(a.is_archived) - Number(b.is_archived));
+  }, [casesQuery.data]);
+
   // Match stageSuggestions with selected case's category + procedure_subtype
   const existingSelectedCase = useMemo(
-    () => (casesQuery.data ?? []).find((c) => String(c.id) === targetCaseId),
-    [casesQuery.data, targetCaseId]
+    () => sortedCases.find((c) => String(c.id) === targetCaseId),
+    [sortedCases, targetCaseId]
   );
   const effectiveCategory: CaseCategory =
     caseMode === "existing" && existingSelectedCase
@@ -580,7 +644,7 @@ export function InboxTriage() {
   const ambiguousCandidateIds = Array.isArray(selectedItem?.extracted_payload?.ambiguous_case_ids)
     ? (selectedItem?.extracted_payload?.ambiguous_case_ids as number[])
     : [];
-  const ambiguousCases = (casesQuery.data ?? []).filter((c) => ambiguousCandidateIds.includes(c.id));
+  const ambiguousCases = sortedCases.filter((c) => ambiguousCandidateIds.includes(c.id));
   const needsActionIds = items
     .filter((it) => it.status === "pending" || it.status === "manual")
     .map((it) => it.id);
@@ -692,14 +756,23 @@ export function InboxTriage() {
         </div>
       )}
 
-      {inboxQuery.isLoading ? (
+      {inboxQuery.isLoading || needsActionQuery.isLoading || deepLinkQuery.isLoading ? (
         <div className="lt-card p-12 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
           正在加载收件箱...
         </div>
-      ) : inboxQuery.isError ? (
+      ) : (viewTab === "needs_action"
+          ? needsActionQuery.isError
+          : inboxQuery.isError && needsActionQuery.isError) ? (
         <div role="alert" className="lt-alert-error flex items-center justify-between gap-3">
           <span>收件箱加载失败，请重试。</span>
-          <button type="button" onClick={() => inboxQuery.refetch()} className="lt-btn-secondary py-1">
+          <button
+            type="button"
+            onClick={() => {
+              void needsActionQuery.refetch();
+              void inboxQuery.refetch();
+            }}
+            className="lt-btn-secondary py-1"
+          >
             重新加载
           </button>
         </div>
@@ -722,6 +795,7 @@ export function InboxTriage() {
                   key={item.id}
                   type="button"
                   onClick={() => {
+                    lastSyncedIdRef.current = String(item.id);
                     setSelectedId(item.id);
                     setSearchParams({ id: String(item.id) }, { replace: true });
                     if (window.innerWidth < 1024) {
@@ -1042,7 +1116,9 @@ export function InboxTriage() {
                                 onClick={() => setTargetCaseId(String(c.id))}
                                 className={`lt-chip ${targetCaseId === String(c.id) ? "lt-chip-active" : ""}`}
                               >
-                                {c.case_title} {c.case_number ? `(${c.case_number})` : ""}
+                                {c.case_title}
+                                {c.case_number ? ` (${c.case_number})` : ""}
+                                {c.is_archived ? "（已归档）" : ""}
                               </button>
                             ))}
                           </div>
@@ -1062,9 +1138,20 @@ export function InboxTriage() {
                           onChange={(e) => setTargetCaseId(e.target.value)}
                         >
                           <option value="">请选择案件...</option>
-                          {(casesQuery.data ?? []).map((c) => (
+                          {selectedItem.matched_case_id &&
+                            !sortedCases.some((c) => c.id === selectedItem.matched_case_id) && (
+                              <option value={selectedItem.matched_case_id}>
+                                {selectedItem.matched_case_title || `案件 #${selectedItem.matched_case_id}`}
+                                {selectedItem.matched_case_number
+                                  ? ` (${selectedItem.matched_case_number})`
+                                  : ""}
+                              </option>
+                            )}
+                          {sortedCases.map((c) => (
                             <option key={c.id} value={c.id}>
-                              {c.case_title} {c.case_number ? `(${c.case_number})` : ""}
+                              {c.case_title}
+                              {c.case_number ? ` (${c.case_number})` : ""}
+                              {c.is_archived ? "（已归档）" : ""}
                             </option>
                           ))}
                         </MdSelect>
@@ -1629,9 +1716,11 @@ export function InboxTriage() {
               onChange={(e) => setUploadCaseId(e.target.value)}
             >
               <option value="">自动识别匹配</option>
-              {(casesQuery.data ?? []).map((c) => (
+              {sortedCases.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.case_title} {c.case_number ? `(${c.case_number})` : ""}
+                  {c.case_title}
+                  {c.case_number ? ` (${c.case_number})` : ""}
+                  {c.is_archived ? "（已归档）" : ""}
                 </option>
               ))}
             </MdSelect>

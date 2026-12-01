@@ -1037,9 +1037,22 @@ def update_schedule(
     updates = payload.model_dump(exclude_unset=True)
     if "case_id" in updates:
         if updates["case_id"] is not None:
-            check_case_access(session.get(Case, updates["case_id"]), current_user, session)
+            new_case = check_case_access(session.get(Case, updates["case_id"]), current_user, session)
+            if (
+                new_case.visibility == CaseVisibility.PRIVATE
+                and sched.owner_id != current_user.id
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Cannot move another user's schedule into a private case",
+                )
             sched.case_id = updates["case_id"]
         else:
+            if sched.owner_id != current_user.id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Cannot detach another user's schedule into a private schedule",
+                )
             sched.case_id = None
     if "category" in updates and updates["category"] is not None:
         sched.category = updates["category"].strip()

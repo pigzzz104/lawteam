@@ -14,6 +14,7 @@ from app.core.security import (
     hash_password,
     record_audit_log,
     require_admin,
+    validate_password_policy,
 )
 from app.core.url_safety import UnsafeUrlError, validate_webhook_url
 from app.database import get_session
@@ -113,6 +114,10 @@ def create_user(
     username = payload.username.strip()
     if not username:
         raise HTTPException(status_code=400, detail="Username cannot be empty")
+    try:
+        validate_password_policy(payload.password)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     if payload.phone_os not in ("ios", "android"):
         raise HTTPException(status_code=400, detail="phone_os must be 'ios' or 'android'")
 
@@ -234,8 +239,12 @@ def update_user(
         if user.id == admin_user.id and not updates["is_active"]:
             raise HTTPException(status_code=400, detail="Cannot deactivate yourself")
         user.is_active = bool(updates["is_active"])
-    if payload.new_password:
-        user.hashed_password = hash_password(payload.new_password)
+    if "new_password" in updates and updates["new_password"] is not None:
+        try:
+            validate_password_policy(updates["new_password"])
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        user.hashed_password = hash_password(updates["new_password"])
 
     session.add(user)
     record_audit_log(

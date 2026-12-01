@@ -137,6 +137,7 @@ def _resolve_signed_quick_action_context(
     *,
     token: str,
     session: Session,
+    check_epoch: bool = True,
 ) -> tuple[dict, User, InboxTriageItem]:
     payload = decode_triage_action_token(token)
     try:
@@ -150,13 +151,14 @@ def _resolve_signed_quick_action_context(
         raise HTTPException(status_code=401, detail="User not found or inactive")
 
     item = check_triage_access(session, user, session.get(InboxTriageItem, triage_id))
-    current_epoch = int((item.extracted_payload or {}).get("action_epoch") or 0)
-    token_epoch = int(payload.get("action_epoch") or 0)
-    if token_epoch != current_epoch:
-        raise HTTPException(
-            status_code=409,
-            detail="This quick-action link has been invalidated after reopen",
-        )
+    if check_epoch:
+        current_epoch = int((item.extracted_payload or {}).get("action_epoch") or 0)
+        token_epoch = int(payload.get("action_epoch") or 0)
+        if token_epoch != current_epoch:
+            raise HTTPException(
+                status_code=409,
+                detail="This quick-action link has been invalidated after reopen",
+            )
     return payload, user, item
 
 
@@ -166,7 +168,9 @@ def _run_signed_quick_action(
     session: Session,
     source: str,
 ) -> tuple[dict, int]:
-    payload, user, item = _resolve_signed_quick_action_context(token=token, session=session)
+    payload, user, item = _resolve_signed_quick_action_context(
+        token=token, session=session, check_epoch=False
+    )
     assert item.id is not None
     result = execute_triage_quick_action(
         session,
@@ -175,6 +179,7 @@ def _run_signed_quick_action(
         action=str(payload.get("action") or ""),
         case_id=payload.get("case_id"),
         source=source,
+        expected_action_epoch=int(payload.get("action_epoch") or 0),
     )
     return result, item.id
 
@@ -333,7 +338,7 @@ async def receive_wecom_callback_event(
     if actor is None or not actor.is_active:
         raise HTTPException(status_code=403, detail="Unrecognized or inactive WeCom user")
 
-    action, triage_id, case_id = parsed_key
+    action, triage_id, case_id, action_epoch = parsed_key
     item = check_triage_access(session, actor, session.get(InboxTriageItem, triage_id))
 
     result = execute_triage_quick_action(
@@ -343,5 +348,6 @@ async def receive_wecom_callback_event(
         action=action,
         case_id=case_id,
         source="wecom_callback",
+        expected_action_epoch=action_epoch,
     )
     return JSONResponse(content=result)

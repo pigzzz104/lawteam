@@ -24,10 +24,20 @@ from app.models.entities import (
 )
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/token")
+MAX_BCRYPT_PASSWORD_BYTES = 72
+
+
+def validate_password_policy(password: str) -> None:
+    """Ensure password is non-empty and fits within bcrypt's 72-byte UTF-8 limit."""
+    if not password or not password.strip():
+        raise ValueError("密码不能为空")
+    if len(password.encode("utf-8")) > MAX_BCRYPT_PASSWORD_BYTES:
+        raise ValueError("密码长度不能超过 72 字节（UTF-8 编码）")
 
 
 def hash_password(password: str) -> str:
     """Hash a plaintext password using bcrypt."""
+    validate_password_policy(password)
     salt = bcrypt.gensalt()
     return bcrypt.hashpw(password.encode("utf-8"), salt).decode("utf-8")
 

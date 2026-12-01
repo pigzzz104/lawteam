@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 from typing import Any
 
 from sqlmodel import Session, select
 
-from app.core.security import hash_password
+from app.core.security import MAX_BCRYPT_PASSWORD_BYTES, hash_password
 from app.models.entities import (
     AutoTriagePolicy,
     CaseCategory,
@@ -213,18 +214,35 @@ def seed_auto_triage_policies(session: Session) -> int:
     return inserted
 
 
+logger = logging.getLogger(__name__)
+
+
 def seed_initial_admin(session: Session) -> User | None:
     """Create the first ADMIN account in non-dev environments when users table is empty."""
     from app.config import get_settings
 
     settings = get_settings()
-    username = settings.initial_admin_username.strip()
-    password = settings.initial_admin_password.strip()
-    if not username or not password:
-        return None
+    is_dev = settings.app_env.strip().lower() == "development"
     existing_any = session.exec(select(User.id)).first()
     if existing_any is not None:
         return None
+
+    username = settings.initial_admin_username.strip()
+    password = settings.initial_admin_password.strip()
+    if not username or not password:
+        if not is_dev:
+            logger.warning(
+                "Production startup detected an empty users table without INITIAL_ADMIN_USERNAME "
+                "and INITIAL_ADMIN_PASSWORD configured; no initial admin account was created."
+            )
+        return None
+
+    if len(password.encode("utf-8")) > MAX_BCRYPT_PASSWORD_BYTES:
+        raise ValueError(
+            f"INITIAL_ADMIN_PASSWORD 超过 bcrypt 上限（{MAX_BCRYPT_PASSWORD_BYTES} 字节 UTF-8），"
+            "请缩短环境变量中的初始管理员密码后重启。"
+        )
+
     admin = User(
         username=username,
         full_name=settings.initial_admin_full_name.strip() or "系统管理员",

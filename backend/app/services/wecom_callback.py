@@ -12,10 +12,11 @@ import xml.etree.ElementTree as ET
 from typing import Any, Optional
 
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from fastapi import HTTPException
 from sqlmodel import Session, select
 
 from app.core.security import check_case_access, check_triage_access
-from app.models.entities import Case, InboxTriageItem, TriageStatus, User
+from app.models.entities import Case, CaseVisibility, InboxTriageItem, TriageStatus, User
 from app.services.triage_archiver import (
     CaseGlobalConflictError,
     apply_triage_to_case,
@@ -99,8 +100,8 @@ def parse_wecom_xml(xml_text: str) -> dict[str, str]:
     return result
 
 
-def parse_triage_event_key(event_key: str) -> Optional[tuple[str, int, Optional[int]]]:
-    """Parse ``triage:<confirm|ignore>:<triage_id>[:<case_id>]`` keys."""
+def parse_triage_event_key(event_key: str) -> Optional[tuple[str, int, Optional[int], int]]:
+    """Parse ``triage:<confirm|ignore>:<triage_id>[:<case_id>[:<action_epoch>]]`` keys."""
     parts = (event_key or "").strip().split(":")
     if len(parts) < 3 or parts[0] != "triage":
         return None
@@ -109,10 +110,22 @@ def parse_triage_event_key(event_key: str) -> Optional[tuple[str, int, Optional[
         return None
     try:
         triage_id = int(parts[2])
-        case_id = int(parts[3]) if len(parts) >= 4 and parts[3] else None
+        if len(parts) >= 5:
+            case_id = int(parts[3]) if parts[3] else None
+            action_epoch = int(parts[4]) if parts[4] else 0
+        elif len(parts) == 4:
+            if action == "ignore":
+                case_id = None
+                action_epoch = int(parts[3]) if parts[3] else 0
+            else:
+                case_id = int(parts[3]) if parts[3] else None
+                action_epoch = 0
+        else:
+            case_id = None
+            action_epoch = 0
     except ValueError:
         return None
-    return action, triage_id, case_id
+    return action, triage_id, case_id, action_epoch
 
 
 def execute_triage_quick_action(
@@ -123,6 +136,7 @@ def execute_triage_quick_action(
     action: str,
     case_id: Optional[int] = None,
     source: str = "wecom_callback",
+    expected_action_epoch: Optional[int] = None,
 ) -> dict[str, Any]:
     """Atomically execute confirm/ignore on a triage item and persist AuditLog."""
     if item.id is not None:
@@ -130,11 +144,20 @@ def execute_triage_quick_action(
             select(InboxTriageItem)
             .where(InboxTriageItem.id == item.id)
             .with_for_update()
+            .execution_options(populate_existing=True)
         ).first()
         if locked is not None:
             item = locked
 
     check_triage_access(session, actor_user, item)
+    if expected_action_epoch is not None:
+        current_epoch = int((item.extracted_payload or {}).get("action_epoch") or 0)
+        if expected_action_epoch != current_epoch:
+            raise HTTPException(
+                status_code=409,
+                detail="This quick-action link has been invalidated after reopen",
+            )
+
     if item.status in (TriageStatus.CONFIRMED, TriageStatus.IGNORED):
         return {
             "ok": True,
@@ -164,6 +187,14 @@ def execute_triage_quick_action(
         created_case = False
         if resolved_case_id:
             target_case = check_case_access(session.get(Case, resolved_case_id), actor_user, session)
+            if (
+                target_case.visibility == CaseVisibility.PRIVATE
+                and item.owner_user_id != actor_user.id
+            ):
+                raise HTTPException(
+                    status_code=403,
+                    detail="Cannot move another user's triage item into a private case",
+                )
         else:
             payload = dict(item.extracted_payload or {})
             if not payload.get("case_number"):

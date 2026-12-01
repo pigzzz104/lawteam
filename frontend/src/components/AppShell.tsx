@@ -19,6 +19,7 @@ import { inboxApi } from "@/api/client";
 import { useAuth } from "@/context/AuthContext";
 import { NOTIFY_CHANNEL_META, SYSTEM_ROLE_LABELS } from "@/lib/domain";
 import { closeDialogWithExitAnimation } from "@/lib/topLayer";
+import type { InboxTriageRead } from "@/types/api";
 
 const SIDEBAR_COLLAPSED_KEY = "lawteam_sidebar_collapsed";
 
@@ -62,15 +63,23 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [mobileNavOpen]);
 
   const pendingInboxQuery = useQuery({
-    queryKey: ["inbox", "items"],
-    queryFn: () => inboxApi.list({ limit: 500 }),
+    queryKey: ["inbox", "needs-action"],
+    queryFn: async () => {
+      const [pending, manual] = await Promise.all([
+        inboxApi.list({ status: "pending", limit: 500 }),
+        inboxApi.list({ status: "manual", limit: 500 }),
+      ]);
+      const byId = new Map<number, InboxTriageRead>();
+      for (const item of [...pending, ...manual]) {
+        byId.set(item.id, item);
+      }
+      return Array.from(byId.values()).sort((a, b) => b.id - a.id);
+    },
     refetchInterval: 30_000,
     enabled: Boolean(user),
   });
 
-  const pendingCount = (pendingInboxQuery.data ?? []).filter(
-    (item) => item.status === "pending" || item.status === "manual"
-  ).length;
+  const pendingCount = (pendingInboxQuery.data ?? []).length;
 
   const navItems = [
     { to: "/calendar", label: "日程日历", icon: CalendarDays },

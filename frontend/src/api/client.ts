@@ -523,6 +523,7 @@ export const inboxApi = {
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
     return apiFetch<InboxTriageRead[]>(`/api/inbox${suffix}`);
   },
+  get: (triageId: number) => apiFetch<InboxTriageRead>(`/api/inbox/${triageId}`),
   simulate: (payload: {
     content: string;
     sender?: string;

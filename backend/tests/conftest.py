@@ -34,7 +34,10 @@ def ensure_test_db_schema() -> None:
     """Apply Alembic migrations once per session on the isolated *_test database."""
     cfg = Config()
     cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
-    cfg.set_main_option("sqlalchemy.url", engine.url.render_as_string(hide_password=False))
+    cfg.set_main_option(
+        "sqlalchemy.url",
+        engine.url.render_as_string(hide_password=False).replace("%", "%%"),
+    )
     command.upgrade(cfg, "head")
 
 

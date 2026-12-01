@@ -91,9 +91,14 @@ def build_case_folder_rel_path(
     client_name: str,
     case_title: str,
     year: Optional[int] = None,
+    existing_paths: Optional[set[str]] = None,
+    reserve_on_disk: bool = True,
 ) -> str:
     """
     Allocate a unique relative folder path `{YYYY}/{case_number_or_temp}_{client}` under CASES_ROOT.
+
+    Avoids collisions with ``existing_paths`` and, when ``reserve_on_disk`` is True, atomically
+    reserves the directory via ``mkdir(exist_ok=False)``.
     """
     settings = get_settings()
     target_year = year or datetime.now(settings.tz).year
@@ -106,16 +111,51 @@ def build_case_folder_rel_path(
     client = sanitize_segment(client_name, fallback="委托人", max_len=40)
     base_name = f"{prefix}_{client}"
 
-    candidate = base_name
-    counter = 2
-    while (year_dir / candidate).exists():
-        candidate = f"{base_name}_{counter}"
-        counter += 1
-        if counter > 100:
+    taken = existing_paths or set()
+    counter = 1
+    while True:
+        if counter == 1:
+            candidate = base_name
+        elif counter <= 100:
+            candidate = f"{base_name}_{counter}"
+        else:
             candidate = f"{base_name}_{secrets.token_hex(3)}"
-            break
 
-    return f"{target_year}/{candidate}"
+        rel_path = f"{target_year}/{candidate}"
+        if rel_path in taken:
+            counter += 1
+            continue
+
+        target_path = year_dir / candidate
+        if reserve_on_disk:
+            try:
+                target_path.mkdir(exist_ok=False)
+                return rel_path
+            except FileExistsError:
+                counter += 1
+                continue
+
+        if target_path.exists():
+            counter += 1
+            continue
+        return rel_path
+
+
+def release_empty_reserved_folder(folder_rel_path: str) -> bool:
+    """Safely remove a newly reserved case directory ONLY if it is completely empty."""
+    if not folder_rel_path:
+        return False
+    try:
+        case_dir = resolve_safe_path(folder_rel_path, must_exist=True)
+    except (PathSecurityError, FileNotFoundError):
+        return False
+    if not case_dir.is_dir():
+        return False
+    try:
+        case_dir.rmdir()
+        return True
+    except OSError:
+        return False
 
 
 def ensure_case_directories(folder_rel_path: str) -> Path:

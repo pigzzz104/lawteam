@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import secrets
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -52,6 +53,7 @@ from app.services.triage_pipeline import (
     ingest_sms_and_create_triage,
 )
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/inbox", tags=["inbox"])
 
 
@@ -253,6 +255,16 @@ def list_inbox_items(
     return _serialize_triage_items(session, paged)
 
 
+@router.get("/{triage_id}", response_model=InboxTriageRead)
+def get_inbox_item(
+    triage_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> InboxTriageRead:
+    item = _get_accessible_triage_or_404(session, current_user, triage_id)
+    return _serialize_triage_items(session, [item])[0]
+
+
 @router.post("/simulate", response_model=InboxTriageRead, status_code=status.HTTP_201_CREATED)
 async def simulate_sms_ingest(
     payload: InboxSimulateRequest,
@@ -414,22 +426,53 @@ async def retry_fetch_triage_item(
         raise HTTPException(status_code=409, detail="Triage item already finalized")
 
     if payload.extraction_code:
+        locked = session.exec(
+            select(InboxTriageItem)
+            .where(InboxTriageItem.id == triage_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).first()
+        item = check_triage_access(session, current_user, locked)
+        if item.status in (TriageStatus.CONFIRMED, TriageStatus.IGNORED):
+            raise HTTPException(status_code=409, detail="Triage item already finalized")
         updated_payload = dict(item.extracted_payload or {})
         updated_payload["extraction_code"] = payload.extraction_code.strip()
         item.extracted_payload = updated_payload
         session.add(item)
         session.commit()
+    else:
+        # Release request DB transaction before slow external fetch/OCR
+        session.rollback()
 
-    await enrich_and_fetch_triage_item(
-        triage_id,
-        phone_last4_override=payload.phone_last4,
-        id_card_last4_override=payload.id_card_last4,
-        confirm_sign=payload.confirm_sign,
-        run_fetch=True,
-        session=session,
-    )
-    session.refresh(item)
-    return _serialize_triage_items(session, [item])[0]
+    try:
+        await enrich_and_fetch_triage_item(
+            triage_id,
+            phone_last4_override=payload.phone_last4,
+            id_card_last4_override=payload.id_card_last4,
+            confirm_sign=payload.confirm_sign,
+            run_fetch=True,
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("Unexpected error in retry_fetch_triage_item(%s)", triage_id)
+        session.rollback()
+        locked_err = session.exec(
+            select(InboxTriageItem)
+            .where(InboxTriageItem.id == triage_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).first()
+        if locked_err is not None and locked_err.status not in (
+            TriageStatus.CONFIRMED,
+            TriageStatus.IGNORED,
+        ):
+            locked_err.status = TriageStatus.MANUAL_FETCH_REQUIRED
+            locked_err.error_or_manual_reason = f"自动抓取或解析异常：{str(exc)[:180]}"
+            session.add(locked_err)
+            session.commit()
+
+    session.expire_all()
+    refreshed = _get_accessible_triage_or_404(session, current_user, triage_id)
+    return _serialize_triage_items(session, [refreshed])[0]
 
 
 @router.get("/{triage_id}/files/download")
@@ -495,6 +538,14 @@ def confirm_triage_item(
     try:
         if payload.case_id is not None:
             target_case = check_case_access(session.get(Case, payload.case_id), current_user, session)
+            if (
+                target_case.visibility == CaseVisibility.PRIVATE
+                and item.owner_user_id != current_user.id
+            ):
+                raise HTTPException(
+                    status_code=403,
+                    detail="Cannot move another user's triage item into a private case",
+                )
         elif payload.create_case is not None:
             cc = payload.create_case
             if (
@@ -505,14 +556,6 @@ def confirm_triage_item(
                     status_code=403,
                     detail="Cannot move another user's triage item into a private case",
                 )
-            subtype, stage = resolve_default_subtype_and_stage(
-                cc.case_category, cc.procedure_subtype, cc.current_stage
-            )
-            folder_rel_path = file_bridge.build_case_folder_rel_path(
-                case_number=cc.case_number,
-                client_name=cc.client_name,
-                case_title=cc.case_title,
-            )
             resolved_crime_type: Optional[str] = None
             if cc.case_category == CaseCategory.CRIMINAL:
                 raw_crime_type = clean_optional_str(cc.crime_type) or ALLOWED_CRIME_TYPES[0]
@@ -523,6 +566,17 @@ def confirm_triage_item(
                     )
                 resolved_crime_type = raw_crime_type
             resolved_charge_name = (cc.charge_name or "").strip() or None
+            subtype, stage = resolve_default_subtype_and_stage(
+                cc.case_category, cc.procedure_subtype, cc.current_stage
+            )
+            existing_paths = {p for p in session.exec(select(Case.folder_rel_path)).all() if p}
+            folder_rel_path = file_bridge.build_case_folder_rel_path(
+                case_number=cc.case_number,
+                client_name=cc.client_name,
+                case_title=cc.case_title,
+                existing_paths=existing_paths,
+            )
+            new_case_folder_to_create = folder_rel_path
 
             target_case = Case(
                 case_title=cc.case_title.strip(),
@@ -551,7 +605,6 @@ def confirm_triage_item(
                 )
             )
             created_case = True
-            new_case_folder_to_create = folder_rel_path
         else:
             raise HTTPException(
                 status_code=400,
@@ -609,9 +662,17 @@ def confirm_triage_item(
         session.commit()
     except HTTPException:
         session.rollback()
+        if new_case_folder_to_create and not file_bridge.release_empty_reserved_folder(
+            new_case_folder_to_create
+        ):
+            file_bridge.remove_empty_case_directory(new_case_folder_to_create)
         raise
     except Exception as exc:
         session.rollback()
+        if new_case_folder_to_create and not file_bridge.release_empty_reserved_folder(
+            new_case_folder_to_create
+        ):
+            file_bridge.remove_empty_case_directory(new_case_folder_to_create)
         raise HTTPException(status_code=500, detail=f"Inbox confirmation failed: {exc}") from exc
 
     session.refresh(item)
@@ -685,7 +746,12 @@ def ignore_triage_item(
     session: Session = Depends(get_session),
 ) -> InboxTriageRead:
     assert current_user.id is not None
-    item = _get_accessible_triage_or_404(session, current_user, triage_id)
+    locked = session.exec(
+        select(InboxTriageItem)
+        .where(InboxTriageItem.id == triage_id)
+        .with_for_update()
+    ).first()
+    item = check_triage_access(session, current_user, locked)
     if item.status == TriageStatus.CONFIRMED:
         raise HTTPException(status_code=409, detail="Cannot ignore an already confirmed triage item")
 
@@ -704,9 +770,14 @@ def batch_ignore_triage_items(
     """Ignore multiple pending/manual triage items in one action."""
     assert current_user.id is not None
     ignored_ids: list[int] = []
-    for tid in payload.triage_ids:
+    for tid in sorted(set(payload.triage_ids)):
+        locked = session.exec(
+            select(InboxTriageItem)
+            .where(InboxTriageItem.id == tid)
+            .with_for_update()
+        ).first()
         try:
-            item = _get_accessible_triage_or_404(session, current_user, tid)
+            item = check_triage_access(session, current_user, locked)
         except HTTPException:
             continue
         if item.status in (TriageStatus.CONFIRMED, TriageStatus.IGNORED):

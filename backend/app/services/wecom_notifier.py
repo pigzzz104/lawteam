@@ -55,9 +55,14 @@ def _resolve_user_target(user: User) -> tuple[str, Optional[str]]:
     return channel, target
 
 
+_WECOM_TOKEN_EXPIRED_ERRCODES = frozenset({40001, 40014, 42001})
+
+
 def _get_wecom_access_token(
     settings: Settings,
     http_client: Optional[httpx.Client] = None,
+    *,
+    force_refresh: bool = False,
 ) -> str:
     corp_id = settings.wecom_corp_id.strip()
     secret = settings.wecom_secret.strip()
@@ -69,9 +74,12 @@ def _get_wecom_access_token(
 
     cache_key = (corp_id, agent_id)
     now_mono = time.monotonic()
-    cached = _WECOM_TOKEN_CACHE.get(cache_key)
-    if cached and cached[1] > now_mono + 60:
-        return cached[0]
+    if force_refresh:
+        _WECOM_TOKEN_CACHE.pop(cache_key, None)
+    else:
+        cached = _WECOM_TOKEN_CACHE.get(cache_key)
+        if cached and cached[1] > now_mono + 60:
+            return cached[0]
 
     url = "https://qyapi.weixin.qq.com/cgi-bin/gettoken"
     params = {"corpid": corp_id, "corpsecret": secret}
@@ -174,13 +182,29 @@ def _send_wecom_batch(
             }
 
         url = "https://qyapi.weixin.qq.com/cgi-bin/message/send"
-        if http_client is not None:
-            resp = http_client.post(url, params={"access_token": token}, json=payload, timeout=10.0)
-        else:
-            with httpx.Client(timeout=10.0) as client:
-                resp = client.post(url, params={"access_token": token}, json=payload)
-        resp.raise_for_status()
-        data = resp.json()
+
+        def _post_send(access_token: str) -> dict[str, Any]:
+            if http_client is not None:
+                r = http_client.post(
+                    url, params={"access_token": access_token}, json=payload, timeout=10.0
+                )
+            else:
+                with httpx.Client(timeout=10.0) as client:
+                    r = client.post(url, params={"access_token": access_token}, json=payload)
+            r.raise_for_status()
+            return r.json()
+
+        data = _post_send(token)
+        if data.get("errcode") in _WECOM_TOKEN_EXPIRED_ERRCODES:
+            cache_key = (settings.wecom_corp_id.strip(), settings.wecom_agent_id.strip())
+            _WECOM_TOKEN_CACHE.pop(cache_key, None)
+            logger.warning(
+                "WeCom access_token rejected (errcode=%s); evicting cache and retrying once",
+                data.get("errcode"),
+            )
+            token = _get_wecom_access_token(settings, http_client=http_client, force_refresh=True)
+            data = _post_send(token)
+
         if data.get("errcode", 0) != 0:
             raise RuntimeError(f"WeCom message/send errcode={data.get('errcode')} errmsg={data.get('errmsg')}")
         return ChannelAttempt(

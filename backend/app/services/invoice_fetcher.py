@@ -759,12 +759,23 @@ async def fetch_and_stage_invoice(parsed_sms: dict[str, Any]) -> InvoiceFetchRes
         if not primary_url:
             primary_url = url
 
+        unsafe_blocked = False
         try:
             pdf_direct = await _download_invoice_pdf_direct(url)
             if pdf_direct is not None:
                 picked_ext, picked_bytes = ".pdf", pdf_direct
                 break
+        except UnsafeUrlError as exc:
+            if not manual_hint:
+                manual_hint = str(exc)
+            unsafe_blocked = True
+        except (httpx.HTTPError, OSError) as exc:
+            logger.warning("Direct invoice PDF download failed for %s: %s", url, exc)
 
+        if unsafe_blocked:
+            continue
+
+        try:
             artifact_direct = await _download_invoice_artifact_direct(url)
             if artifact_direct is not None:
                 picked_ext, picked_bytes, extra_meta = artifact_direct
@@ -773,6 +784,8 @@ async def fetch_and_stage_invoice(parsed_sms: dict[str, Any]) -> InvoiceFetchRes
             if not manual_hint:
                 manual_hint = str(exc)
             continue
+        except (httpx.HTTPError, OSError) as exc:
+            logger.warning("Direct invoice artifact download failed for %s: %s", url, exc)
 
         if _download_invoice_pdf_playwright is not _DEFAULT_PW_PDF_FN:
             pw_pdf = await _download_invoice_pdf_playwright(url)

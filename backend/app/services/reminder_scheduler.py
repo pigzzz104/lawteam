@@ -7,6 +7,7 @@ from typing import Any, Optional
 from zoneinfo import ZoneInfo
 
 import httpx
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.config import Settings, get_settings
@@ -180,68 +181,134 @@ def _deliver_with_idempotency(
     now_utc: Optional[datetime] = None,
 ) -> None:
     current_now = _to_utc(now_utc) if now_utc is not None else utcnow()
+    active_recipient_ids = sorted({int(uid) for uid in recipient_ids if uid in users_by_id})
+
     existing = session.exec(
         select(ReminderDelivery).where(ReminderDelivery.idempotency_key == idempotency_key)
     ).first()
-    if existing is not None and existing.status in ("sent", "skipped_completed"):
-        summary.already_processed_count += 1
-        return
-    if existing is not None and existing.status == "failed":
-        if int(existing.retry_count or 0) >= MAX_DELIVERY_RETRIES:
+    if existing is not None:
+        if existing.status in ("pending", "sent", "skipped_completed"):
             summary.already_processed_count += 1
             return
-        if existing.next_retry_at is not None and _db_to_utc(existing.next_retry_at) > current_now:
-            summary.already_processed_count += 1
-            return
+        if existing.status == "failed":
+            if int(existing.retry_count or 0) >= MAX_DELIVERY_RETRIES:
+                summary.already_processed_count += 1
+                return
+            if existing.next_retry_at is not None and _db_to_utc(existing.next_retry_at) > current_now:
+                summary.already_processed_count += 1
+                return
+            locked_existing = session.exec(
+                select(ReminderDelivery)
+                .where(ReminderDelivery.id == existing.id)
+                .with_for_update(skip_locked=True)
+                .execution_options(populate_existing=True)
+            ).first()
+            if locked_existing is None or locked_existing.status != "failed":
+                summary.already_processed_count += 1
+                return
+            if int(locked_existing.retry_count or 0) >= MAX_DELIVERY_RETRIES:
+                summary.already_processed_count += 1
+                return
+            if (
+                locked_existing.next_retry_at is not None
+                and _db_to_utc(locked_existing.next_retry_at) > current_now
+            ):
+                summary.already_processed_count += 1
+                return
+            delivery = locked_existing
+        else:
+            delivery = existing
 
-    active_recipient_ids = sorted({int(uid) for uid in recipient_ids if uid in users_by_id})
-    delivery = existing or ReminderDelivery(
-        idempotency_key=idempotency_key,
-        source_type=source_type,
-        source_id=source_id,
-        recipient_user_ids=active_recipient_ids,
-        sent_user_ids=[],
-        retry_count=0,
-        scheduled_at=scheduled_at_utc,
-        status="pending",
-    )
-    delivery.recipient_user_ids = active_recipient_ids
-    delivery.scheduled_at = scheduled_at_utc
+        delivery.recipient_user_ids = active_recipient_ids
+        delivery.scheduled_at = scheduled_at_utc
 
-    if is_completed_skip:
-        delivery.status = "skipped_completed"
-        delivery.sent_at = None
-        delivery.error_msg = None
-        delivery.next_retry_at = None
-        session.add(delivery)
-        summary.skipped_completed_count += 1
-        summary.delivery_keys.append(idempotency_key)
-        return
-
-    already_sent = {int(uid) for uid in (delivery.sent_user_ids or [])}
-    pending_ids = [uid for uid in active_recipient_ids if uid not in already_sent]
-    if not pending_ids:
-        if already_sent:
-            delivery.sent_user_ids = sorted(already_sent)
-            delivery.status = "sent"
-            delivery.sent_at = current_now
+        if is_completed_skip:
+            delivery.status = "skipped_completed"
+            delivery.sent_at = None
             delivery.error_msg = None
             delivery.next_retry_at = None
             session.add(delivery)
-            summary.sent_count += 1
+            session.commit()
+            summary.skipped_completed_count += 1
             summary.delivery_keys.append(idempotency_key)
-        return
+            return
+
+        already_sent = {int(uid) for uid in (delivery.sent_user_ids or [])}
+        pending_ids = [uid for uid in active_recipient_ids if uid not in already_sent]
+        if not pending_ids:
+            if already_sent:
+                delivery.sent_user_ids = sorted(already_sent)
+                delivery.status = "sent"
+                delivery.sent_at = current_now
+                delivery.error_msg = None
+                delivery.next_retry_at = None
+                session.add(delivery)
+                session.commit()
+                summary.sent_count += 1
+                summary.delivery_keys.append(idempotency_key)
+            return
+
+        delivery.status = "pending"
+        session.add(delivery)
+        session.commit()
+    else:
+        if not is_completed_skip and not active_recipient_ids:
+            return
+        delivery = ReminderDelivery(
+            idempotency_key=idempotency_key,
+            source_type=source_type,
+            source_id=source_id,
+            recipient_user_ids=active_recipient_ids,
+            sent_user_ids=[],
+            retry_count=0,
+            scheduled_at=scheduled_at_utc,
+            status="skipped_completed" if is_completed_skip else "pending",
+        )
+        try:
+            with session.begin_nested():
+                session.add(delivery)
+                session.flush()
+        except IntegrityError:
+            summary.already_processed_count += 1
+            return
+
+        session.commit()
+        if is_completed_skip:
+            summary.skipped_completed_count += 1
+            summary.delivery_keys.append(idempotency_key)
+            return
+        already_sent = set()
+        pending_ids = list(active_recipient_ids)
 
     recipient_users = [users_by_id[uid] for uid in pending_ids if uid in users_by_id]
-    dispatch_res = dispatch_notification_to_users(
-        users=recipient_users,
-        title=title,
-        markdown_body=markdown_body,
-        textcard_url=textcard_url,
-        card_buttons=card_buttons,
-        settings=settings,
-        http_client=http_client,
-    )
+    try:
+        dispatch_res = dispatch_notification_to_users(
+            users=recipient_users,
+            title=title,
+            markdown_body=markdown_body,
+            textcard_url=textcard_url,
+            card_buttons=card_buttons,
+            settings=settings,
+            http_client=http_client,
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("Unhandled notification dispatch error for %s", idempotency_key)
+        delivery.retry_count = int(delivery.retry_count or 0) + 1
+        backoff_min = 5 * (2 ** max(delivery.retry_count - 1, 0))
+        delivery.next_retry_at = (
+            None
+            if delivery.retry_count >= MAX_DELIVERY_RETRIES
+            else (current_now + timedelta(minutes=backoff_min))
+        )
+        delivery.status = "failed"
+        delivery.sent_at = None
+        delivery.error_msg = str(exc)[:300]
+        session.add(delivery)
+        session.commit()
+        summary.failed_count += 1
+        summary.delivery_keys.append(idempotency_key)
+        return
+
     failed_ids = [int(uid) for uid in (dispatch_res.failed_user_ids or [])]
     newly_sent = [int(uid) for uid in (dispatch_res.succeeded_user_ids or [])]
     if dispatch_res.ok and not failed_ids and not newly_sent:
@@ -269,6 +336,7 @@ def _deliver_with_idempotency(
         summary.failed_count += 1
 
     session.add(delivery)
+    session.commit()
     summary.delivery_keys.append(idempotency_key)
 
 
@@ -597,7 +665,7 @@ def _build_triage_card_actions(
             {
                 "text": "确认归入推荐案件",
                 "style": 1,
-                "key": f"triage:confirm:{item.id}:{item.matched_case_id}",
+                "key": f"triage:confirm:{item.id}:{item.matched_case_id}:{epoch}",
             }
         )
 
@@ -613,7 +681,7 @@ def _build_triage_card_actions(
         {
             "text": "忽略",
             "style": 4,
-            "key": f"triage:ignore:{item.id}",
+            "key": f"triage:ignore:{item.id}::{epoch}",
         }
     )
     quick_line = "\n- **微信快捷操作**：" + " | ".join(links_md)

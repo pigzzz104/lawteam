@@ -181,7 +181,7 @@ class Case(SQLModel, table=True):
     trial_mode: Optional[str] = Field(default=None, description="普通程序 | 简易程序 | 速裁程序")
 
     # 归档目录
-    folder_rel_path: str = Field(description="相对于 CASES_ROOT 的案件目录路径")
+    folder_rel_path: str = Field(unique=True, description="相对于 CASES_ROOT 的案件目录路径")
     is_archived: bool = Field(default=False, index=True)
     created_at: datetime = Field(default_factory=utcnow, sa_column=_utc_column())
     updated_at: datetime = Field(default_factory=utcnow, sa_column=_utc_column())

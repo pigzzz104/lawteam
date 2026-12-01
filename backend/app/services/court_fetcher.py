@@ -368,14 +368,31 @@ async def _tier1_fetch_zxfw(
     except Exception as exc:  # noqa: BLE001
         return None, f"zxfw API 请求失败: {exc}", False
 
+    if not isinstance(data, dict):
+        logger.warning("Unexpected zxfw API root payload type: %s", type(data).__name__)
+        return None, "送达平台返回数据结构异常，请人工核验下载", False
+
     if not data.get("success"):
         err_msg = str(data.get("msg") or data.get("message") or "zxfw API 返回失败")
         hint, needs_phone = _detect_manual_hint(err_msg)
         return None, hint or err_msg, needs_phone
 
-    documents = data.get("data") or []
-    if not documents:
+    raw_documents = data.get("data")
+    if not raw_documents:
         return None, "送达平台未返回待下载文书（可能链接已过期或已签收归档）", False
+    if not isinstance(raw_documents, list):
+        logger.warning("Unexpected zxfw API data payload type: %s", type(raw_documents).__name__)
+        return None, "送达平台返回文书列表结构异常，请人工核验下载", False
+
+    documents = [d for d in raw_documents if isinstance(d, dict)]
+    if len(documents) != len(raw_documents):
+        logger.warning(
+            "Filtered non-dict items in zxfw API documents list (total=%d, valid=%d)",
+            len(raw_documents),
+            len(documents),
+        )
+    if not documents:
+        return None, "送达平台返回文书条目格式异常，请人工核验下载", False
 
     court_name = documents[0].get("c_fymc")
     sent_at = documents[0].get("dt_cjsj")
