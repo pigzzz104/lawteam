@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellRing, Edit3, Plus, ShieldCheck, Users } from "lucide-react";
 import { remindersApi, usersApi } from "@/api/client";
 import { ModalDialog } from "@/components/ModalDialog";
+import { PageHeader } from "@/components/PageHeader";
 import { MdColorSwatches, MdSelect, MdSwitch } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -150,32 +151,41 @@ export function TeamAdmin() {
 
   if (user?.system_role !== "admin") {
     return (
-      <div role="alert" className="lt-alert-error">
-        仅合伙人/管理员可以访问团队成员与全所调度管理。
+      <div>
+        <PageHeader title="团队成员" />
+        <div className="lt-page-body">
+          <div role="alert" className="lt-alert-error">
+            仅合伙人/管理员可以访问团队成员与全所调度管理。
+          </div>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold text-[var(--md-sys-color-on-surface)]">团队成员</h1>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={runSweepMut.isPending}
-            onClick={() => runSweepMut.mutate()}
-            className="lt-btn-accent"
-          >
-            <BellRing className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{runSweepMut.isPending ? "扫描中..." : "立即扫描提醒"}</span>
-          </button>
-          <button type="button" onClick={openCreate} className="lt-btn-primary">
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>新增成员</span>
-          </button>
-        </div>
-      </div>
+    <div>
+      <PageHeader
+        title="团队成员"
+        actions={
+          <>
+            <button
+              type="button"
+              disabled={runSweepMut.isPending}
+              onClick={() => runSweepMut.mutate()}
+              className="lt-btn-accent"
+            >
+              <BellRing className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{runSweepMut.isPending ? "扫描中..." : "立即扫描提醒"}</span>
+            </button>
+            <button type="button" onClick={openCreate} className="lt-btn-primary">
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>新增成员</span>
+            </button>
+          </>
+        }
+      />
+
+      <div className="lt-page-body">
 
       {feedback && (
         <div role="status" className="lt-alert-success">
@@ -289,10 +299,18 @@ export function TeamAdmin() {
                           ? COURT_FETCH_MODE_LABELS[u.court_auto_fetch_mode]
                           : "—"}
                       </div>
-                      <div className="mt-0.5 tabular-nums">
-                        {u.phone_last4 || u.id_card_last4
-                          ? `${u.phone_last4 ? `手机 *${u.phone_last4}` : ""}${u.phone_last4 && u.id_card_last4 ? " · " : ""}${u.id_card_last4 ? `证 *${u.id_card_last4}` : ""}`
-                          : "—"}
+                      <div className="mt-0.5 flex items-center gap-2 tabular-nums">
+                        {u.phone_last4 || u.id_card_last4 ? (
+                          <>
+                            {u.phone_last4 && <span>手机 *{u.phone_last4}</span>}
+                            {u.phone_last4 && u.id_card_last4 && (
+                              <span aria-hidden="true" className="lt-vsep" />
+                            )}
+                            {u.id_card_last4 && <span>证 *{u.id_card_last4}</span>}
+                          </>
+                        ) : (
+                          "—"
+                        )}
                       </div>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
@@ -526,6 +544,7 @@ export function TeamAdmin() {
           </div>
         </form>
       </ModalDialog>
+      </div>
     </div>
   );
 }

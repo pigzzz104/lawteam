@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { authApi, calendarApi, casesApi, inboxApi, remindersApi, usersApi } from "@/api/client";
 import { ModalDialog } from "@/components/ModalDialog";
+import { PageHeader } from "@/components/PageHeader";
 import { CategoryBadge, RiskBadge } from "@/components/StatusBadges";
 import {
   ConfirmDialog,
@@ -543,43 +544,46 @@ export function CalendarWorkbench() {
     typeof window !== "undefined" && window.innerWidth < 768 ? "listMonth" : "dayGridMonth";
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold text-[var(--md-sys-color-on-surface)]">日程日历</h1>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <MdSegmentedButton<"my" | "team">
-            value={scope}
-            onChange={(next) => {
-              setScope(next);
-              if (next === "my") setLawyerFilterId(null);
-            }}
-            ariaLabel="日历视图视角"
-            options={[
-              { value: "my", label: "我的日程" },
-              { value: "team", label: "全所总览" },
-            ]}
-          />
+    <div>
+      <PageHeader
+        title="日程日历"
+        actions={
+          <>
+            <MdSegmentedButton<"my" | "team">
+              value={scope}
+              onChange={(next) => {
+                setScope(next);
+                if (next === "my") setLawyerFilterId(null);
+              }}
+              ariaLabel="日历视图视角"
+              options={[
+                { value: "my", label: "我的日程" },
+                { value: "team", label: "全所总览" },
+              ]}
+            />
+            <span aria-hidden="true" className="hidden sm:inline-block h-5 w-px bg-[var(--md-sys-color-outline-variant)]" />
+            <button
+              type="button"
+              onClick={() => {
+                setIcsScope(scope);
+                setIcsMsg(null);
+                setIcsErr(null);
+                setIcsModalOpen(true);
+              }}
+              className="lt-btn-secondary"
+            >
+              <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>日历订阅</span>
+            </button>
+            <button type="button" onClick={openCreateModal} className="lt-btn-primary">
+              <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>新建日程</span>
+            </button>
+          </>
+        }
+      />
 
-          <button
-            type="button"
-            onClick={() => {
-              setIcsScope(scope);
-              setIcsMsg(null);
-              setIcsErr(null);
-              setIcsModalOpen(true);
-            }}
-            className="lt-btn-secondary"
-          >
-            <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>日历订阅</span>
-          </button>
-
-          <button type="button" onClick={openCreateModal} className="lt-btn-primary">
-            <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>新建日程</span>
-          </button>
-        </div>
-      </div>
+      <div className="lt-page-body">
 
       {actionMsg && !selectedEvent && (
         <div role="status" className="lt-alert-success">
@@ -1432,6 +1436,7 @@ export function CalendarWorkbench() {
         confirmLabel="确认删除"
         tone="danger"
       />
+      </div>
     </div>
   );
 }

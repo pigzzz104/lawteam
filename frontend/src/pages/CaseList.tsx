@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { casesApi, rulesApi, usersApi } from "@/api/client";
 import { ModalDialog } from "@/components/ModalDialog";
+import { PageHeader } from "@/components/PageHeader";
 import { CustodyBadge } from "@/components/StatusBadges";
 import {
   MdCheckbox,
@@ -156,18 +157,18 @@ export function CaseList() {
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold text-[var(--md-sys-color-on-surface)]">案件管理</h1>
-        <button
-          type="button"
-          onClick={openCreateModal}
-          className="lt-btn-primary"
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          <span>新建案件</span>
-        </button>
-      </div>
+    <div>
+      <PageHeader
+        title="案件管理"
+        actions={
+          <button type="button" onClick={openCreateModal} className="lt-btn-primary">
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>新建案件</span>
+          </button>
+        }
+      />
+
+      <div className="lt-page-body">
 
       <search className="space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center gap-3">
@@ -262,7 +263,7 @@ export function CaseList() {
                     <span className="font-semibold text-[var(--md-sys-color-primary)]">
                       {CASE_CATEGORY_META[c.case_category].label}
                     </span>
-                    <span aria-hidden="true">·</span>
+                    <span aria-hidden="true" className="lt-vsep" />
                     <span>{c.procedure_subtype}</span>
                     {c.visibility === "private" && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-[var(--md-sys-color-surface-container)] px-2 py-0.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
@@ -309,9 +310,13 @@ export function CaseList() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                  <span className="inline-flex items-center gap-1 font-medium text-[var(--md-sys-color-on-surface)] tabular-nums">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-[var(--md-sys-color-on-surface)] tabular-nums">
                     <Clock className="h-3.5 w-3.5 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
-                    {c.current_stage} · {c.stage_days_elapsed} 天
+                    <span>{c.current_stage}</span>
+                    <span aria-hidden="true" className="lt-vsep" />
+                    <span className="font-normal text-[var(--md-sys-color-on-surface-variant)]">
+                      {c.stage_days_elapsed} 天
+                    </span>
                   </span>
                   <CustodyBadge status={c.custody_status} place={c.custody_place} />
                 </div>
@@ -326,9 +331,11 @@ export function CaseList() {
                 </div>
                 <div className="flex items-center gap-2 shrink-0 tabular-nums">
                   {c.open_deadlines_count > 0 ? (
-                    <span className="rounded-full bg-[var(--md-sys-color-error-container)] px-2.5 py-0.5 font-semibold text-[var(--md-sys-color-on-error-container)] border border-error/25">
-                      {c.open_deadlines_count} 项未办结
-                      {c.next_deadline_date ? ` · ${c.next_deadline_date}` : ""}
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--md-sys-color-error-container)] px-2.5 py-0.5 font-semibold text-[var(--md-sys-color-on-error-container)] border border-error/25">
+                      <span>{c.open_deadlines_count} 项未办结</span>
+                      {c.next_deadline_date ? (
+                        <span className="font-normal opacity-80">{c.next_deadline_date}</span>
+                      ) : null}
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1 text-[var(--md-sys-color-on-surface-variant)]">
@@ -685,6 +692,7 @@ export function CaseList() {
           </div>
         </form>
       </ModalDialog>
+      </div>
     </div>
   );
 }

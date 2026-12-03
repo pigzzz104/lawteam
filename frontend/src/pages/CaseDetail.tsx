@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { calendarApi, casesApi, rulesApi, usersApi } from "@/api/client";
 import { ModalDialog } from "@/components/ModalDialog";
+import { PageHeader } from "@/components/PageHeader";
 import { CustodyBadge, RiskBadge } from "@/components/StatusBadges";
 import {
   ConfirmDialog,
@@ -219,7 +220,7 @@ function formatAuditDetail(
   if (entries.length === 0) return "-";
   return entries
     .map(([k, v]) => `${AUDIT_FIELD_LABELS[k] ?? k}：${formatAuditValue(k, v, userNameMap)}`)
-    .join(" · ");
+    .join("；");
 }
 
 export function CaseDetail() {
@@ -622,24 +623,28 @@ export function CaseDetail() {
 
   if (detailQuery.isLoading) {
     return (
-      <div className="lt-card p-12 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
-        正在加载案件档案...
+      <div className="lt-page-body">
+        <div className="lt-card p-12 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
+          正在加载案件档案...
+        </div>
       </div>
     );
   }
 
   if (detailQuery.isError || !detail || !c) {
     return (
-      <div className="lt-card p-8 space-y-3">
-        <p className="text-sm font-semibold text-[var(--md-sys-color-error)]">
-          {(detailQuery.error as Error)?.message || "无权查看该案件或案件不存在。"}
-        </p>
-        <Link
-          to="/cases"
-          className="inline-flex items-center gap-1 text-sm font-semibold text-[var(--md-sys-color-primary)] hover:underline"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" /> 返回案件列表
-        </Link>
+      <div className="lt-page-body">
+        <div className="lt-card p-8 space-y-3">
+          <p className="text-sm font-semibold text-[var(--md-sys-color-error)]">
+            {(detailQuery.error as Error)?.message || "无权查看该案件或案件不存在。"}
+          </p>
+          <Link
+            to="/cases"
+            className="inline-flex items-center gap-1 text-sm font-semibold text-[var(--md-sys-color-primary)] hover:underline"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" /> 返回案件列表
+          </Link>
+        </div>
       </div>
     );
   }
@@ -687,67 +692,24 @@ export function CaseDetail() {
   ];
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-center gap-2 text-sm text-[var(--md-sys-color-on-surface-variant)]">
-        <Link
-          to="/cases"
-          className="inline-flex min-h-8 items-center gap-1 py-1 hover:text-[var(--md-sys-color-on-surface)]"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          <span>返回案件管理</span>
-        </Link>
-        <span aria-hidden="true">/</span>
-        <span className="tabular-nums">{c.case_number || `案件#${c.id}`}</span>
-      </div>
-
-      {/* Case Header Card */}
-      <section className="lt-card p-5 sm:p-6 space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-2 min-w-0">
-            <h1 className="text-2xl font-semibold text-[var(--md-sys-color-on-surface)]">{c.case_title}</h1>
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[var(--md-sys-color-on-surface-variant)]">
-              <span className="font-semibold text-[var(--md-sys-color-primary)]">
-                {CASE_CATEGORY_META[c.case_category].label}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>{c.procedure_subtype}</span>
-              <span aria-hidden="true">·</span>
-              <span className="tabular-nums">{c.case_number || "暂无案号"}</span>
-            </div>
-            {(c.is_foreign_related ||
-              (c.case_category === "criminal" && c.charge_name) ||
-              c.custody_status ||
-              detail.stale_warning ||
-              c.is_archived) && (
-              <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                {c.is_archived && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[var(--md-sys-color-surface-container-high)] px-2.5 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
-                    <Archive className="h-3 w-3" aria-hidden="true" />
-                    已归档
-                  </span>
-                )}
-                {c.is_foreign_related && (
-                  <span className="rounded-full bg-[var(--md-sys-color-primary-container)] px-2.5 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-primary-container)]">
-                    涉外
-                  </span>
-                )}
-                {c.case_category === "criminal" && c.charge_name && (
-                  <span className="rounded-full bg-[var(--md-sys-color-secondary-container)] px-2.5 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-secondary-container)]">
-                    {c.charge_name}
-                  </span>
-                )}
-                <CustodyBadge status={c.custody_status} place={c.custody_place} />
-                {detail.stale_warning && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-[var(--md-sys-color-warning-outline)] bg-[var(--md-sys-color-warning-container)] px-2.5 py-0.5 text-xs font-semibold text-[var(--md-sys-color-on-warning-container)] tabular-nums">
-                    <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                    停留 {detail.stage_days_elapsed} 天
-                  </span>
-                )}
-              </div>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
+    <div>
+      <PageHeader
+        leading={
+          <>
+            <Link
+              to="/cases"
+              aria-label="返回案件管理"
+              title="返回案件管理"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-on-surface)]"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            </Link>
+            <span aria-hidden="true" className="lt-vsep h-4" />
+          </>
+        }
+        title={c.case_title}
+        actions={
+          <>
             <MdSelect
               id="case-stage-select"
               aria-label="当前阶段"
@@ -796,7 +758,55 @@ export function CaseDetail() {
                 <span>{c.is_archived ? "解除归档" : "结案归档"}</span>
               </button>
             )}
+          </>
+        }
+      />
+
+      <div className="lt-page-body">
+      {/* Case Summary Card */}
+      <section className="lt-card p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 text-sm text-[var(--md-sys-color-on-surface-variant)]">
+            <span className="font-semibold text-[var(--md-sys-color-primary)]">
+              {CASE_CATEGORY_META[c.case_category].label}
+            </span>
+            <span aria-hidden="true" className="lt-vsep" />
+            <span>{c.procedure_subtype}</span>
+            <span aria-hidden="true" className="lt-vsep" />
+            <span className="tabular-nums">{c.case_number || "暂无案号"}</span>
           </div>
+
+          {(c.is_foreign_related ||
+            (c.case_category === "criminal" && c.charge_name) ||
+            c.custody_status ||
+            detail.stale_warning ||
+            c.is_archived) && (
+            <div className="flex flex-wrap items-center gap-2">
+              {c.is_archived && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--md-sys-color-surface-container-high)] px-2.5 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                  <Archive className="h-3 w-3" aria-hidden="true" />
+                  已归档
+                </span>
+              )}
+              {c.is_foreign_related && (
+                <span className="rounded-full bg-[var(--md-sys-color-primary-container)] px-2.5 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-primary-container)]">
+                  涉外
+                </span>
+              )}
+              {c.case_category === "criminal" && c.charge_name && (
+                <span className="rounded-full bg-[var(--md-sys-color-secondary-container)] px-2.5 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-secondary-container)]">
+                  {c.charge_name}
+                </span>
+              )}
+              <CustodyBadge status={c.custody_status} place={c.custody_place} />
+              {detail.stale_warning && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-[var(--md-sys-color-warning-outline)] bg-[var(--md-sys-color-warning-container)] px-2.5 py-0.5 text-xs font-semibold text-[var(--md-sys-color-on-warning-container)] tabular-nums">
+                  <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                  停留 {detail.stage_days_elapsed} 天
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         <dl className="grid grid-cols-2 lg:grid-cols-4 gap-4 border-t border-border/60 pt-4 text-sm">
@@ -838,13 +848,16 @@ export function CaseDetail() {
       )}
 
       {/* 6 Tabs (Unified MD3 Segmented Tabs) */}
-      <MdSegmentedButton<TabKey>
-        mode="tabs"
-        value={activeTab}
-        onChange={setActiveTab}
-        ariaLabel="案件详情分区"
-        options={tabs.map((t) => ({ value: t.key, label: t.label, count: t.count }))}
-      />
+      <div className="-mx-4 px-4 sm:mx-0 sm:px-0 overflow-x-auto [scrollbar-width:none]">
+        <MdSegmentedButton<TabKey>
+          mode="tabs"
+          value={activeTab}
+          onChange={setActiveTab}
+          ariaLabel="案件详情分区"
+          className="w-max max-w-none sm:w-auto sm:max-w-full"
+          options={tabs.map((t) => ({ value: t.key, label: t.label, count: t.count }))}
+        />
+      </div>
 
       {/* Tab 1: Procedural Events */}
       {activeTab === "events" && (
@@ -983,11 +996,21 @@ export function CaseDetail() {
                           {ev.event_date}
                         </span>
                       </div>
-                      <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                        {getServiceMethodLabel(ev.service_method)}
-                        {ev.authority_specified_days ? ` · 指定 ${ev.authority_specified_days} 天` : ""}
-                        {ev.notes ? ` · ${ev.notes}` : ""}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                        <span>{getServiceMethodLabel(ev.service_method)}</span>
+                        {ev.authority_specified_days ? (
+                          <>
+                            <span aria-hidden="true" className="lt-vsep" />
+                            <span>指定 {ev.authority_specified_days} 天</span>
+                          </>
+                        ) : null}
+                        {ev.notes ? (
+                          <>
+                            <span aria-hidden="true" className="lt-vsep" />
+                            <span>{ev.notes}</span>
+                          </>
+                        ) : null}
+                      </div>
                     </div>
                     <button
                       type="button"
@@ -1069,18 +1092,21 @@ export function CaseDetail() {
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
                       <strong className="text-[var(--md-sys-color-on-surface)]">{dl.due_date}</strong>
-                      {" · "}起算 {dl.base_date}
-                      {dl.raw_due_date && dl.raw_due_date !== dl.due_date
-                        ? `（原 ${dl.raw_due_date}）`
-                        : ""}
-                      {" · "}
-                      {HOLIDAY_ROLL_LABELS[dl.holiday_roll_mode]}
-                    </p>
+                      <span aria-hidden="true" className="lt-vsep" />
+                      <span>
+                        起算 {dl.base_date}
+                        {dl.raw_due_date && dl.raw_due_date !== dl.due_date
+                          ? `（原 ${dl.raw_due_date}）`
+                          : ""}
+                      </span>
+                      <span aria-hidden="true" className="lt-vsep" />
+                      <span>{HOLIDAY_ROLL_LABELS[dl.holiday_roll_mode]}</span>
+                    </div>
                     {(dl.roll_reason || dl.legal_basis || dl.override_reason) && (
                       <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                        {[dl.legal_basis, dl.roll_reason, dl.override_reason].filter(Boolean).join(" · ")}
+                        {[dl.legal_basis, dl.roll_reason, dl.override_reason].filter(Boolean).join("；")}
                       </p>
                     )}
                   </div>
@@ -1251,10 +1277,17 @@ export function CaseDetail() {
                           {SCHEDULE_CATEGORY_LABELS[s.category] || s.category}
                         </span>
                       </div>
-                      <p className="mt-1 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                        {formatShanghaiDateTime(s.start_time)} ~ {formatShanghaiDateTime(s.end_time)}
-                        {s.location ? ` · ${s.location}` : ""}
-                      </p>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                        <span>
+                          {formatShanghaiDateTime(s.start_time)} ~ {formatShanghaiDateTime(s.end_time)}
+                        </span>
+                        {s.location ? (
+                          <>
+                            <span aria-hidden="true" className="lt-vsep" />
+                            <span>{s.location}</span>
+                          </>
+                        ) : null}
+                      </div>
                     </div>
                     <div className="flex items-center gap-1.5">
                       <button
@@ -1443,9 +1476,14 @@ export function CaseDetail() {
                       </span>
                       <div>
                         <p className="font-semibold">{u.full_name}</p>
-                        <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                          {u.username}
-                          {!u.is_active ? " · 已停用" : ""}
+                        <p className="flex items-center gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                          <span>{u.username}</span>
+                          {!u.is_active && (
+                            <>
+                              <span aria-hidden="true" className="lt-vsep" />
+                              <span>已停用</span>
+                            </>
+                          )}
                         </p>
                       </div>
                     </div>
@@ -1934,7 +1972,7 @@ export function CaseDetail() {
         open={Boolean(overrideTarget)}
         onClose={() => setOverrideTarget(null)}
         title="调整期限到期日"
-        subtitle={overrideTarget ? `${overrideTarget.title} · 调整后将锁定，重算不覆盖` : undefined}
+        subtitle={overrideTarget ? `${overrideTarget.title}（调整后将锁定，重算不覆盖）` : undefined}
       >
         {overrideTarget && (
           <form
@@ -2080,6 +2118,7 @@ export function CaseDetail() {
         confirmLabel="确认删除"
         tone="danger"
       />
+      </div>
     </div>
   );
 }

@@ -67,7 +67,12 @@ export function CustodyBadge({
       }`}
     >
       <span>{status}</span>
-      {place ? <span className="opacity-80">· {place}</span> : null}
+      {place ? (
+        <>
+          <span aria-hidden="true" className="opacity-35">/</span>
+          <span className="opacity-85">{place}</span>
+        </>
+      ) : null}
     </span>
   );
 }

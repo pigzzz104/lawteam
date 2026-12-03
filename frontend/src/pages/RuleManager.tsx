@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, Edit3, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { rulesApi } from "@/api/client";
 import { ModalDialog } from "@/components/ModalDialog";
+import { PageHeader } from "@/components/PageHeader";
 import { RiskBadge } from "@/components/StatusBadges";
 import { ConfirmDialog, MdSelect, MdSwitch } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
@@ -318,16 +319,20 @@ export function RuleManager() {
   });
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold text-[var(--md-sys-color-on-surface)]">期限规则</h1>
-        {isAdmin && (
-          <button type="button" onClick={() => openCreate()} className="lt-btn-primary">
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>新建规则</span>
-          </button>
-        )}
-      </div>
+    <div>
+      <PageHeader
+        title="期限规则"
+        actions={
+          isAdmin ? (
+            <button type="button" onClick={() => openCreate()} className="lt-btn-primary">
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>新建规则</span>
+            </button>
+          ) : undefined
+        }
+      />
+
+      <div className="lt-page-body">
 
       {feedback && (
         <div role="status" className="lt-alert-success">
@@ -458,8 +463,12 @@ export function RuleManager() {
                     >
                       <td className="px-3.5 py-3 max-w-[260px]">
                         <p className="font-semibold text-[var(--md-sys-color-on-surface)]">{rule.name}</p>
-                        <p className="mt-0.5 text-xs text-[var(--md-sys-color-on-surface-variant)] line-clamp-1">
-                          {rule.is_system_builtin ? "系统内置" : "自定义"} · {rule.legal_basis}
+                        <p className="mt-0.5 flex items-center gap-1.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                          <span className="shrink-0 font-medium">
+                            {rule.is_system_builtin ? "系统内置" : "自定义"}
+                          </span>
+                          <span aria-hidden="true" className="lt-vsep" />
+                          <span className="truncate">{rule.legal_basis}</span>
                         </p>
                       </td>
                       <td className="px-3 py-3 whitespace-nowrap text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
@@ -471,7 +480,7 @@ export function RuleManager() {
                         </p>
                         {conditionTags.length > 0 && (
                           <p className="mt-0.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                            {conditionTags.join(" · ")}
+                            {conditionTags.join(" / ")}
                           </p>
                         )}
                       </td>
@@ -810,6 +819,7 @@ export function RuleManager() {
         confirmLabel="确认删除"
         tone="danger"
       />
+      </div>
     </div>
   );
 }

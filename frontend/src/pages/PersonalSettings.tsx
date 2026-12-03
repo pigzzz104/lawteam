@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { authApi, remindersApi } from "@/api/client";
+import { PageHeader } from "@/components/PageHeader";
 import {
   ConfirmDialog,
   MdColorSwatches,
@@ -340,17 +341,19 @@ export function PersonalSettings() {
   -d '{"content":"【法院送达】请查收(2026)沪01民终6604号送达文书","sender":"12368","client_platform":"mac_relay"}'`;
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold text-[var(--md-sys-color-on-surface)]">个人设置</h1>
-      </div>
+    <div>
+      <PageHeader title="个人设置" />
 
-      <MdSegmentedButton<SettingsTab>
-        mode="tabs"
-        value={activeTab}
-        onChange={switchTab}
-        ariaLabel="个人设置分类"
-        options={[
+      <div className="lt-page-body">
+
+      <div className="-mx-4 px-4 sm:mx-0 sm:px-0 overflow-x-auto [scrollbar-width:none]">
+        <MdSegmentedButton<SettingsTab>
+          mode="tabs"
+          value={activeTab}
+          onChange={switchTab}
+          ariaLabel="个人设置分类"
+          className="w-max max-w-none sm:w-auto sm:max-w-full"
+          options={[
           {
             value: "channel",
             label: "通知与签收策略",
@@ -372,7 +375,8 @@ export function PersonalSettings() {
             icon: <History className="h-3.5 w-3.5" aria-hidden="true" />,
           },
         ]}
-      />
+        />
+      </div>
 
       {feedback && (
         <div role="status" className="lt-alert-success">
@@ -1001,6 +1005,7 @@ export function PersonalSettings() {
         confirmLabel="确认清除"
         tone="danger"
       />
+      </div>
     </div>
   );
 }

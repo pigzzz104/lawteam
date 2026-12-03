@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { casesApi, inboxApi, rulesApi } from "@/api/client";
 import { ModalDialog } from "@/components/ModalDialog";
+import { PageHeader } from "@/components/PageHeader";
 import { TriageStatusBadge } from "@/components/StatusBadges";
 import {
   ConfirmDialog,
@@ -52,7 +53,7 @@ import type {
 
 const SMS_PRESETS = [
   {
-    label: "法院送达（上海一中院 · 尾号8966）",
+    label: "法院送达（上海一中院 / 尾号8966）",
     sender: "1069012368",
     content:
       "【上海市第一中级人民法院】张晨你好，请查收（2026）沪01民终6604号案件中你的送达文书。点击链接查阅：https://zxfw.court.gov.cn/zxfw/#/pagesAjkj/app/wssd/index?qdbh=d912b9c5315f4aafa1662b2e5cbf8fe3&sdbh=2bc0bb21b92f46198b836e138ae23c&sdsin=77b305fb135ee6acca10ab3e138ae23c",
@@ -656,42 +657,46 @@ export function InboxTriage() {
       : null;
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold text-[var(--md-sys-color-on-surface)]">收件箱</h1>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setSimError(null);
-              setSimOpen(true);
-            }}
-            className="lt-btn-text"
-          >
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>模拟短信</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setPolicyOpen(true)}
-            className="lt-btn-secondary"
-          >
-            <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>自动规则</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setUploadError(null);
-              setUploadOpen(true);
-            }}
-            className="lt-btn-primary"
-          >
-            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>上传文件</span>
-          </button>
-        </div>
-      </div>
+    <div>
+      <PageHeader
+        title="收件箱"
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setSimError(null);
+                setSimOpen(true);
+              }}
+              className="lt-btn-text"
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>模拟短信</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setPolicyOpen(true)}
+              className="lt-btn-secondary"
+            >
+              <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>自动规则</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setUploadError(null);
+                setUploadOpen(true);
+              }}
+              className="lt-btn-primary"
+            >
+              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>上传文件</span>
+            </button>
+          </>
+        }
+      />
+
+      <div className="lt-page-body">
 
       {/* Status Filter Tabs & Search */}
       <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3">
@@ -847,11 +852,11 @@ export function InboxTriage() {
                       {item.triage_reason}
                     </p>
                   )}
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--md-sys-color-on-surface-variant)]">
                     <span>{item.owner_name}</span>
                     {item.matched_case_title && (
                       <>
-                        <span aria-hidden="true">·</span>
+                        <span aria-hidden="true" className="lt-vsep" />
                         <span className="font-medium text-[var(--md-sys-color-primary)] truncate max-w-[180px]">
                           {item.matched_case_title}
                         </span>
@@ -859,7 +864,7 @@ export function InboxTriage() {
                     )}
                     {item.downloaded_files.length > 0 && (
                       <>
-                        <span aria-hidden="true">·</span>
+                        <span aria-hidden="true" className="lt-vsep" />
                         <span className="tabular-nums">
                           {item.downloaded_files.length} 份附件
                         </span>
@@ -888,8 +893,10 @@ export function InboxTriage() {
                         已自动建案
                       </span>
                     )}
-                    <span className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                      #{selectedItem.id} · {selectedItem.sms_sender || "手动上传"}
+                    <span className="inline-flex items-center gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                      <span>#{selectedItem.id}</span>
+                      <span aria-hidden="true" className="lt-vsep" />
+                      <span>{selectedItem.sms_sender || "手动上传"}</span>
                     </span>
                   </div>
                   <h2 className="mt-1.5 text-lg font-bold text-[var(--md-sys-color-on-surface)]">
@@ -1291,19 +1298,24 @@ export function InboxTriage() {
                         </span>
                         <span className="ml-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">
                           {selectedItem.item_type === "invoice_archive"
-                            ? `${fileSubfolder}${
+                            ? [
+                                fileSubfolder,
                                 Boolean(selectedPayload.invoice_meta)
-                                  ? ` · ¥${String(
+                                  ? `¥${String(
                                       (selectedPayload.invoice_meta as Record<string, unknown>)
                                         ?.total_amount ?? "待核"
                                     )}`
-                                  : ""
-                              }`
-                            : `${
-                                eventType ? `${getEventTypeLabel(eventType)} (${eventDate})` : fileSubfolder
-                              }${authorityDays ? ` · ${authorityDays} 日` : ""}${
-                                createHearing ? ` · 开庭 ${hearingStart.replace("T", " ")}` : ""
-                              }`}
+                                  : "",
+                              ]
+                                .filter(Boolean)
+                                .join(" / ")
+                            : [
+                                eventType ? `${getEventTypeLabel(eventType)} (${eventDate})` : fileSubfolder,
+                                authorityDays ? `${authorityDays} 日` : "",
+                                createHearing ? `开庭 ${hearingStart.replace("T", " ")}` : "",
+                              ]
+                                .filter(Boolean)
+                                .join(" / ")}
                         </span>
                       </div>
                       <ChevronDown
@@ -1747,6 +1759,7 @@ export function InboxTriage() {
           </div>
         </form>
       </ModalDialog>
+      </div>
     </div>
   );
 }

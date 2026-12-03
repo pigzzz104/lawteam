@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ChevronDown, Eye, EyeOff, Scale } from "lucide-react";
+import { AlertTriangle, ChevronDown, Eye, EyeOff } from "lucide-react";
 import { ApiError, authApi } from "@/api/client";
+import { BrandMark } from "@/components/BrandMark";
 import { useAuth } from "@/context/AuthContext";
 
 const DEMO_ACCOUNTS = [
@@ -19,7 +20,7 @@ export function LoginPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    document.title = "登录 · LawTeam-OS";
+    document.title = "登录 | LawTeam-OS";
   }, []);
 
   const healthQuery = useQuery({
@@ -63,14 +64,9 @@ export function LoginPage() {
     <main className="min-h-dvh bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-on-surface)] flex items-center justify-center p-4 sm:p-8">
       <div className="lt-card w-full max-w-[400px] p-7 sm:p-8 space-y-6">
         <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] shadow-sm">
-              <Scale className="h-5 w-5" aria-hidden="true" />
-            </div>
-            <h1 className="text-xl font-semibold tracking-tight text-[var(--md-sys-color-on-surface)]">
-              LawTeam-OS
-            </h1>
-          </div>
+          <h1 className="m-0">
+            <BrandMark size="lg" showWordmark />
+          </h1>
           {healthQuery.isError && (
             <span className="inline-flex items-center gap-1 rounded-full bg-[var(--md-sys-color-error-container)] px-2.5 py-1 text-xs font-semibold text-[var(--md-sys-color-on-error-container)]">
               <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />

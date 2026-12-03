@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { inboxApi } from "@/api/client";
+import { BrandMark } from "@/components/BrandMark";
 import { useAuth } from "@/context/AuthContext";
 import { SYSTEM_ROLE_LABELS, getTonalColorTokens } from "@/lib/domain";
 import { closeDialogWithExitAnimation } from "@/lib/topLayer";
@@ -39,7 +40,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   useEffect(() => {
-    document.title = `${getRoutePageTitle(pathname)} · LawTeam-OS`;
+    document.title = `${getRoutePageTitle(pathname)} | LawTeam-OS`;
   }, [pathname]);
   const [desktopCollapsed, setDesktopCollapsed] = useState<boolean>(() => {
     try {
@@ -96,10 +97,13 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const pendingCount = (pendingInboxQuery.data ?? []).length;
 
-  const navItems = [
+  const primaryNavItems = [
     { to: "/calendar", label: "日程日历", icon: CalendarDays },
     { to: "/cases", label: "案件管理", icon: Briefcase },
     { to: "/inbox", label: "收件箱", icon: Inbox, badge: pendingCount },
+  ];
+
+  const secondaryNavItems = [
     { to: "/rules", label: "期限规则", icon: Scale },
     { to: "/settings", label: "个人设置", icon: SlidersHorizontal },
     ...(user?.system_role === "admin"
@@ -109,34 +113,107 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const userAvatarTone = getTonalColorTokens(user?.calendar_color);
 
+  const renderNavLink = (
+    item: { to: string; label: string; icon: typeof CalendarDays; badge?: number },
+    compact: boolean,
+    isMobile: boolean
+  ) => {
+    const Icon = item.icon;
+    return (
+      <NavLink
+        key={item.to}
+        to={item.to}
+        title={compact ? item.label : undefined}
+        onClick={() => {
+          if (isMobile) setMobileNavOpen(false);
+        }}
+        className={({ isActive }) =>
+          compact
+            ? `group relative flex flex-col items-center justify-center gap-1 rounded-[12px] px-1 py-1.5 text-[11px] transition-colors ${
+                isActive
+                  ? "text-[var(--md-sys-color-primary)] font-semibold"
+                  : "text-[var(--md-sys-color-on-surface-variant)] font-medium hover:text-[var(--md-sys-color-on-surface)]"
+              }`
+            : `group relative flex items-center justify-between rounded-[12px] pl-3.5 pr-3 py-2.5 text-[13.5px] transition-[background-color,color,box-shadow] ${
+                isActive
+                  ? "bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-on-surface)] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06),0_0_0_1px_rgba(15,23,42,0.05)]"
+                  : "text-[var(--md-sys-color-on-surface-variant)] font-medium hover:bg-black/[0.04] hover:text-[var(--md-sys-color-on-surface)]"
+              }`
+        }
+      >
+        {({ isActive }) => (
+          <>
+            {compact ? (
+              <>
+                <span
+                  className={`relative flex h-9 w-12 items-center justify-center rounded-[12px] transition-[background-color,color,box-shadow] ${
+                    isActive
+                      ? "bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-primary)] shadow-[0_1px_2px_rgba(15,23,42,0.06),0_0_0_1px_rgba(15,23,42,0.05)]"
+                      : "group-hover:bg-black/[0.04]"
+                  }`}
+                >
+                  <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                  {typeof item.badge === "number" && item.badge > 0 && (
+                    <span className="absolute -top-0.5 right-1 rounded-full bg-[var(--md-sys-color-error)] px-1.5 py-0 text-[10px] font-bold leading-4 text-[var(--md-sys-color-on-error)] tabular-nums">
+                      {item.badge}
+                    </span>
+                  )}
+                </span>
+                <span className="max-w-full truncate text-[11px] leading-tight">
+                  {item.label}
+                </span>
+              </>
+            ) : (
+              <>
+                {isActive && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute left-1.5 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-full bg-[var(--md-sys-color-primary)]"
+                  />
+                )}
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <Icon
+                    className={`h-[17px] w-[17px] shrink-0 transition-colors ${
+                      isActive
+                        ? "text-[var(--md-sys-color-primary)]"
+                        : "text-[var(--md-sys-color-on-surface-variant)] group-hover:text-[var(--md-sys-color-on-surface)]"
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span className="truncate lt-sidebar-label">{item.label}</span>
+                </span>
+                {typeof item.badge === "number" && item.badge > 0 && (
+                  <span className="rounded-full bg-[var(--md-sys-color-error)] px-2 py-0.5 text-[11px] font-semibold leading-none text-[var(--md-sys-color-on-error)] tabular-nums">
+                    {item.badge}
+                  </span>
+                )}
+              </>
+            )}
+          </>
+        )}
+      </NavLink>
+    );
+  };
+
   const renderSidebarInner = (compact: boolean, isMobile: boolean) => (
-    <div className="flex h-full flex-col bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-on-surface)] border-r border-border">
-      {/* Brand Header */}
+    <div className="flex h-full flex-col bg-[#eef1f6] text-[var(--md-sys-color-on-surface)] border-r border-black/[0.07]">
+      {/* Brand Header aligned to exact h-16 (64px) with PageHeader */}
       <div
-        className={`flex items-center border-b border-border/75 py-4 ${
-          compact ? "justify-center px-2.5" : "justify-between px-4"
+        className={`flex h-16 shrink-0 items-center border-b border-black/[0.07] ${
+          compact ? "justify-center px-2" : "justify-between px-4"
         }`}
       >
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] shadow-sm">
-            <Scale className="h-[18px] w-[18px]" aria-hidden="true" />
-          </div>
-          {!compact && (
-            <p className="truncate text-[15px] font-semibold tracking-tight text-[var(--md-sys-color-on-surface)] lt-sidebar-label">
-              LawTeam-OS
-            </p>
-          )}
-        </div>
+        <BrandMark size="md" showWordmark={!compact} />
 
         {isMobile ? (
           <button
             ref={mobileCloseBtnRef}
             type="button"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-high)] hover:text-[var(--md-sys-color-on-surface)]"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--md-sys-color-on-surface-variant)] hover:bg-black/[0.05] hover:text-[var(--md-sys-color-on-surface)]"
             onClick={() => setMobileNavOpen(false)}
             aria-label="关闭侧边导航"
           >
-            <X className="h-5 w-5" aria-hidden="true" />
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         ) : (
           !compact && (
@@ -145,7 +222,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               onClick={() => setDesktopCollapsed(true)}
               aria-label="收起侧边栏"
               title="收起侧边栏"
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:bg-[var(--md-sys-color-surface-container-high)] hover:text-[var(--md-sys-color-on-surface)]"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:bg-black/[0.05] hover:text-[var(--md-sys-color-on-surface)]"
             >
               <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -161,123 +238,70 @@ export function AppShell({ children }: { children: ReactNode }) {
             onClick={() => setDesktopCollapsed(false)}
             aria-label="展开侧边栏"
             title="展开侧边栏"
-            className="inline-flex h-9 w-12 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:bg-[var(--md-sys-color-surface-container-high)] hover:text-[var(--md-sys-color-on-surface)]"
+            className="inline-flex h-8 w-12 items-center justify-center rounded-xl text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:bg-black/[0.05] hover:text-[var(--md-sys-color-on-surface)]"
           >
             <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
       )}
 
-      {/* Navigation Destinations */}
+      {/* Navigation Destinations (2 clean architectural groups) */}
       <nav
-        className={`flex-1 space-y-1.5 overflow-y-auto py-4 ${
-          compact ? "px-2" : "px-3"
-        }`}
+        className={`flex-1 overflow-y-auto py-4 ${compact ? "px-2" : "px-3"}`}
         aria-label="主导航"
       >
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          return (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              title={compact ? item.label : undefined}
-              onClick={() => {
-                if (isMobile) setMobileNavOpen(false);
-              }}
-              className={({ isActive }) =>
-                compact
-                  ? `group relative flex flex-col items-center justify-center gap-1 rounded-2xl px-1 py-1.5 text-[11px] font-medium transition-colors ${
-                      isActive
-                        ? "text-[var(--md-sys-color-primary)] font-semibold"
-                        : "text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]"
-                    }`
-                  : `group relative flex items-center justify-between rounded-full px-3.5 py-2.5 text-sm transition-colors ${
-                      isActive
-                        ? "bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-primary)] font-semibold ring-1 ring-primary/15"
-                        : "text-[var(--md-sys-color-on-surface-variant)] font-medium hover:bg-[var(--md-sys-color-surface-container-low)] hover:text-[var(--md-sys-color-on-surface)]"
-                    }`
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  {compact ? (
-                    <>
-                      <span
-                        className={`relative flex h-8 w-14 items-center justify-center rounded-full transition-colors ${
-                          isActive
-                            ? "bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-primary)] ring-1 ring-primary/15"
-                            : "group-hover:bg-[var(--md-sys-color-surface-container-low)]"
-                        }`}
-                      >
-                        <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
-                        {typeof item.badge === "number" && item.badge > 0 && (
-                          <span className="absolute -top-0.5 right-1 rounded-full bg-[var(--md-sys-color-error)] px-1.5 py-0 text-[10px] font-bold leading-4 text-[var(--md-sys-color-on-error)] tabular-nums">
-                            {item.badge}
-                          </span>
-                        )}
-                      </span>
-                      <span className="max-w-full truncate text-[11px] leading-tight">
-                        {item.label}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="flex min-w-0 items-center gap-3">
-                        <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
-                        <span className="truncate lt-sidebar-label">{item.label}</span>
-                      </span>
-                      {typeof item.badge === "number" && item.badge > 0 && (
-                        <span className="rounded-full bg-[var(--md-sys-color-error)] px-2 py-0.5 text-[11px] font-bold text-[var(--md-sys-color-on-error)] tabular-nums">
-                          {item.badge}
-                        </span>
-                      )}
-                    </>
-                  )}
-                </>
-              )}
-            </NavLink>
-          );
-        })}
+        <div className="space-y-1">
+          {primaryNavItems.map((item) => renderNavLink(item, compact, isMobile))}
+        </div>
+
+        <div className="my-3.5 border-t border-black/[0.07]" aria-hidden="true" />
+
+        <div className="space-y-1">
+          {secondaryNavItems.map((item) => renderNavLink(item, compact, isMobile))}
+        </div>
       </nav>
 
       {/* Account Footer */}
       {user && (
-        <div
-          className={`border-t border-border/75 ${
-            compact ? "p-2.5 flex flex-col items-center gap-2" : "px-3.5 py-3 flex items-center gap-2.5"
-          }`}
-        >
-          <span
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-sm font-semibold"
-            style={{
-              backgroundColor: userAvatarTone.softBg,
-              borderColor: userAvatarTone.border,
-              color: userAvatarTone.ink,
-            }}
-            title={compact ? `${user.full_name}（${SYSTEM_ROLE_LABELS[user.system_role]}）` : undefined}
+        <div className={compact ? "p-2.5" : "p-3"}>
+          <div
+            className={`rounded-[12px] border border-black/[0.06] bg-white/80 backdrop-blur-sm ${
+              compact
+                ? "p-2 flex flex-col items-center gap-2"
+                : "px-2.5 py-2 flex items-center gap-2.5"
+            }`}
           >
-            {user.full_name.slice(0, 1)}
-          </span>
-          {!compact && (
-            <div className="min-w-0 flex-1 lt-sidebar-label">
-              <p className="truncate text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
-                {user.full_name}
-              </p>
-              <p className="truncate text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                {SYSTEM_ROLE_LABELS[user.system_role]}
-              </p>
-            </div>
-          )}
-          <button
-            type="button"
-            onClick={logout}
-            title="退出登录"
-            aria-label="退出登录"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-on-surface)]"
-          >
-            <LogOut className="h-4 w-4" aria-hidden="true" />
-          </button>
+            <span
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-xs font-semibold"
+              style={{
+                backgroundColor: userAvatarTone.softBg,
+                borderColor: userAvatarTone.border,
+                color: userAvatarTone.ink,
+              }}
+              title={compact ? `${user.full_name}（${SYSTEM_ROLE_LABELS[user.system_role]}）` : undefined}
+            >
+              {user.full_name.slice(0, 1)}
+            </span>
+            {!compact && (
+              <div className="min-w-0 flex-1 lt-sidebar-label">
+                <p className="truncate text-[13px] font-semibold text-[var(--md-sys-color-on-surface)]">
+                  {user.full_name}
+                </p>
+                <p className="truncate text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+                  {SYSTEM_ROLE_LABELS[user.system_role]}
+                </p>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={logout}
+              title="退出登录"
+              aria-label="退出登录"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:bg-black/[0.06] hover:text-[var(--md-sys-color-on-surface)]"
+            >
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       )}
     </div>
@@ -288,13 +312,13 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Desktop Sticky Animated Sidebar / Rail */}
       <aside
         className={`lt-sidebar hidden lg:block shrink-0 sticky top-0 h-screen overflow-hidden ${
-          desktopCollapsed ? "w-[4.75rem]" : "w-64"
+          desktopCollapsed ? "w-[4.5rem]" : "w-60"
         }`}
       >
         {renderSidebarInner(desktopCollapsed, false)}
       </aside>
 
-      {/* Mobile Top-Layer Navigation Drawer (<dialog> with smooth slide-in/out + scrim fade) */}
+      {/* Mobile Top-Layer Navigation Drawer */}
       <dialog
         ref={mobileDrawerRef}
         id={mobileDrawerId}
@@ -317,20 +341,18 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex items-center justify-between border-b border-border bg-surface-lowest/95 backdrop-blur px-3 py-2 lg:hidden">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-black/[0.07] bg-[#eef1f6]/95 backdrop-blur-md px-3 lg:hidden">
           <button
             type="button"
             aria-expanded={mobileNavOpen}
             aria-controls={mobileDrawerId}
             aria-label="打开导航菜单"
             onClick={() => setMobileNavOpen(true)}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface)] transition-colors hover:bg-[var(--md-sys-color-surface-container)]"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[var(--md-sys-color-on-surface)] transition-colors hover:bg-black/[0.05]"
           >
             <Menu className="h-5 w-5" aria-hidden="true" />
           </button>
-          <span className="text-sm font-semibold tracking-tight text-[var(--md-sys-color-on-surface)]">
-            LawTeam-OS
-          </span>
+          <BrandMark size="sm" showWordmark />
           <div className="flex items-center gap-1.5 pr-1">
             {user && (
               <span
@@ -345,15 +367,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                 {user.full_name.slice(0, 1)}
               </span>
             )}
-            <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] max-w-[72px] truncate">
-              {user?.full_name}
-            </span>
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1600px] w-full mx-auto">
-          {children}
-        </main>
+        <main className="flex-1 flex flex-col min-w-0">{children}</main>
       </div>
     </div>
   );

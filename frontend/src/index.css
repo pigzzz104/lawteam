@@ -124,6 +124,15 @@
 }
 
 @layer components {
+  .lt-vsep {
+    @apply inline-block h-3 w-px shrink-0 align-middle;
+    background-color: var(--md-sys-color-outline-variant);
+  }
+
+  .lt-page-body {
+    @apply mx-auto w-full max-w-[1600px] p-4 sm:p-6 lg:p-8 space-y-5;
+  }
+
   .lt-card {
     border-radius: var(--md-sys-shape-corner-lg);
     border: 1px solid rgb(15 23 42 / 0.075);
