@@ -13,6 +13,57 @@ import type {
   TriageStatus,
 } from "@/types/api";
 
+const LEGACY_COLOR_MAP: Record<string, string> = {
+  "#dc2626": "#b42318",
+  "#ef4444": "#b42318",
+  "#b3261e": "#b42318",
+  "#2563eb": "#183d7a",
+  "#3b82f6": "#183d7a",
+  "#1b56b3": "#183d7a",
+  "#16a34a": "#0f6254",
+  "#0b6b5c": "#0f6254",
+  "#6d28d9": "#5b3b9c",
+  "#b45309": "#a15807",
+  "#0369a1": "#0e5a8a",
+  "#0f766e": "#136f63",
+};
+
+const COLOR_TONAL_PRESETS: Record<
+  string,
+  { accent: string; softBg: string; border: string; ink: string }
+> = {
+  "#183d7a": { accent: "#183d7a", softBg: "#ebf1fc", border: "#c7d8f6", ink: "#102a56" },
+  "#0f6254": { accent: "#0f6254", softBg: "#e8f5f1", border: "#bde2d7", ink: "#083c33" },
+  "#5b3b9c": { accent: "#5b3b9c", softBg: "#f2edfb", border: "#d8c8f5", ink: "#3a216b" },
+  "#a15807": { accent: "#a15807", softBg: "#fdf3e2", border: "#f2d6a7", ink: "#6c3904" },
+  "#b42318": { accent: "#b42318", softBg: "#fdf0ef", border: "#f3c7c3", ink: "#7a1811" },
+  "#0e5a8a": { accent: "#0e5a8a", softBg: "#e9f3fa", border: "#bfdcf0", ink: "#093c5d" },
+  "#136f63": { accent: "#136f63", softBg: "#e8f5f3", border: "#bce2dc", ink: "#0b463e" },
+  "#374151": { accent: "#374151", softBg: "#eef0f4", border: "#cfd5df", ink: "#1f2937" },
+};
+
+export function normalizeBrandHex(raw?: string | null): string {
+  const key = (raw || "#183d7a").trim().toLowerCase();
+  return LEGACY_COLOR_MAP[key] ?? key;
+}
+
+export function getTonalColorTokens(raw?: string | null): {
+  accent: string;
+  softBg: string;
+  border: string;
+  ink: string;
+} {
+  const hex = normalizeBrandHex(raw);
+  const preset = COLOR_TONAL_PRESETS[hex];
+  if (preset) return preset;
+  return {
+    accent: hex,
+    softBg: `color-mix(in oklab, ${hex} 11%, #ffffff)`,
+    border: `color-mix(in oklab, ${hex} 26%, #ffffff)`,
+    ink: `color-mix(in oklab, ${hex} 78%, #111827)`,
+  };
+}
+
 export const STANDARD_CASE_SUBFOLDERS = [
   "01_司法与程序文书",
   "02_诉讼文书与法律意见",
@@ -109,9 +160,9 @@ export const HOLIDAY_ROLL_LABELS: Record<HolidayRollMode, string> = {
 
 export const NOTIFY_TARGET_LABELS: Record<NotifyTargetType, string> = {
   self: "仅提醒自己",
-  case_team: "案件全体办案组 (主办+协办)",
-  by_role: "按角色提醒 (含督办合伙人升级)",
-  custom: "指定人员名单",
+  case_team: "办案组全体",
+  by_role: "按角色（含督办）",
+  custom: "指定人员",
 };
 
 export const NOTIFY_CHANNEL_META: Record<
@@ -126,44 +177,44 @@ export const NOTIFY_CHANNEL_META: Record<
   }
 > = {
   wecom: {
-    label: "企业微信自建应用 / 微信插件",
+    label: "企业微信",
     shortLabel: "企业微信",
     badge: "企业微信",
     targetLabel: "企业微信 UserID",
-    targetPlaceholder: "例如 zhang_partner（开启微信插件可同步到普通微信）",
-    hint: "需管理员在系统配置企业微信应用凭据；开启企业微信“微信插件”后可直接在普通微信收消息。",
+    targetPlaceholder: "如 zhang_partner",
+    hint: "开启微信插件可同步至普通微信",
   },
   serverchan: {
-    label: "Server酱 Turbo（个人微信服务号推送）",
+    label: "Server酱 Turbo",
     shortLabel: "Server酱",
     badge: "个人微信",
     targetLabel: "Server酱 SendKey",
-    targetPlaceholder: "例如 SCT123456T...",
-    hint: "在 sct.ftqq.com 扫码绑定个人微信后复制 SendKey，提醒直接送达普通微信服务号。",
+    targetPlaceholder: "如 SCT123456T...",
+    hint: "在 sct.ftqq.com 绑定微信获取",
   },
   wxpusher: {
-    label: "WxPusher（个人微信订阅推送）",
+    label: "WxPusher",
     shortLabel: "WxPusher",
     badge: "个人微信",
     targetLabel: "WxPusher UID",
-    targetPlaceholder: "例如 UID_xxxxxxxx",
-    hint: "需管理员配置 WxPusher 应用后，微信扫码关注即可获取个人 UID。",
+    targetPlaceholder: "如 UID_xxxxxxxx",
+    hint: "关注 WxPusher 服务号获取个人 UID",
   },
   pushplus: {
-    label: "PushPlus（个人微信推送）",
+    label: "PushPlus",
     shortLabel: "PushPlus",
     badge: "个人微信",
     targetLabel: "PushPlus Token",
-    targetPlaceholder: "例如 32位个人 Token",
-    hint: "关注 PushPlus 微信公众号后复制个人 Token，支持到期卡片直达普通微信。",
+    targetPlaceholder: "32 位个人 Token",
+    hint: "关注 PushPlus 公众号获取 Token",
   },
   webhook: {
-    label: "自定义 Webhook（钉钉 / 飞书 / 自建机器人）",
+    label: "自定义 Webhook",
     shortLabel: "Webhook",
     badge: "通用回调",
     targetLabel: "Webhook URL",
     targetPlaceholder: "https://...",
-    hint: "向目标 URL 发送包含提醒标题与正文的 JSON POST 请求。",
+    hint: "以 JSON POST 推送提醒消息",
   },
 };
 
@@ -294,15 +345,15 @@ export const DELIVERY_STATUS_META: Record<string, { label: string; badgeClass: s
 
 export const CRIME_TYPE_OPTIONS = [
   { value: "一般犯罪", label: "一般犯罪" },
-  { value: "流窜/多次/结伙作案", label: "流窜/多次/结伙作案（适用延长拘留期限）" },
+  { value: "流窜/多次/结伙作案", label: "流窜/多次/结伙作案" },
 ] as const;
 
 export const CUSTODY_STATUS_OPTIONS = [
-  { value: "", label: "未填写 / 不适用" },
-  { value: "在押", label: "在押（看守所羁押）" },
+  { value: "", label: "未填写" },
+  { value: "在押", label: "在押" },
   { value: "取保候审", label: "取保候审" },
   { value: "监视居住", label: "监视居住" },
-  { value: "未羁押", label: "未羁押 / 自由身" },
+  { value: "未羁押", label: "未羁押" },
 ] as const;
 
 export const CASE_AUDIT_ACTION_LABELS: Record<AuditAction, string> = {

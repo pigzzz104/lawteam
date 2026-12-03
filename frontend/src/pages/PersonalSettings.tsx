@@ -4,6 +4,7 @@ import {
   BellRing,
   Check,
   CheckCircle2,
+  ChevronRight,
   Copy,
   History,
   KeyRound,
@@ -19,7 +20,6 @@ import { Link, useSearchParams } from "react-router-dom";
 import { authApi, remindersApi } from "@/api/client";
 import {
   ConfirmDialog,
-  MdCheckbox,
   MdColorSwatches,
   MdRadioGroup,
   MdSegmentedButton,
@@ -32,6 +32,7 @@ import {
   SOURCE_TYPE_LABELS,
   copyTextSafely,
   formatShanghaiDateTime,
+  normalizeBrandHex,
 } from "@/lib/domain";
 import type { CourtAutoFetchMode, NotifyChannel, TestPushResponse } from "@/types/api";
 
@@ -47,18 +48,17 @@ const COURT_FETCH_MODE_OPTIONS: Array<{
     value: "auto_non_judgment",
     label: "仅程序性文书自动签收",
     badge: "推荐",
-    description:
-      "传票、举证/应诉通知等自动填尾号取回并归档；判决书、裁定书等终局裁决文书在签收前交由您确认。",
+    description: "传票等自动取回归档，判决与裁定签收前确认",
   },
   {
     value: "auto_all",
     label: "全部司法送达自动取回",
-    description: "收到含取件码或官方平台链接的短信后，自动填尾号下载并按规则归档。",
+    description: "官方送达链接自动填尾号取回并归档",
   },
   {
     value: "confirm_before_sign",
     label: "签收前一律人工确认",
-    description: "所有需验证身份或触发回执的法院平台链接均先拦截至收件箱，由办案人确认后取回。",
+    description: "所有需核验链接均先进入收件箱待确认",
   },
 ];
 
@@ -109,7 +109,7 @@ export function PersonalSettings() {
   const [courtFetchMode, setCourtFetchMode] = useState<CourtAutoFetchMode>(
     user?.court_auto_fetch_mode || "confirm_before_sign"
   );
-  const [calendarColor, setCalendarColor] = useState(user?.calendar_color || "#1b56b3");
+  const [calendarColor, setCalendarColor] = useState(normalizeBrandHex(user?.calendar_color));
 
   // Tab 2: personal default extra offsets
   const [deadlineOffsets, setDeadlineOffsets] = useState<number[]>(
@@ -145,7 +145,7 @@ export function PersonalSettings() {
     setPhoneLast4(user.phone_last4 || "");
     setIdCardLast4(user.id_card_last4 || "");
     setCourtFetchMode(user.court_auto_fetch_mode || "confirm_before_sign");
-    setCalendarColor(user.calendar_color || "#1b56b3");
+    setCalendarColor(normalizeBrandHex(user.calendar_color));
     setDeadlineOffsets(user.default_deadline_offsets_days ?? []);
     setScheduleOffsets(user.default_schedule_offsets_minutes ?? []);
   }, [user]);
@@ -159,7 +159,7 @@ export function PersonalSettings() {
         phoneLast4.trim() !== (user.phone_last4 || "") ||
         idCardLast4.trim() !== (user.id_card_last4 || "") ||
         courtFetchMode !== (user.court_auto_fetch_mode || "confirm_before_sign") ||
-        calendarColor.toLowerCase() !== (user.calendar_color || "#1b56b3").toLowerCase())
+        calendarColor.toLowerCase() !== normalizeBrandHex(user.calendar_color).toLowerCase())
   );
 
   const buildProfilePayload = () => ({
@@ -342,7 +342,7 @@ export function PersonalSettings() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold text-[var(--md-sys-color-on-surface)]">个人设置</h1>
+        <h1 className="text-2xl font-semibold text-[var(--md-sys-color-on-surface)]">个人设置</h1>
       </div>
 
       <MdSegmentedButton<SettingsTab>
@@ -414,14 +414,14 @@ export function PersonalSettings() {
           className="lt-card p-6 space-y-6"
         >
           <div className="space-y-4">
-            <h2 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">提醒推送通道</h2>
+            <h2 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">提醒推送</h2>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 items-start">
               <div>
                 <label
                   htmlFor="settings-notify-channel"
                   className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]"
                 >
-                  微信 / 机器提醒通道
+                  提醒通道
                 </label>
                 <MdSelect
                   id="settings-notify-channel"
@@ -434,9 +434,6 @@ export function PersonalSettings() {
                     </option>
                   ))}
                 </MdSelect>
-                <p className="mt-1.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                  {channelMeta?.hint}
-                </p>
               </div>
 
               <div>
@@ -465,13 +462,12 @@ export function PersonalSettings() {
                     htmlFor="settings-wecom-backup"
                     className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]"
                   >
-                    企业微信 UserID（可选，用于快捷卡片确认）
+                    企业微信 UserID（选填）
                   </label>
                   <input
                     id="settings-wecom-backup"
                     value={wecomUserid}
                     onChange={(e) => setWecomUserid(e.target.value)}
-                    placeholder="留空则仅用上方主通道"
                     className="lt-input md:max-w-md"
                   />
                 </div>
@@ -480,21 +476,20 @@ export function PersonalSettings() {
           </div>
 
           <div className="space-y-4 pt-5 border-t border-border/70">
-            <h2 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">送达核验与日历标识</h2>
+            <h2 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">核验与日历标识</h2>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 items-start">
               <div>
                 <label
                   htmlFor="settings-phone-last4"
                   className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]"
                 >
-                  常用收件手机号后 4 位
+                  手机号后 4 位
                 </label>
                 <input
                   id="settings-phone-last4"
                   maxLength={4}
                   value={phoneLast4}
                   onChange={(e) => setPhoneLast4(e.target.value.replace(/\D/g, ""))}
-                  placeholder="法院送达验证用，如 8966"
                   className="lt-input"
                 />
               </div>
@@ -504,21 +499,20 @@ export function PersonalSettings() {
                   htmlFor="settings-id-last4"
                   className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]"
                 >
-                  身份证号后 4 位（可选）
+                  身份证后 4 位
                 </label>
                 <input
                   id="settings-id-last4"
                   maxLength={4}
                   value={idCardLast4}
                   onChange={(e) => setIdCardLast4(e.target.value.trim().toUpperCase())}
-                  placeholder="部分法院要求核验，如 123X"
                   className="lt-input"
                 />
               </div>
 
               <div>
                 <span className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
-                  常用转发设备系统
+                  常用设备
                 </span>
                 <MdSegmentedButton<"ios" | "android">
                   value={phoneOs === "android" ? "android" : "ios"}
@@ -526,14 +520,14 @@ export function PersonalSettings() {
                   ariaLabel="选择常用手机系统"
                   options={[
                     { value: "ios", label: "iPhone / iOS" },
-                    { value: "android", label: "Android 手机" },
+                    { value: "android", label: "Android" },
                   ]}
                 />
               </div>
 
               <div>
                 <span className="mb-2 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
-                  日历个人标识色
+                  日历标识色
                 </span>
                 <MdColorSwatches value={calendarColor} onChange={setCalendarColor} />
               </div>
@@ -541,8 +535,8 @@ export function PersonalSettings() {
           </div>
 
           <div className="space-y-2.5 pt-5 border-t border-border/70">
-            <h2 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
-              法院电子送达文书签收策略
+            <h2 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+              文书签收策略
             </h2>
             <MdRadioGroup<CourtAutoFetchMode>
               value={courtFetchMode}
@@ -583,27 +577,26 @@ export function PersonalSettings() {
       {/* Tab 2: 默认追加提醒 */}
       {activeTab === "offsets" && (
         <section className="lt-card p-6 space-y-6">
-          <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-            在每条案件规则或日程自身的提醒时间之外，为个人额外追加提前通知节点；不勾选则仅按案件默认规则提醒。
-          </p>
-
           <div className="space-y-3">
-            <h2 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
-              法定期限 · 个人追加提前天数
+            <h2 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+              法定期限
             </h2>
-            <div className="flex flex-wrap gap-3">
-              {extraDays.map((day) => (
-                <div
-                  key={day}
-                  className="rounded-full border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] px-3.5 py-1.5"
-                >
-                  <MdCheckbox
-                    checked={deadlineOffsets.includes(day)}
-                    onChange={(c) => toggleDeadlineDay(day, c)}
-                    label={day === 0 ? "到期当天 (09:00)" : `提前 ${day} 天`}
-                  />
-                </div>
-              ))}
+            <div className="flex flex-wrap gap-2">
+              {extraDays.map((day) => {
+                const selected = deadlineOffsets.includes(day);
+                return (
+                  <button
+                    key={day}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => toggleDeadlineDay(day, !selected)}
+                    className={`lt-chip ${selected ? "lt-chip-active" : ""}`}
+                  >
+                    {selected && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+                    <span>{day === 0 ? "到期当天 (09:00)" : `提前 ${day} 天`}</span>
+                  </button>
+                );
+              })}
             </div>
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <input
@@ -612,37 +605,40 @@ export function PersonalSettings() {
                 max={365}
                 value={customDeadlineDay}
                 onChange={(e) => setCustomDeadlineDay(e.target.value)}
-                placeholder="自定义天数（如 21）"
+                placeholder="自定义天数"
                 aria-label="自定义提前天数"
-                className="lt-input w-44"
+                className="lt-input w-36"
               />
               <button type="button" onClick={handleAddCustomDay} className="lt-btn-secondary">
-                添加天数
+                添加
               </button>
             </div>
           </div>
 
           <div className="space-y-3 border-t border-border/70 pt-5">
-            <h2 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
-              日程安排 · 个人追加提前节点
+            <h2 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+              日程安排
             </h2>
-            <div className="flex flex-wrap gap-3">
-              {SCHEDULE_OFFSET_PRESETS.map((opt) => (
-                <div
-                  key={opt.minutes}
-                  className="rounded-full border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] px-3.5 py-1.5"
-                >
-                  <MdCheckbox
-                    checked={scheduleOffsets.includes(opt.minutes)}
-                    onChange={(c) => toggleScheduleMinute(opt.minutes, c)}
-                    label={opt.label}
-                  />
-                </div>
-              ))}
+            <div className="flex flex-wrap gap-2">
+              {SCHEDULE_OFFSET_PRESETS.map((opt) => {
+                const selected = scheduleOffsets.includes(opt.minutes);
+                return (
+                  <button
+                    key={opt.minutes}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => toggleScheduleMinute(opt.minutes, !selected)}
+                    className={`lt-chip ${selected ? "lt-chip-active" : ""}`}
+                  >
+                    {selected && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          <div className="flex justify-end">
+          <div className="flex justify-end pt-4 border-t border-border/60">
             <button
               type="button"
               disabled={saveOffsetsMut.isPending}
@@ -650,7 +646,7 @@ export function PersonalSettings() {
               className="lt-btn-primary"
             >
               <Save className="h-4 w-4" aria-hidden="true" />
-              <span>{saveOffsetsMut.isPending ? "保存中..." : "保存个人提醒偏好"}</span>
+              <span>{saveOffsetsMut.isPending ? "保存中..." : "保存偏好"}</span>
             </button>
           </div>
         </section>
@@ -659,48 +655,50 @@ export function PersonalSettings() {
       {/* Tab 3: 手机短信转发 */}
       {activeTab === "sms" && (
         <div className="space-y-5">
-          <section className="lt-card p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
-                专属短信接收地址
-              </h2>
-              <button
-                type="button"
-                onClick={() => setRotateConfirmOpen(true)}
-                className="lt-btn-secondary"
-              >
-                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>重置接收地址</span>
-              </button>
+          <section className="lt-card p-6 space-y-5">
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                  专属短信接收地址
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setRotateConfirmOpen(true)}
+                  className="lt-btn-secondary"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>重置地址</span>
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 rounded-[var(--md-sys-shape-corner-sm)] border border-border/70 bg-[var(--md-sys-color-surface-container-low)] p-2.5">
+                <code className="flex-1 break-all px-1 text-xs font-mono text-[var(--md-sys-color-on-surface)]">
+                  {webhookUrl}
+                </code>
+                <button
+                  type="button"
+                  onClick={() => copyText("webhookUrl", webhookUrl)}
+                  className="lt-btn-primary shrink-0"
+                >
+                  {copiedKey === "webhookUrl" ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>已复制</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>复制地址</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 rounded-[var(--md-sys-shape-corner-md)] bg-[var(--md-sys-color-surface-container)] p-3">
-              <code className="flex-1 break-all text-xs font-mono text-[var(--md-sys-color-on-surface)]">
-                {webhookUrl}
-              </code>
-              <button
-                type="button"
-                onClick={() => copyText("webhookUrl", webhookUrl)}
-                className="lt-btn-primary"
-              >
-                {copiedKey === "webhookUrl" ? (
-                  <>
-                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>已复制</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>复制地址</span>
-                  </>
-                )}
-              </button>
-            </div>
-
-            <div className="lt-surface-tonal p-3.5 flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="border-t border-border/70 pt-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0 flex-1 space-y-1">
                 <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
-                  推荐过滤关键词
+                  过滤关键词
                 </p>
                 <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] break-words">
                   {SMS_FILTER_KEYWORDS}
@@ -711,7 +709,7 @@ export function PersonalSettings() {
                 onClick={() => copyText("keywords", SMS_FILTER_KEYWORDS)}
                 className="lt-btn-secondary shrink-0"
               >
-                {copiedKey === "keywords" ? "已复制关键词" : "复制全套关键词"}
+                {copiedKey === "keywords" ? "已复制" : "复制关键词"}
               </button>
             </div>
 
@@ -719,16 +717,16 @@ export function PersonalSettings() {
               <div className="flex flex-wrap items-center gap-2">
                 <KeyRound className="h-4 w-4 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
                 <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
-                  转发签名验证密钥（可选）
+                  签名密钥
                 </span>
                 <span
-                  className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                  className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                     user?.has_sms_webhook_secret
                       ? "bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]"
-                      : "bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]"
+                      : "bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)]"
                   }`}
                 >
-                  {user?.has_sms_webhook_secret ? "已启用校验" : "未设置（普通模式）"}
+                  {user?.has_sms_webhook_secret ? "已启用" : "未启用"}
                 </span>
               </div>
 
@@ -737,7 +735,7 @@ export function PersonalSettings() {
                   type="password"
                   value={hmacSecret}
                   onChange={(e) => setHmacSecret(e.target.value)}
-                  placeholder="输入新的安全密钥（至少 6 位）"
+                  placeholder="至少 6 位密钥"
                   aria-label="转发签名验证密钥"
                   className="lt-input max-w-sm"
                 />
@@ -747,7 +745,7 @@ export function PersonalSettings() {
                   onClick={() => saveSecretMut.mutate(hmacSecret.trim())}
                   className="lt-btn-primary"
                 >
-                  保存安全密钥
+                  保存密钥
                 </button>
                 {user?.has_sms_webhook_secret && (
                   <button
@@ -757,7 +755,7 @@ export function PersonalSettings() {
                     className="lt-btn-danger"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>清除密钥</span>
+                    <span>清除</span>
                   </button>
                 )}
               </div>
@@ -772,23 +770,23 @@ export function PersonalSettings() {
               ariaLabel="手机短信转发指南"
               options={[
                 { value: "ios", label: "iPhone 快捷指令" },
-                { value: "android", label: "Android 短信转发器" },
-                { value: "mac", label: "Mac 信息转发" },
+                { value: "android", label: "Android 转发器" },
+                { value: "mac", label: "Mac 转发" },
               ]}
             />
 
             {smsPlatformTab === "ios" && (
-              <div className="space-y-3 text-sm text-[var(--md-sys-color-on-surface)] leading-relaxed">
-                <ol className="list-decimal pl-5 space-y-1.5">
-                  <li>打开“快捷指令”App →“自动化”→ 点击右上角“+”→ 选“信息”触发器并粘贴上方关键词。</li>
-                  <li>勾选“立即运行”（关闭运行时通知），添加动作“获取 URL 内容”。</li>
-                  <li>填入上方专属接收地址，方法选 POST，请求体选 JSON 并填入短信内容与发件人变量。</li>
-                </ol>
-                <details className="lt-surface-tonal p-3.5">
-                  <summary className="cursor-pointer text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
-                    查看请求体模板（高级配置）
-                  </summary>
-                  <div className="mt-3 space-y-2">
+              <details className="group">
+                <summary className="flex cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-[var(--md-sys-color-on-surface)] [&::-webkit-details-marker]:hidden">
+                  <ChevronRight className="h-4 w-4 text-[var(--md-sys-color-on-surface-variant)] transition-transform group-open:rotate-90" aria-hidden="true" />
+                  <span>配置步骤与请求体模板</span>
+                </summary>
+                <div className="mt-3 space-y-3 text-sm text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+                  <ol className="list-decimal pl-5 space-y-1">
+                    <li>快捷指令 → 自动化 → 信息触发器 → 粘贴关键词并开启“立即运行”。</li>
+                    <li>添加“获取 URL 内容”，填入专属地址，方法选 POST，请求体选 JSON。</li>
+                  </ol>
+                  <div className="space-y-2 border-t border-border/60 pt-3">
                     <button
                       type="button"
                       onClick={() => copyText("ios", iosPayloadTemplate)}
@@ -796,26 +794,26 @@ export function PersonalSettings() {
                     >
                       {copiedKey === "ios" ? "已复制" : "复制模板"}
                     </button>
-                    <pre className="overflow-x-auto font-mono text-xs text-[var(--md-sys-color-on-surface)]">
+                    <pre className="overflow-x-auto rounded-lg bg-[var(--md-sys-color-surface-container-low)] p-3 font-mono text-xs text-[var(--md-sys-color-on-surface)]">
                       {iosPayloadTemplate}
                     </pre>
                   </div>
-                </details>
-              </div>
+                </div>
+              </details>
             )}
 
             {smsPlatformTab === "android" && (
-              <div className="space-y-3 text-sm text-[var(--md-sys-color-on-surface)] leading-relaxed">
-                <ol className="list-decimal pl-5 space-y-1.5">
-                  <li>安装 SmsForwarder（短信转发器），授予读取短信和后台运行权限。</li>
-                  <li>在“发送通道”添加 Webhook，填入上方接收地址，请求方式选 POST，编码选 JSON。</li>
-                  <li>在“转发规则”填入上方关键词；如设置了签名密钥，在通道 Secret 一栏填写一致即可。</li>
-                </ol>
-                <details className="lt-surface-tonal p-3.5">
-                  <summary className="cursor-pointer text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
-                    查看请求体模板（高级配置）
-                  </summary>
-                  <div className="mt-3 space-y-2">
+              <details className="group">
+                <summary className="flex cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-[var(--md-sys-color-on-surface)] [&::-webkit-details-marker]:hidden">
+                  <ChevronRight className="h-4 w-4 text-[var(--md-sys-color-on-surface-variant)] transition-transform group-open:rotate-90" aria-hidden="true" />
+                  <span>配置步骤与请求体模板</span>
+                </summary>
+                <div className="mt-3 space-y-3 text-sm text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+                  <ol className="list-decimal pl-5 space-y-1">
+                    <li>安装 SmsForwarder → 添加 Webhook 通道（POST / JSON）并填入专属地址。</li>
+                    <li>在转发规则填入关键词；若已设签名密钥，同步填入通道 Secret。</li>
+                  </ol>
+                  <div className="space-y-2 border-t border-border/60 pt-3">
                     <button
                       type="button"
                       onClick={() => copyText("android", androidPayloadTemplate)}
@@ -823,38 +821,37 @@ export function PersonalSettings() {
                     >
                       {copiedKey === "android" ? "已复制" : "复制模板"}
                     </button>
-                    <pre className="overflow-x-auto font-mono text-xs text-[var(--md-sys-color-on-surface)]">
+                    <pre className="overflow-x-auto rounded-lg bg-[var(--md-sys-color-surface-container-low)] p-3 font-mono text-xs text-[var(--md-sys-color-on-surface)]">
                       {androidPayloadTemplate}
                     </pre>
                   </div>
-                </details>
-              </div>
+                </div>
+              </details>
             )}
 
             {smsPlatformTab === "mac" && (
-              <div className="space-y-3 text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                <p className="flex items-center gap-1.5 text-[var(--md-sys-color-on-surface)] font-medium">
-                  <ShieldCheck className="h-4 w-4 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
-                  在 iPhone 开启“信息转发”到 Mac 后，可将 Mac 收到的短信直接 POST 推送到上方专属地址。
-                </p>
-                <details className="lt-surface-tonal p-3.5">
-                  <summary className="cursor-pointer font-semibold text-[var(--md-sys-color-on-surface)]">
-                    开发调试命令示例
-                  </summary>
-                  <div className="mt-3 space-y-2">
-                    <button
-                      type="button"
-                      onClick={() => copyText("mac", curlSample)}
-                      className="lt-btn-secondary py-1 px-3"
-                    >
-                      {copiedKey === "mac" ? "已复制命令" : "复制测试命令"}
-                    </button>
-                    <pre className="overflow-x-auto font-mono text-[11px] text-[var(--md-sys-color-on-surface)]">
-                      {curlSample}
-                    </pre>
-                  </div>
-                </details>
-              </div>
+              <details className="group">
+                <summary className="flex cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-[var(--md-sys-color-on-surface)] [&::-webkit-details-marker]:hidden">
+                  <ChevronRight className="h-4 w-4 text-[var(--md-sys-color-on-surface-variant)] transition-transform group-open:rotate-90" aria-hidden="true" />
+                  <span>调试命令示例</span>
+                </summary>
+                <div className="mt-3 space-y-2.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                  <p className="flex items-center gap-1.5 text-[var(--md-sys-color-on-surface)]">
+                    <ShieldCheck className="h-4 w-4 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
+                    iPhone 开启信息转发到 Mac 后，可 POST 推送至上方专属地址。
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => copyText("mac", curlSample)}
+                    className="lt-btn-secondary py-1 px-3"
+                  >
+                    {copiedKey === "mac" ? "已复制" : "复制命令"}
+                  </button>
+                  <pre className="overflow-x-auto rounded-lg bg-[var(--md-sys-color-surface-container-low)] p-3 font-mono text-xs text-[var(--md-sys-color-on-surface)]">
+                    {curlSample}
+                  </pre>
+                </div>
+              </details>
             )}
           </section>
         </div>
@@ -894,8 +891,8 @@ export function PersonalSettings() {
               推送记录加载失败：{(deliveriesQuery.error as Error)?.message || "请刷新重试"}
             </div>
           ) : (deliveriesQuery.data ?? []).length === 0 ? (
-            <p className="py-8 text-center text-xs text-[var(--md-sys-color-on-surface-variant)]">
-              暂无符合条件的提醒推送记录
+            <p className="py-8 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
+              暂无推送记录
             </p>
           ) : (
             <div tabIndex={0} role="region" aria-label="提醒推送记录表" className="table-wrapper max-h-[560px]">

@@ -16,7 +16,6 @@ import {
   RefreshCw,
   RotateCcw,
   Save,
-  ShieldAlert,
   Trash2,
   Upload,
   Users,
@@ -51,6 +50,7 @@ import {
   getCaseAuditActionLabel,
   getEventTypeLabel,
   getServiceMethodLabel,
+  getTonalColorTokens,
   toShanghaiIsoWithOffset,
   todayShanghaiIso,
 } from "@/lib/domain";
@@ -704,7 +704,7 @@ export function CaseDetail() {
       <section className="lt-card p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-2 min-w-0">
-            <h1 className="text-2xl font-bold text-[var(--md-sys-color-on-surface)]">{c.case_title}</h1>
+            <h1 className="text-2xl font-semibold text-[var(--md-sys-color-on-surface)]">{c.case_title}</h1>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[var(--md-sys-color-on-surface-variant)]">
               <span className="font-semibold text-[var(--md-sys-color-primary)]">
                 {CASE_CATEGORY_META[c.case_category].label}
@@ -712,7 +712,7 @@ export function CaseDetail() {
               <span aria-hidden="true">·</span>
               <span>{c.procedure_subtype}</span>
               <span aria-hidden="true">·</span>
-              <span className="tabular-nums">{c.case_number || "暂无正式案号"}</span>
+              <span className="tabular-nums">{c.case_number || "暂无案号"}</span>
             </div>
             {(c.is_foreign_related ||
               (c.case_category === "criminal" && c.charge_name) ||
@@ -728,19 +728,19 @@ export function CaseDetail() {
                 )}
                 {c.is_foreign_related && (
                   <span className="rounded-full bg-[var(--md-sys-color-primary-container)] px-2.5 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-primary-container)]">
-                    涉外案件
+                    涉外
                   </span>
                 )}
                 {c.case_category === "criminal" && c.charge_name && (
                   <span className="rounded-full bg-[var(--md-sys-color-secondary-container)] px-2.5 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-secondary-container)]">
-                    罪名：{c.charge_name}
+                    {c.charge_name}
                   </span>
                 )}
                 <CustodyBadge status={c.custody_status} place={c.custody_place} />
                 {detail.stale_warning && (
                   <span className="inline-flex items-center gap-1 rounded-full border border-[var(--md-sys-color-warning-outline)] bg-[var(--md-sys-color-warning-container)] px-2.5 py-0.5 text-xs font-semibold text-[var(--md-sys-color-on-warning-container)] tabular-nums">
                     <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                    当前阶段停留 {detail.stage_days_elapsed} 天
+                    停留 {detail.stage_days_elapsed} 天
                   </span>
                 )}
               </div>
@@ -748,30 +748,26 @@ export function CaseDetail() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center gap-2 rounded-full bg-[var(--md-sys-color-surface-container-low)] pl-3 pr-1 py-1">
-              <label htmlFor="case-stage-select" className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] shrink-0">
-                当前阶段
-              </label>
-              <MdSelect
-                id="case-stage-select"
-                value={c.current_stage}
-                onChange={(e) => updateCaseMut.mutate({ current_stage: e.target.value })}
-                className="py-1 text-xs font-semibold rounded-full border-transparent bg-[var(--md-sys-color-surface-container-lowest)]"
-              >
-                {!stageChoices.includes(c.current_stage) && (
-                  <option value={c.current_stage}>{c.current_stage}</option>
-                )}
-                {stageChoices.map((sg) => (
-                  <option key={sg} value={sg}>
-                    {sg}
-                  </option>
-                ))}
-              </MdSelect>
-            </div>
+            <MdSelect
+              id="case-stage-select"
+              aria-label="当前阶段"
+              value={c.current_stage}
+              onChange={(e) => updateCaseMut.mutate({ current_stage: e.target.value })}
+              className="py-1.5 text-sm font-medium rounded-full"
+            >
+              {!stageChoices.includes(c.current_stage) && (
+                <option value={c.current_stage}>{c.current_stage}</option>
+              )}
+              {stageChoices.map((sg) => (
+                <option key={sg} value={sg}>
+                  {sg}
+                </option>
+              ))}
+            </MdSelect>
 
             <button type="button" onClick={openEditCaseModal} className="lt-btn-secondary">
               <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>编辑基础信息</span>
+              <span>编辑信息</span>
             </button>
 
             {c.case_category === "criminal" && (
@@ -785,7 +781,7 @@ export function CaseDetail() {
                 }}
                 className="lt-btn-accent"
               >
-                更新羁押状态
+                羁押状态
               </button>
             )}
 
@@ -812,19 +808,19 @@ export function CaseDetail() {
           </div>
           <div>
             <dt className="text-xs text-[var(--md-sys-color-on-surface-variant)]">对方当事人</dt>
-            <dd className="mt-0.5 font-medium">{c.opponent_name || "-"}</dd>
+            <dd className="mt-0.5 font-medium">{c.opponent_name || "—"}</dd>
           </div>
           <div>
             <dt className="text-xs text-[var(--md-sys-color-on-surface-variant)]">承办机关</dt>
-            <dd className="mt-0.5 font-medium">{c.handling_agency || "-"}</dd>
+            <dd className="mt-0.5 font-medium">{c.handling_agency || "—"}</dd>
           </div>
           <div>
-            <dt className="text-xs text-[var(--md-sys-color-on-surface-variant)]">阶段停留时长</dt>
-            <dd className="mt-0.5 font-medium tabular-nums">
+            <dt className="text-xs text-[var(--md-sys-color-on-surface-variant)]">阶段停留</dt>
+            <dd
+              className="mt-0.5 font-medium tabular-nums"
+              title={`进入时间：${formatShanghaiDateTime(c.stage_entered_at)}`}
+            >
               {detail.stage_days_elapsed} 天
-              <span className="ml-1 text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                ({formatShanghaiDateTime(c.stage_entered_at)})
-              </span>
             </dd>
           </div>
         </dl>
@@ -854,7 +850,7 @@ export function CaseDetail() {
       {activeTab === "events" && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <div className="lg:col-span-5 lt-card p-5 space-y-4">
-            <h2 className="text-base font-bold">录入客观程序事件</h2>
+            <h2 className="text-base font-semibold">录入程序事件</h2>
             <form
               onSubmit={(e: FormEvent) => {
                 e.preventDefault();
@@ -864,7 +860,7 @@ export function CaseDetail() {
             >
               <div>
                 <label htmlFor="ev-type" className="block text-xs font-semibold mb-1">
-                  程序事件类型 *
+                  事件类型 *
                 </label>
                 <MdSelect
                   id="ev-type"
@@ -891,7 +887,6 @@ export function CaseDetail() {
                     required
                     value={customEventType}
                     onChange={(e) => setCustomEventType(e.target.value)}
-                    placeholder="输入自定义事件名称"
                     className="lt-input"
                   />
                 </div>
@@ -900,7 +895,7 @@ export function CaseDetail() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="ev-date" className="block text-xs font-semibold mb-1">
-                    送达 / 发生日期 *
+                    送达日期 *
                   </label>
                   <input
                     id="ev-date"
@@ -932,7 +927,7 @@ export function CaseDetail() {
               {activeResolvedEventType === "evidence_notice_served" && (
                 <div>
                   <label htmlFor="ev-days" className="block text-xs font-semibold mb-1">
-                    法院指定举证天数（可选）
+                    指定举证天数
                   </label>
                   <input
                     id="ev-days"
@@ -940,7 +935,6 @@ export function CaseDetail() {
                     min={1}
                     value={authorityDays}
                     onChange={(e) => setAuthorityDays(e.target.value)}
-                    placeholder="例如 15 或 30"
                     className="lt-input"
                   />
                 </div>
@@ -948,7 +942,7 @@ export function CaseDetail() {
 
               <div>
                 <label htmlFor="ev-notes" className="block text-xs font-semibold mb-1">
-                  备注说明
+                  备注
                 </label>
                 <textarea
                   id="ev-notes"
@@ -964,34 +958,34 @@ export function CaseDetail() {
                 disabled={createEventMut.isPending}
                 className="lt-btn-primary w-full py-2.5 text-sm"
               >
-                {createEventMut.isPending ? "正在计算..." : "记录事件并推算期限"}
+                {createEventMut.isPending ? "正在计算..." : "记录并推算期限"}
               </button>
             </form>
           </div>
 
           <div className="lg:col-span-7 lt-card p-5 space-y-3">
-            <h2 className="text-base font-bold">案件事件时间线</h2>
+            <h2 className="text-base font-semibold">事件时间线</h2>
             {detail.events.length === 0 ? (
-              <p className="py-8 text-center text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                尚未记录任何程序事件。
+              <p className="py-8 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
+                暂无程序事件
               </p>
             ) : (
-              <div className="space-y-3">
+              <div className="divide-y divide-border/60">
                 {detail.events.map((ev) => (
                   <div
                     key={ev.id}
-                    className="flex flex-wrap items-start justify-between gap-3 rounded-[var(--md-sys-shape-corner-md)] border border-[var(--md-sys-color-outline-variant)] p-3.5"
+                    className="flex flex-wrap items-start justify-between gap-3 py-3.5 first:pt-1 last:pb-0"
                   >
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold text-sm">{getEventTypeLabel(ev.event_type)}</span>
-                        <span className="rounded-full bg-[var(--md-sys-color-surface-container)] px-2.5 py-0.5 text-xs tabular-nums">
+                        <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
                           {ev.event_date}
                         </span>
                       </div>
                       <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                        方式：{getServiceMethodLabel(ev.service_method)}
-                        {ev.authority_specified_days ? ` · 指定期限 ${ev.authority_specified_days} 天` : ""}
+                        {getServiceMethodLabel(ev.service_method)}
+                        {ev.authority_specified_days ? ` · 指定 ${ev.authority_specified_days} 天` : ""}
                         {ev.notes ? ` · ${ev.notes}` : ""}
                       </p>
                     </div>
@@ -1016,7 +1010,7 @@ export function CaseDetail() {
       {activeTab === "deadlines" && (
         <div className="lt-card p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-bold">法定期限台账</h2>
+            <h2 className="text-base font-semibold">法定期限</h2>
             <button
               type="button"
               onClick={() => {
@@ -1035,30 +1029,28 @@ export function CaseDetail() {
               className="lt-btn-primary"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>新增自定义期限</span>
+              <span>新增期限</span>
             </button>
           </div>
 
           {detail.deadlines.length === 0 ? (
-            <p className="py-8 text-center text-xs text-[var(--md-sys-color-on-surface-variant)]">
-              当前无期限记录。可在「事件推进」录入送达事件自动推算，或点击右上角手动添加。
+            <p className="py-8 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
+              暂无法定期限
             </p>
           ) : (
-            <div className="space-y-2.5">
+            <div className="divide-y divide-border/60">
               {detail.deadlines.map((dl) => (
                 <div
                   key={dl.id}
-                  className={`flex flex-wrap items-center justify-between gap-3 rounded-[var(--md-sys-shape-corner-md)] border border-[var(--md-sys-color-outline-variant)] p-4 ${
-                    dl.is_completed
-                      ? "bg-surface-low/75"
-                      : "bg-[var(--md-sys-color-surface-container-lowest)]"
+                  className={`flex flex-wrap items-center justify-between gap-3 py-4 first:pt-1 last:pb-0 ${
+                    dl.is_completed ? "opacity-70" : ""
                   }`}
                 >
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <RiskBadge risk={dl.risk_level} />
                       <span
-                        className={`font-bold text-sm ${
+                        className={`font-semibold text-sm ${
                           dl.is_completed
                             ? "line-through text-[var(--md-sys-color-on-surface-variant)]"
                             : "text-[var(--md-sys-color-on-surface)]"
@@ -1068,27 +1060,27 @@ export function CaseDetail() {
                       </span>
                       {dl.is_manual_override && (
                         <span className="rounded-full bg-[var(--md-sys-color-warning-container)] px-2 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-warning-container)]">
-                          人工覆写
+                          手动调整
                         </span>
                       )}
                       {dl.is_completed && (
-                        <span className="rounded-full bg-[var(--md-sys-color-tertiary-container)] px-2 py-0.5 text-[11px] font-medium text-[var(--md-sys-color-on-tertiary-container)]">
+                        <span className="rounded-full bg-[var(--md-sys-color-tertiary-container)] px-2 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-tertiary-container)]">
                           已办结
                         </span>
                       )}
                     </div>
                     <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                      最终到期日：
                       <strong className="text-[var(--md-sys-color-on-surface)]">{dl.due_date}</strong>
-                      （起算 {dl.base_date}，顺延前 {dl.raw_due_date}） ·{" "}
+                      {" · "}起算 {dl.base_date}
+                      {dl.raw_due_date && dl.raw_due_date !== dl.due_date
+                        ? `（原 ${dl.raw_due_date}）`
+                        : ""}
+                      {" · "}
                       {HOLIDAY_ROLL_LABELS[dl.holiday_roll_mode]}
                     </p>
                     {(dl.roll_reason || dl.legal_basis || dl.override_reason) && (
                       <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                        {dl.legal_basis ? `依据：${dl.legal_basis}` : ""}
-                        {dl.legal_basis && dl.roll_reason ? " · " : ""}
-                        {dl.roll_reason ?? ""}
-                        {dl.override_reason ? `（修改原因：${dl.override_reason}）` : ""}
+                        {[dl.legal_basis, dl.roll_reason, dl.override_reason].filter(Boolean).join(" · ")}
                       </p>
                     )}
                   </div>
@@ -1141,7 +1133,7 @@ export function CaseDetail() {
       {activeTab === "schedules" && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <div className="lg:col-span-5 lt-card p-5 space-y-3">
-            <h2 className="text-base font-bold">添加开庭 / 会见 / 阅卷日程</h2>
+            <h2 className="text-base font-semibold">新建日程</h2>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -1151,7 +1143,7 @@ export function CaseDetail() {
             >
               <div>
                 <label htmlFor="cs-title" className="block text-xs font-semibold mb-1">
-                  日程标题 *
+                  标题 *
                 </label>
                 <input
                   id="cs-title"
@@ -1159,7 +1151,6 @@ export function CaseDetail() {
                   required
                   value={schedTitle}
                   onChange={(e) => setSchedTitle(e.target.value)}
-                  placeholder="例如 一审开庭 / 看守所会见"
                   className="lt-input"
                 />
               </div>
@@ -1224,9 +1215,9 @@ export function CaseDetail() {
           </div>
 
           <div className="lg:col-span-7 lt-card p-5 space-y-3">
-            <h2 className="text-base font-bold">本案日程列表</h2>
+            <h2 className="text-base font-semibold">日程列表</h2>
             {schedulesQuery.isLoading ? (
-              <p className="py-8 text-center text-xs text-[var(--md-sys-color-on-surface-variant)]">
+              <p className="py-8 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
                 正在加载日程...
               </p>
             ) : schedulesQuery.isError ? (
@@ -1234,15 +1225,15 @@ export function CaseDetail() {
                 日程加载失败。
               </div>
             ) : (schedulesQuery.data?.length ?? 0) === 0 ? (
-              <p className="py-8 text-center text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                暂无日程记录。
+              <p className="py-8 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
+                暂无日程
               </p>
             ) : (
-              <div className="space-y-2.5">
+              <div className="divide-y divide-border/60">
                 {schedulesQuery.data!.map((s) => (
                   <div
                     key={s.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--md-sys-shape-corner-md)] border border-[var(--md-sys-color-outline-variant)] p-3.5"
+                    className="flex flex-wrap items-center justify-between gap-2 py-3.5 first:pt-1 last:pb-0"
                   >
                     <div>
                       <div className="flex items-center gap-2">
@@ -1256,7 +1247,7 @@ export function CaseDetail() {
                         >
                           {s.title}
                         </span>
-                        <span className="rounded-full bg-[var(--md-sys-color-surface-container)] px-2 py-0.5 text-xs">
+                        <span className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
                           {SCHEDULE_CATEGORY_LABELS[s.category] || s.category}
                         </span>
                       </div>
@@ -1296,7 +1287,7 @@ export function CaseDetail() {
       {activeTab === "files" && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <div className="lg:col-span-4 lt-card p-5 space-y-3">
-            <h2 className="text-base font-bold">上传文书 / 发票</h2>
+            <h2 className="text-base font-semibold">上传文件</h2>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -1322,14 +1313,13 @@ export function CaseDetail() {
               </div>
               <div>
                 <label htmlFor="up-subtype" className="block text-xs font-semibold mb-1">
-                  文书标签（可选）
+                  文书标签
                 </label>
                 <input
                   id="up-subtype"
                   type="text"
                   value={uploadDocSubtype}
                   onChange={(e) => setUploadDocSubtype(e.target.value)}
-                  placeholder="例如 民事判决书 / 律师费发票"
                   className="lt-input"
                 />
               </div>
@@ -1337,8 +1327,8 @@ export function CaseDetail() {
                 files={uploadFiles}
                 onFilesChange={setUploadFiles}
                 multiple={false}
-                label="选择或拖拽文书到此上传"
-                hint="支持 PDF、OFD、XML、Word 及扫描图片"
+                label="选择或拖拽文件"
+                hint="PDF / OFD / XML / Word / 图片"
               />
               <button
                 type="submit"
@@ -1351,24 +1341,22 @@ export function CaseDetail() {
             </form>
           </div>
 
-          <div className="lg:col-span-8 space-y-3">
+          <div className="lg:col-span-8 lt-card divide-y divide-border/60 overflow-hidden">
             {STANDARD_CASE_SUBFOLDERS.map((sf) => {
               const entries = detail.files_tree[sf] ?? [];
               return (
-                <div key={sf} className="lt-card p-4 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <h3 className="flex items-center gap-2 text-sm font-bold">
-                      <FolderOpen className="h-4 w-4 text-[#b45309]" aria-hidden="true" />
+                <div key={sf} className="p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="flex items-center gap-2 text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                      <FolderOpen className="h-4 w-4 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
                       <span>{sf}</span>
                     </h3>
                     <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                      {entries.length} 个文件
+                      {entries.length}
                     </span>
                   </div>
-                  {entries.length === 0 ? (
-                    <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] pl-6">目录为空</p>
-                  ) : (
-                    <ul className="divide-y divide-border/50 pl-2">
+                  {entries.length > 0 && (
+                    <ul className="mt-2 divide-y divide-border/45 pl-6">
                       {entries.map((entry) => (
                         <li
                           key={entry.rel_path}
@@ -1381,15 +1369,15 @@ export function CaseDetail() {
                             />
                             <span className="truncate font-medium">{entry.file_name}</span>
                             <span className="text-[var(--md-sys-color-on-surface-variant)] shrink-0 tabular-nums">
-                              ({Math.max(1, Math.round(entry.size_bytes / 1024))} KB)
+                              {Math.max(1, Math.round(entry.size_bytes / 1024))} KB
                             </span>
                           </div>
                           <button
                             type="button"
                             onClick={() => handleDownload(entry.rel_path, entry.file_name)}
-                            className="lt-btn-secondary py-1 px-3 shrink-0"
+                            className="lt-btn-text min-h-8 px-2.5 text-xs shrink-0"
                           >
-                            <Download className="h-3 w-3" aria-hidden="true" />
+                            <Download className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>下载</span>
                           </button>
                         </li>
@@ -1408,13 +1396,13 @@ export function CaseDetail() {
         <div className="lt-card p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="flex items-center gap-2 text-base font-bold">
+              <h2 className="flex items-center gap-2 text-base font-semibold">
                 <Users className="h-4 w-4 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
-                <span>办案组成员与督办角色</span>
+                <span>办案成员</span>
               </h2>
               {c.visibility === "private" && (
                 <p className="mt-1 text-xs text-[var(--md-sys-color-on-warning-container)]">
-                  私密案件不开放协办成员挂载，仅办案人本人可见。
+                  私密案件仅本人可见，不支持添加成员。
                 </p>
               )}
             </div>
@@ -1436,6 +1424,7 @@ export function CaseDetail() {
               {visibleMemberUsers.map((u) => {
                 const currentRole = effectiveMembersMap[u.id] ?? "none";
                 if (!isManager && currentRole === "none") return null;
+                const avatarTone = getTonalColorTokens(u.calendar_color);
                 return (
                   <div
                     key={u.id}
@@ -1443,8 +1432,12 @@ export function CaseDetail() {
                   >
                     <div className="flex items-center gap-2.5">
                       <span
-                        className="h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold text-white"
-                        style={{ backgroundColor: u.calendar_color || "#1b56b3" }}
+                        className="h-8 w-8 rounded-full border flex items-center justify-center text-xs font-semibold"
+                        style={{
+                          backgroundColor: avatarTone.softBg,
+                          borderColor: avatarTone.border,
+                          color: avatarTone.ink,
+                        }}
                       >
                         {u.full_name.slice(0, 1)}
                       </span>
@@ -1452,7 +1445,7 @@ export function CaseDetail() {
                         <p className="font-semibold">{u.full_name}</p>
                         <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
                           {u.username}
-                          {!u.is_active ? "（已停用，保存成员变更后将自动移出）" : ""}
+                          {!u.is_active ? " · 已停用" : ""}
                         </p>
                       </div>
                     </div>
@@ -1470,10 +1463,10 @@ export function CaseDetail() {
                             className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
                               currentRole === r
                                 ? r === "supervisor"
-                                  ? "border-transparent bg-[var(--md-sys-color-tertiary)] text-white"
+                                  ? "border-transparent bg-[var(--md-sys-color-tertiary)] text-white font-semibold"
                                   : r === "none"
-                                    ? "border-transparent bg-[var(--md-sys-color-secondary)] text-[var(--md-sys-color-on-secondary)]"
-                                    : "border-transparent bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]"
+                                    ? "border-transparent bg-[var(--md-sys-color-secondary)] text-[var(--md-sys-color-on-secondary)] font-semibold"
+                                    : "border-transparent bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-semibold"
                                 : "border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-low)]"
                             }`}
                           >
@@ -1705,10 +1698,10 @@ export function CaseDetail() {
           </div>
 
           {c.case_category === "criminal" && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 lt-surface-tonal p-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 border-t border-border/60 pt-3">
               <div>
                 <label htmlFor="ed-crime-type" className="block text-xs font-semibold mb-1">
-                  案件情形（拘留计算适用）
+                  案件情形
                 </label>
                 <MdSelect
                   id="ed-crime-type"
@@ -1740,7 +1733,7 @@ export function CaseDetail() {
           <MdCheckbox
             checked={editForeign}
             onChange={setEditForeign}
-            label="涉外案件（上诉期按 30 日计算）"
+            label="涉外案件"
           />
 
           {user?.id === c.owner_id && (
@@ -1870,11 +1863,9 @@ export function CaseDetail() {
             />
           </div>
           {c.visibility === "private" ? (
-            <div className="lt-surface-tonal px-3 py-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">
-              提醒接收范围：
-              <strong className="text-[var(--md-sys-color-on-surface)]">仅本人接收</strong>
-              （个人私密案件仅提醒案件本人）
-            </div>
+            <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+              提醒接收：<strong className="text-[var(--md-sys-color-on-surface)]">仅本人（私密案件）</strong>
+            </p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
@@ -1918,13 +1909,13 @@ export function CaseDetail() {
               <MdCheckbox
                 checked={dlEscalate}
                 onChange={setDlEscalate}
-                label="临期 1 天未办结抄送督办合伙人"
+                label="临期 1 天抄送督办合伙人"
               />
             )}
             <MdCheckbox
               checked={dlApplyRoll}
               onChange={setDlApplyRoll}
-              label="遇法定节假日或周末自动顺延"
+              label="遇节假日顺延至工作日"
             />
           </div>
           <div className="flex justify-end gap-2 pt-3 border-t border-border/50">
@@ -1942,8 +1933,8 @@ export function CaseDetail() {
       <ModalDialog
         open={Boolean(overrideTarget)}
         onClose={() => setOverrideTarget(null)}
-        title="人工调整期限到期日"
-        subtitle={overrideTarget?.title}
+        title="调整期限到期日"
+        subtitle={overrideTarget ? `${overrideTarget.title} · 调整后将锁定，重算不覆盖` : undefined}
       >
         {overrideTarget && (
           <form
@@ -1965,10 +1956,6 @@ export function CaseDetail() {
                 {overrideError}
               </div>
             )}
-            <div className="lt-alert-warning text-xs flex gap-2">
-              <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>手动调整后将锁定该期限，后续重算不会覆盖您的日期。</span>
-            </div>
             <div>
               <label htmlFor="ov-date" className="block text-xs font-semibold mb-1">
                 新到期日 *
@@ -1992,7 +1979,6 @@ export function CaseDetail() {
                 required
                 value={overrideReason}
                 onChange={(e) => setOverrideReason(e.target.value)}
-                placeholder="例如 法官延期举证通知"
                 className="lt-input"
               />
             </div>
@@ -2012,7 +1998,7 @@ export function CaseDetail() {
       <ModalDialog
         open={custodyEditOpen}
         onClose={() => setCustodyEditOpen(false)}
-        title="更新刑事羁押状态与看守所"
+        title="更新羁押状态"
       >
         <form
           onSubmit={(e) => {
@@ -2054,7 +2040,6 @@ export function CaseDetail() {
               type="text"
               value={editCustodyPlace}
               onChange={(e) => setEditCustodyPlace(e.target.value)}
-              placeholder="例如 上海市第一看守所"
               className="lt-input"
             />
           </div>
@@ -2063,7 +2048,7 @@ export function CaseDetail() {
               取消
             </button>
             <button type="submit" disabled={updateCaseMut.isPending} className="lt-btn-primary">
-              {updateCaseMut.isPending ? "保存中..." : "保存羁押信息"}
+              {updateCaseMut.isPending ? "保存中..." : "保存"}
             </button>
           </div>
         </form>
@@ -2077,8 +2062,8 @@ export function CaseDetail() {
         title={c.is_archived ? "解除案件归档" : "结案归档"}
         description={
           c.is_archived
-            ? `确定将「${c.case_title}」重新恢复为在办案件吗？`
-            : `确定将「${c.case_title}」标记为结案归档吗？归档后默认不再出现在在办列表，后续可随时解除归档。`
+            ? `确定将「${c.case_title}」恢复为在办案件吗？`
+            : `「${c.case_title}」归档后将移出在办列表，可随时恢复。`
         }
         confirmLabel={c.is_archived ? "确认恢复" : "确认归档"}
       />

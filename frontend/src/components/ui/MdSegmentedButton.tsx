@@ -69,12 +69,12 @@ export function MdSegmentedButton<T extends string>({
             tabIndex={active ? 0 : -1}
             onKeyDown={(e) => handleKeyDown(e, idx)}
             onClick={() => onChange(opt.value)}
-            className={`inline-flex min-h-7 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1 text-xs font-semibold transition-colors ${
+            className={`inline-flex min-h-7 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1 text-[13px] transition-colors ${
               fullWidth ? "flex-1" : ""
             } ${
               active
-                ? "bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] shadow-sm"
-                : "text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-low)] hover:text-[var(--md-sys-color-on-surface)]"
+                ? "bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-semibold shadow-sm"
+                : "text-[var(--md-sys-color-on-surface-variant)] font-medium hover:bg-surface-lowest/75 hover:text-[var(--md-sys-color-on-surface)]"
             }`}
           >
             {active && showCheckIcon ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : opt.icon}
@@ -83,7 +83,7 @@ export function MdSegmentedButton<T extends string>({
               <span
                 className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular-nums ${
                   active
-                    ? "bg-surface-lowest/85 text-[var(--md-sys-color-on-secondary-container)]"
+                    ? "bg-white/20 text-[var(--md-sys-color-on-primary)]"
                     : "bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]"
                 }`}
               >

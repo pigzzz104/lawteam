@@ -62,12 +62,12 @@ export function CustodyBadge({
     <span
       className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${
         inCustody
-          ? "border-[#f4b8b3] bg-[#fde7e5] text-[#8c1d18]"
-          : "border-[#b3e6d3] bg-[#dcf5ec] text-[#0b5742]"
+          ? "border-[#f3c7c3] bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]"
+          : "border-[#bde2d7] bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]"
       }`}
     >
-      <span>羁押状态：{status}</span>
-      {place ? <span className="opacity-85">（{place}）</span> : null}
+      <span>{status}</span>
+      {place ? <span className="opacity-80">· {place}</span> : null}
     </span>
   );
 }

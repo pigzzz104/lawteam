@@ -158,7 +158,7 @@ export function CaseList() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-bold text-[var(--md-sys-color-on-surface)]">案件管理</h1>
+        <h1 className="text-2xl font-semibold text-[var(--md-sys-color-on-surface)]">案件管理</h1>
         <button
           type="button"
           onClick={openCreateModal}
@@ -169,9 +169,9 @@ export function CaseList() {
         </button>
       </div>
 
-      <search className="lt-card p-4 space-y-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="relative flex-1 min-w-[240px]">
+      <search className="space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+          <div className="relative w-full sm:flex-1">
             <Search
               className="h-4 w-4 text-[var(--md-sys-color-on-surface-variant)] absolute left-3.5 top-1/2 -translate-y-1/2"
               aria-hidden="true"
@@ -181,24 +181,26 @@ export function CaseList() {
               aria-label="搜索案件名称、案号、委托人或对方当事人"
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
-              placeholder="搜索案名、案号（如 (2026)沪01民终6604号）、当事人..."
+              placeholder="搜索案名、案号或当事人"
               className="lt-input pl-10"
             />
           </div>
 
-          <MdCheckbox
-            checked={staleOnly}
-            onChange={setStaleOnly}
-            label={<span className="text-xs font-medium">仅看阶段停滞预警</span>}
-          />
-          <MdCheckbox
-            checked={showArchived}
-            onChange={setShowArchived}
-            label={<span className="text-xs font-medium">包含已归档案件</span>}
-          />
+          <div className="flex flex-wrap items-center gap-4 shrink-0">
+            <MdCheckbox
+              checked={staleOnly}
+              onChange={setStaleOnly}
+              label={<span className="text-[13px] font-medium">仅看停滞预警</span>}
+            />
+            <MdCheckbox
+              checked={showArchived}
+              onChange={setShowArchived}
+              label={<span className="text-[13px] font-medium">含已归档</span>}
+            />
+          </div>
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap [scrollbar-width:none]">
+        <div className="lt-scroll-strip">
           <button
             type="button"
             onClick={() => setCategoryFilter("")}
@@ -239,14 +241,11 @@ export function CaseList() {
       ) : filteredCases.length === 0 ? (
         <div className="lt-surface-tonal p-12 text-center space-y-2">
           <Briefcase
-            className="h-8 w-8 text-[var(--md-sys-color-on-surface-variant)] mx-auto"
+            className="h-7 w-7 text-[var(--md-sys-color-on-surface-variant)] mx-auto"
             aria-hidden="true"
           />
-          <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+          <p className="text-sm font-medium text-[var(--md-sys-color-on-surface-variant)]">
             暂无符合条件的案件
-          </p>
-          <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-            可点击右上角“新建案件”，或前往“收件箱”从法院短信自动建案。
           </p>
         </div>
       ) : (
@@ -297,15 +296,13 @@ export function CaseList() {
 
                 <div className="space-y-1 text-sm text-[var(--md-sys-color-on-surface-variant)]">
                   <p>
-                    <span>委托人：</span>
-                    <span className="font-semibold text-[var(--md-sys-color-on-surface)]">{c.client_name}</span>
+                    <span className="font-medium text-[var(--md-sys-color-on-surface)]">{c.client_name}</span>
                     {c.opponent_name ? (
                       <span> vs {c.opponent_name}</span>
                     ) : null}
                   </p>
                   {c.handling_agency && (
                     <p className="truncate text-xs">
-                      <span>办案机构：</span>
                       {c.handling_agency}
                     </p>
                   )}
@@ -377,14 +374,13 @@ export function CaseList() {
                 autoFocus
                 value={caseTitle}
                 onChange={(e) => setCaseTitle(e.target.value)}
-                placeholder="例如 张三与某公司合同纠纷二审 / 王五涉嫌诈骗案侦查阶段"
                 className="lt-input"
               />
             </div>
 
             <div>
               <label htmlFor="nc-category" className="block text-xs font-semibold mb-1">
-                案件大类 *
+                案种 *
               </label>
               <MdSelect
                 id="nc-category"
@@ -412,7 +408,6 @@ export function CaseList() {
                 type="text"
                 value={caseNumber}
                 onChange={(e) => setCaseNumber(e.target.value)}
-                placeholder="例如 (2026)沪01民终6604号"
                 className="lt-input"
               />
             </div>
@@ -449,7 +444,7 @@ export function CaseList() {
 
             <div>
               <label htmlFor="nc-stage" className="block text-xs font-semibold mb-1">
-                初始所处阶段
+                当前阶段
               </label>
               {stageOptions.length > 0 ? (
                 <MdSelect
@@ -476,7 +471,7 @@ export function CaseList() {
 
             <div>
               <label htmlFor="nc-client" className="block text-xs font-semibold mb-1">
-                委托人 / 当事人姓名 *
+                委托人 *
               </label>
               <input
                 id="nc-client"
@@ -490,21 +485,20 @@ export function CaseList() {
 
             <div>
               <label htmlFor="nc-agency" className="block text-xs font-semibold mb-1">
-                承办法院 / 检察院 / 仲裁委
+                承办机关
               </label>
               <input
                 id="nc-agency"
                 type="text"
                 value={handlingAgency}
                 onChange={(e) => setHandlingAgency(e.target.value)}
-                placeholder="例如 上海市第一中级人民法院"
                 className="lt-input"
               />
             </div>
           </div>
 
           <div className="space-y-2">
-            <span className="block text-xs font-semibold">可见性权限</span>
+            <span className="block text-xs font-semibold">可见性</span>
             <MdRadioGroup<CaseVisibility>
               value={visibility}
               onChange={(nextVis) => {
@@ -516,23 +510,22 @@ export function CaseList() {
               columns={2}
               ariaLabel="案件可见性"
               options={[
-                { value: "team", label: "团队协同", description: "案件组成员与管理员可查看协同" },
-                { value: "private", label: "个人私密", description: "仅本人可见，团队与管理员均不可见" },
+                { value: "team", label: "团队协同", description: "办案组与管理员可见" },
+                { value: "private", label: "个人私密", description: "仅本人可见（管理员不可见）" },
               ]}
             />
           </div>
 
           {caseCategory === "criminal" && (
-            <div className="rounded-[var(--md-sys-shape-corner-md)] border border-error/25 bg-error-container/35 p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 border-t border-border/60 pt-3.5">
               <div>
                 <label htmlFor="nc-crime-type" className="block text-xs font-semibold mb-1">
-                  案件情形（拘留计算适用）
+                  案件情形
                 </label>
                 <MdSelect
                   id="nc-crime-type"
                   value={crimeType}
                   onChange={(e) => setCrimeType(e.target.value)}
-                  className="text-xs py-1.5"
                 >
                   {CRIME_TYPE_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -550,8 +543,7 @@ export function CaseList() {
                   type="text"
                   value={chargeName}
                   onChange={(e) => setChargeName(e.target.value)}
-                  placeholder="如 职务侵占罪"
-                  className="lt-input text-xs py-1.5"
+                  className="lt-input"
                 />
               </div>
               <div>
@@ -562,7 +554,6 @@ export function CaseList() {
                   id="nc-custody"
                   value={custodyStatus}
                   onChange={(e) => setCustodyStatus(e.target.value)}
-                  className="text-xs py-1.5"
                 >
                   {CUSTODY_STATUS_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -580,32 +571,29 @@ export function CaseList() {
                   type="text"
                   value={custodyPlace}
                   onChange={(e) => setCustodyPlace(e.target.value)}
-                  placeholder="如 上海市第一看守所"
-                  className="lt-input text-xs py-1.5"
+                  className="lt-input"
                 />
               </div>
             </div>
           )}
 
-          <div className="rounded-[var(--md-sys-shape-corner-md)] border border-[var(--md-sys-color-outline-variant)]">
+          <div className="border-t border-border/60 pt-3">
             <button
               type="button"
               aria-expanded={createMoreOpen}
               onClick={() => setCreateMoreOpen((prev) => !prev)}
-              className="flex w-full items-center justify-between px-3.5 py-2.5 text-xs font-semibold text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-low)]"
+              className="flex w-full items-center justify-between py-1 text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]"
             >
               <span>更多信息与成员分配</span>
-              <span className="text-[var(--md-sys-color-on-surface-variant)]">
-                {createMoreOpen ? "收起" : "展开"}
-              </span>
+              <span>{createMoreOpen ? "收起" : "展开"}</span>
             </button>
 
             {createMoreOpen && (
-              <div className="space-y-3 border-t border-border/60 p-3.5">
+              <div className="space-y-3 pt-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label htmlFor="nc-opponent" className="block text-xs font-semibold mb-1">
-                      对方当事人 / 被害方
+                      对方当事人
                     </label>
                     <input
                       id="nc-opponent"
@@ -617,7 +605,7 @@ export function CaseList() {
                   </div>
                   <div>
                     <label htmlFor="nc-client-id" className="block text-xs font-semibold mb-1">
-                      当事人证件后4位
+                      当事人证件后 4 位
                     </label>
                     <input
                       id="nc-client-id"
@@ -625,7 +613,6 @@ export function CaseList() {
                       maxLength={4}
                       value={clientIdLast4}
                       onChange={(e) => setClientIdLast4(e.target.value)}
-                      placeholder="如 102X"
                       className="lt-input"
                     />
                   </div>
@@ -634,15 +621,13 @@ export function CaseList() {
                 <MdCheckbox
                   checked={isForeignRelated}
                   onChange={setIsForeignRelated}
-                  label="涉外案件（上诉期自动按 30 日计算）"
+                  label="涉外案件"
                 />
 
                 {visibility === "team" &&
                   (usersQuery.data ?? []).filter((u) => u.is_active).length > 0 && (
                     <div className="space-y-2 border-t border-border/55 pt-3">
-                      <p className="text-xs font-semibold">
-                        分配团队成员（默认将您设为办案组长）
-                      </p>
+                      <p className="text-xs font-semibold">办案成员</p>
                       <div className="space-y-1.5">
                         {(usersQuery.data ?? [])
                           .filter((u) => u.is_active)
@@ -657,8 +642,8 @@ export function CaseList() {
                                 <span className="font-medium">
                                   {u.full_name}
                                   {isSelf && (
-                                    <span className="ml-1.5 text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-                                      （本人 · 默认主办）
+                                    <span className="ml-1.5 text-[var(--md-sys-color-on-surface-variant)]">
+                                      本人
                                     </span>
                                   )}
                                 </span>
@@ -668,7 +653,7 @@ export function CaseList() {
                                       key={r}
                                       type="button"
                                       onClick={() => toggleMember(u.id, r)}
-                                      className={`lt-chip py-1 text-[11px] ${
+                                      className={`lt-chip py-1 ${
                                         chosen?.role_in_case === r ? "lt-chip-active" : ""
                                       }`}
                                     >

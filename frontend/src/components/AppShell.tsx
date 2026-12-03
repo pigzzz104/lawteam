@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { inboxApi } from "@/api/client";
 import { useAuth } from "@/context/AuthContext";
-import { SYSTEM_ROLE_LABELS } from "@/lib/domain";
+import { SYSTEM_ROLE_LABELS, getTonalColorTokens } from "@/lib/domain";
 import { closeDialogWithExitAnimation } from "@/lib/topLayer";
 import type { InboxTriageRead } from "@/types/api";
 
@@ -107,27 +107,24 @@ export function AppShell({ children }: { children: ReactNode }) {
       : []),
   ];
 
+  const userAvatarTone = getTonalColorTokens(user?.calendar_color);
+
   const renderSidebarInner = (compact: boolean, isMobile: boolean) => (
-    <div className="flex h-full flex-col bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)] border-r border-border/75">
+    <div className="flex h-full flex-col bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-on-surface)] border-r border-border">
       {/* Brand Header */}
       <div
-        className={`flex items-center border-b border-border/65 py-4 ${
+        className={`flex items-center border-b border-border/75 py-4 ${
           compact ? "justify-center px-2.5" : "justify-between px-4"
         }`}
       >
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] shadow-sm">
-            <Scale className="h-5 w-5" aria-hidden="true" />
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] shadow-sm">
+            <Scale className="h-[18px] w-[18px]" aria-hidden="true" />
           </div>
           {!compact && (
-            <div className="min-w-0 lt-sidebar-label">
-              <p className="truncate text-sm font-bold tracking-wide text-[var(--md-sys-color-on-surface)]">
-                LawTeam-OS
-              </p>
-              <p className="truncate text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-                律所协同工作台
-              </p>
-            </div>
+            <p className="truncate text-[15px] font-semibold tracking-tight text-[var(--md-sys-color-on-surface)] lt-sidebar-label">
+              LawTeam-OS
+            </p>
           )}
         </div>
 
@@ -192,13 +189,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                 compact
                   ? `group relative flex flex-col items-center justify-center gap-1 rounded-2xl px-1 py-1.5 text-[11px] font-medium transition-colors ${
                       isActive
-                        ? "text-[var(--md-sys-color-on-secondary-container)] font-semibold"
+                        ? "text-[var(--md-sys-color-primary)] font-semibold"
                         : "text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]"
                     }`
-                  : `group relative flex items-center justify-between rounded-full px-4 py-2.5 text-sm font-medium transition-colors ${
+                  : `group relative flex items-center justify-between rounded-full px-3.5 py-2.5 text-sm transition-colors ${
                       isActive
-                        ? "bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] font-semibold"
-                        : "text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-on-surface)]"
+                        ? "bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-primary)] font-semibold ring-1 ring-primary/15"
+                        : "text-[var(--md-sys-color-on-surface-variant)] font-medium hover:bg-[var(--md-sys-color-surface-container-low)] hover:text-[var(--md-sys-color-on-surface)]"
                     }`
               }
             >
@@ -209,8 +206,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                       <span
                         className={`relative flex h-8 w-14 items-center justify-center rounded-full transition-colors ${
                           isActive
-                            ? "bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]"
-                            : "group-hover:bg-[var(--md-sys-color-surface-container)]"
+                            ? "bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-primary)] ring-1 ring-primary/15"
+                            : "group-hover:bg-[var(--md-sys-color-surface-container-low)]"
                         }`}
                       >
                         <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
@@ -247,39 +244,39 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Account Footer */}
       {user && (
         <div
-          className={`border-t border-border/65 ${
-            compact ? "p-2.5 space-y-2" : "p-3.5 space-y-3"
+          className={`border-t border-border/75 ${
+            compact ? "p-2.5 flex flex-col items-center gap-2" : "px-3.5 py-3 flex items-center gap-2.5"
           }`}
         >
-          <div className={`flex items-center ${compact ? "justify-center" : "gap-3"}`}>
-            <span
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white shadow-sm"
-              style={{ backgroundColor: user.calendar_color || "#1b56b3" }}
-              title={compact ? `${user.full_name}（${SYSTEM_ROLE_LABELS[user.system_role]}）` : undefined}
-            >
-              {user.full_name.slice(0, 1)}
-            </span>
-            {!compact && (
-              <div className="min-w-0 flex-1 lt-sidebar-label">
-                <p className="truncate text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
-                  {user.full_name}
-                </p>
-                <p className="truncate text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                  {SYSTEM_ROLE_LABELS[user.system_role]}
-                </p>
-              </div>
-            )}
-          </div>
-
+          <span
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-sm font-semibold"
+            style={{
+              backgroundColor: userAvatarTone.softBg,
+              borderColor: userAvatarTone.border,
+              color: userAvatarTone.ink,
+            }}
+            title={compact ? `${user.full_name}（${SYSTEM_ROLE_LABELS[user.system_role]}）` : undefined}
+          >
+            {user.full_name.slice(0, 1)}
+          </span>
+          {!compact && (
+            <div className="min-w-0 flex-1 lt-sidebar-label">
+              <p className="truncate text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                {user.full_name}
+              </p>
+              <p className="truncate text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                {SYSTEM_ROLE_LABELS[user.system_role]}
+              </p>
+            </div>
+          )}
           <button
             type="button"
             onClick={logout}
-            title={compact ? "退出登录" : undefined}
-            aria-label={compact ? "退出登录" : undefined}
-            className={`lt-btn-text w-full ${compact ? "px-0 justify-center" : "justify-start px-3"}`}
+            title="退出登录"
+            aria-label="退出登录"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-on-surface)]"
           >
-            <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-            {!compact && <span>退出登录</span>}
+            <LogOut className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
       )}
@@ -320,7 +317,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex items-center justify-between border-b border-border/75 bg-surface-low/95 backdrop-blur px-3 py-2 lg:hidden">
+        <header className="sticky top-0 z-20 flex items-center justify-between border-b border-border bg-surface-lowest/95 backdrop-blur px-3 py-2 lg:hidden">
           <button
             type="button"
             aria-expanded={mobileNavOpen}
@@ -331,12 +328,18 @@ export function AppShell({ children }: { children: ReactNode }) {
           >
             <Menu className="h-5 w-5" aria-hidden="true" />
           </button>
-          <span className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">LawTeam-OS</span>
+          <span className="text-sm font-semibold tracking-tight text-[var(--md-sys-color-on-surface)]">
+            LawTeam-OS
+          </span>
           <div className="flex items-center gap-1.5 pr-1">
             {user && (
               <span
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
-                style={{ backgroundColor: user.calendar_color || "#1b56b3" }}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold"
+                style={{
+                  backgroundColor: userAvatarTone.softBg,
+                  borderColor: userAvatarTone.border,
+                  color: userAvatarTone.ink,
+                }}
                 aria-hidden="true"
               >
                 {user.full_name.slice(0, 1)}

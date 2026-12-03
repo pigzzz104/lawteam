@@ -75,8 +75,8 @@ export function MdRadioGroup<T extends string>({
             onClick={() => onChange(opt.value)}
             className={`flex items-start gap-3 rounded-[var(--md-sys-shape-corner-md)] border px-3.5 py-3 text-left transition-[border-color,background-color,box-shadow] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--md-sys-color-primary)] disabled:cursor-not-allowed disabled:opacity-55 ${
               selected
-                ? "border-[var(--md-sys-color-primary)] bg-primary-container/45 shadow-sm"
-                : "border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] hover:bg-[var(--md-sys-color-surface-container-low)]"
+                ? "border-[var(--md-sys-color-primary)] bg-primary-container/65 shadow-sm ring-1 ring-primary/25"
+                : "border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] hover:border-outline/50 hover:bg-[var(--md-sys-color-surface-container-low)]"
             }`}
           >
             <span

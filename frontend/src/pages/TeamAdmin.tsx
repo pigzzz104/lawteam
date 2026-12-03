@@ -5,13 +5,18 @@ import { remindersApi, usersApi } from "@/api/client";
 import { ModalDialog } from "@/components/ModalDialog";
 import { MdColorSwatches, MdSelect, MdSwitch } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
-import { NOTIFY_CHANNEL_META, SYSTEM_ROLE_LABELS } from "@/lib/domain";
+import {
+  NOTIFY_CHANNEL_META,
+  SYSTEM_ROLE_LABELS,
+  getTonalColorTokens,
+  normalizeBrandHex,
+} from "@/lib/domain";
 import type { CourtAutoFetchMode, NotifyChannel, SystemRole, UserSummary } from "@/types/api";
 
 const COURT_FETCH_MODE_LABELS: Record<CourtAutoFetchMode, string> = {
-  confirm_before_sign: "签收前一律人工确认",
-  auto_non_judgment: "仅程序性文书自动签收（推荐）",
-  auto_all: "全部司法送达自动取回",
+  confirm_before_sign: "签收前人工确认",
+  auto_non_judgment: "仅程序性文书自动签收",
+  auto_all: "全部自动取回",
 };
 
 export function TeamAdmin() {
@@ -31,7 +36,7 @@ export function TeamAdmin() {
   const [phoneLast4, setPhoneLast4] = useState("");
   const [idCardLast4, setIdCardLast4] = useState("");
   const [courtFetchMode, setCourtFetchMode] = useState<CourtAutoFetchMode>("confirm_before_sign");
-  const [calendarColor, setCalendarColor] = useState("#1b56b3");
+  const [calendarColor, setCalendarColor] = useState("#183d7a");
   const [isActive, setIsActive] = useState(true);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -55,7 +60,7 @@ export function TeamAdmin() {
     setPhoneLast4("");
     setIdCardLast4("");
     setCourtFetchMode("confirm_before_sign");
-    setCalendarColor("#1b56b3");
+    setCalendarColor("#183d7a");
     setIsActive(true);
     setModalError(null);
     setModalOpen(true);
@@ -74,7 +79,7 @@ export function TeamAdmin() {
     setPhoneLast4(u.phone_last4 || "");
     setIdCardLast4(u.id_card_last4 || "");
     setCourtFetchMode(u.court_auto_fetch_mode || "confirm_before_sign");
-    setCalendarColor(u.calendar_color || "#1b56b3");
+    setCalendarColor(normalizeBrandHex(u.calendar_color));
     setIsActive(u.is_active);
     setModalError(null);
     setModalOpen(true);
@@ -154,7 +159,7 @@ export function TeamAdmin() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-bold text-[var(--md-sys-color-on-surface)]">团队成员</h1>
+        <h1 className="text-2xl font-semibold text-[var(--md-sys-color-on-surface)]">团队成员</h1>
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -163,11 +168,11 @@ export function TeamAdmin() {
             className="lt-btn-accent"
           >
             <BellRing className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{runSweepMut.isPending ? "扫描中..." : "立即扫描全所到期提醒"}</span>
+            <span>{runSweepMut.isPending ? "扫描中..." : "立即扫描提醒"}</span>
           </button>
           <button type="button" onClick={openCreate} className="lt-btn-primary">
             <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>新增团队成员</span>
+            <span>新增成员</span>
           </button>
         </div>
       </div>
@@ -223,7 +228,9 @@ export function TeamAdmin() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/50">
-                {usersQuery.data!.map((u) => (
+                {usersQuery.data!.map((u) => {
+                  const avatarTone = getTonalColorTokens(u.calendar_color);
+                  return (
                   <tr
                     key={u.id}
                     className="hover:bg-surface-low/50"
@@ -231,8 +238,12 @@ export function TeamAdmin() {
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2.5">
                         <span
-                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
-                          style={{ backgroundColor: u.calendar_color || "#1b56b3" }}
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-xs font-semibold"
+                          style={{
+                            backgroundColor: avatarTone.softBg,
+                            borderColor: avatarTone.border,
+                            color: avatarTone.ink,
+                          }}
                         >
                           {u.full_name.slice(0, 1)}
                         </span>
@@ -246,16 +257,16 @@ export function TeamAdmin() {
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap text-xs">
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--md-sys-color-surface-container)] px-2.5 py-0.5 font-medium">
+                    <td className="px-4 py-3 whitespace-nowrap text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                      <span className="inline-flex items-center gap-1.5 font-medium">
                         {u.system_role === "admin" ? (
                           <ShieldCheck
-                            className="h-3 w-3 text-[var(--md-sys-color-primary)]"
+                            className="h-3.5 w-3.5 text-[var(--md-sys-color-primary)]"
                             aria-hidden="true"
                           />
                         ) : (
                           <Users
-                            className="h-3 w-3 text-[var(--md-sys-color-on-surface-variant)]"
+                            className="h-3.5 w-3.5 text-[var(--md-sys-color-on-surface-variant)]"
                             aria-hidden="true"
                           />
                         )}
@@ -268,19 +279,20 @@ export function TeamAdmin() {
                       </p>
                       <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
                         {u.notify_channel === "wecom"
-                          ? u.wecom_userid || "未配置 UserID"
-                          : u.notify_target || "未配置接收 Key"}
+                          ? u.wecom_userid || "—"
+                          : u.notify_target || "—"}
                       </p>
                     </td>
                     <td className="px-4 py-3 text-xs text-[var(--md-sys-color-on-surface-variant)]">
                       <div>
                         {u.court_auto_fetch_mode
                           ? COURT_FETCH_MODE_LABELS[u.court_auto_fetch_mode]
-                          : "按个人默认"}
+                          : "—"}
                       </div>
                       <div className="mt-0.5 tabular-nums">
-                        {u.phone_last4 ? `手机 *${u.phone_last4}` : "未填手机尾号"}
-                        {u.id_card_last4 ? ` · 证 *${u.id_card_last4}` : ""}
+                        {u.phone_last4 || u.id_card_last4
+                          ? `${u.phone_last4 ? `手机 *${u.phone_last4}` : ""}${u.phone_last4 && u.id_card_last4 ? " · " : ""}${u.id_card_last4 ? `证 *${u.id_card_last4}` : ""}`
+                          : "—"}
                       </div>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
@@ -305,7 +317,8 @@ export function TeamAdmin() {
                       </button>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -378,12 +391,13 @@ export function TeamAdmin() {
             </div>
             <div>
               <label htmlFor="tm-pwd" className="block text-xs font-semibold mb-1">
-                {editingUser ? "重置密码（留空不修改）" : "初始密码 *"}
+                {editingUser ? "重置密码" : "初始密码 *"}
               </label>
               <input
                 id="tm-pwd"
                 type="password"
                 required={!editingUser}
+                placeholder={editingUser ? "留空不修改" : undefined}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="lt-input"
@@ -429,7 +443,7 @@ export function TeamAdmin() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label htmlFor="tm-phone4" className="block text-xs font-semibold mb-1">
-                手机号后4位
+                手机号后 4 位
               </label>
               <input
                 id="tm-phone4"
@@ -437,13 +451,12 @@ export function TeamAdmin() {
                 maxLength={4}
                 value={phoneLast4}
                 onChange={(e) => setPhoneLast4(e.target.value.replace(/\D/g, ""))}
-                placeholder="如 8966"
                 className="lt-input"
               />
             </div>
             <div>
               <label htmlFor="tm-id4" className="block text-xs font-semibold mb-1">
-                证件号后4位
+                证件后 4 位
               </label>
               <input
                 id="tm-id4"
@@ -451,13 +464,12 @@ export function TeamAdmin() {
                 maxLength={4}
                 value={idCardLast4}
                 onChange={(e) => setIdCardLast4(e.target.value.trim().toUpperCase())}
-                placeholder="如 101X"
                 className="lt-input"
               />
             </div>
             <div>
               <label htmlFor="tm-os" className="block text-xs font-semibold mb-1">
-                常用手机系统
+                常用设备
               </label>
               <MdSelect id="tm-os" value={phoneOs} onChange={(e) => setPhoneOs(e.target.value)}>
                 <option value="ios">iPhone / iOS</option>
@@ -468,7 +480,7 @@ export function TeamAdmin() {
 
           <div>
             <label htmlFor="tm-fetch-mode" className="block text-xs font-semibold mb-1">
-              法院电子送达文书签收策略
+              文书签收策略
             </label>
             <MdSelect
               id="tm-fetch-mode"
@@ -489,16 +501,16 @@ export function TeamAdmin() {
           </div>
 
           {editingUser && (
-            <div className="pt-1 border-t border-border/55">
+            <div className="pt-2 border-t border-border/55">
               <MdSwitch
                 checked={isActive}
                 disabled={Boolean(user && editingUser.id === user.id)}
                 onChange={setIsActive}
-                label="账号处于启用状态"
+                label="启用账号"
                 description={
                   user && editingUser.id === user.id
-                    ? "不能停用或降权当前正在登录的管理员账号"
-                    : "停用后该成员将不再接收任何提醒推送"
+                    ? "当前登录账号不可自停用"
+                    : undefined
                 }
               />
             </div>

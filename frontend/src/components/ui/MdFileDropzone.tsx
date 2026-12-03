@@ -17,7 +17,7 @@ export function MdFileDropzone({
   onFilesChange,
   multiple = false,
   accept,
-  label = "点击或拖拽文件到此区域上传",
+  label = "点击或拖拽上传文件",
   hint,
   disabled = false,
   ariaLabel,

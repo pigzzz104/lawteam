@@ -317,17 +317,14 @@ export function RuleManager() {
     },
   });
 
-  const previewOffsets = parseOffsetsText(offsetsText);
-  const unitLabel = durationUnit === "days" ? "天" : durationUnit === "months" ? "个月" : "年";
-
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-bold text-[var(--md-sys-color-on-surface)]">期限规则</h1>
+        <h1 className="text-2xl font-semibold text-[var(--md-sys-color-on-surface)]">期限规则</h1>
         {isAdmin && (
           <button type="button" onClick={() => openCreate()} className="lt-btn-primary">
             <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>新建自定义规则</span>
+            <span>新建规则</span>
           </button>
         )}
       </div>
@@ -343,16 +340,16 @@ export function RuleManager() {
         </div>
       )}
 
-      <search className="lt-card p-4 space-y-3">
+      <search className="space-y-3">
         <input
           type="search"
           aria-label="搜索规则名称、触发事件或法条依据"
           value={searchText}
           onChange={(e) => setSearchText(e.target.value)}
-          placeholder="搜索规则名称、触发事件或法律依据..."
+          placeholder="搜索规则、事件或法条"
           className="lt-input"
         />
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap [scrollbar-width:none]">
+        <div className="lt-scroll-strip">
           <button
             type="button"
             onClick={() => setCategoryFilter("")}
@@ -376,10 +373,9 @@ export function RuleManager() {
 
       {isAdmin && pendingRecalcRule && (
         <div className="lt-alert-warning flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs">
-            <p className="font-semibold">规则「{pendingRecalcRule.name}」已变更</p>
-            <p className="mt-0.5">可一键重算受影响在办案件的未办结期限（保留律师手动锁定记录）。</p>
-          </div>
+          <p className="text-xs font-medium">
+            规则「{pendingRecalcRule.name}」已变更，可重算受影响在办案件的未办结期限（保留手动调整）。
+          </p>
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -391,14 +387,14 @@ export function RuleManager() {
                 className={`h-3.5 w-3.5 ${recalculateMut.isPending ? "animate-spin" : ""}`}
                 aria-hidden="true"
               />
-              <span>{recalculateMut.isPending ? "重算中..." : "立即重算在办案件"}</span>
+              <span>{recalculateMut.isPending ? "重算中..." : "立即重算"}</span>
             </button>
             <button
               type="button"
               onClick={() => setPendingRecalcRule(null)}
               className="lt-btn-text"
             >
-              暂不重算
+              暂不
             </button>
           </div>
         </div>
@@ -423,26 +419,26 @@ export function RuleManager() {
               <caption className="sr-only">法定期限规则表</caption>
               <thead className="bg-[var(--md-sys-color-surface-container-low)] text-xs text-[var(--md-sys-color-on-surface-variant)]">
                 <tr>
-                  <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold">
+                  <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-3.5 py-3 font-semibold">
                     规则名称与依据
                   </th>
-                  <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold whitespace-nowrap">
+                  <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-3 py-3 font-semibold whitespace-nowrap">
                     案种
                   </th>
-                  <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold">
+                  <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-3 py-3 font-semibold whitespace-nowrap">
                     触发事件与条件
                   </th>
-                  <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold whitespace-nowrap">
+                  <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-3 py-3 font-semibold whitespace-nowrap">
                     期限与顺延
                   </th>
-                  <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold whitespace-nowrap">
+                  <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-3 py-3 font-semibold whitespace-nowrap">
                     重要程度
                   </th>
-                  <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold whitespace-nowrap">
-                    启用状态
+                  <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-3 py-3 font-semibold whitespace-nowrap">
+                    启用
                   </th>
                   {isAdmin && (
-                    <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold text-right whitespace-nowrap">
+                    <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-3.5 py-3 font-semibold text-right whitespace-nowrap">
                       操作
                     </th>
                   )}
@@ -460,17 +456,17 @@ export function RuleManager() {
                           : "hover:bg-surface-low/50"
                       }
                     >
-                      <td className="px-4 py-3 max-w-xs">
+                      <td className="px-3.5 py-3 max-w-[260px]">
                         <p className="font-semibold text-[var(--md-sys-color-on-surface)]">{rule.name}</p>
                         <p className="mt-0.5 text-xs text-[var(--md-sys-color-on-surface-variant)] line-clamp-1">
                           {rule.is_system_builtin ? "系统内置" : "自定义"} · {rule.legal_basis}
                         </p>
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
-                        {CASE_CATEGORY_META[rule.case_category].label}
+                      <td className="px-3 py-3 whitespace-nowrap text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                        {CASE_CATEGORY_META[rule.case_category].shortLabel}
                       </td>
-                      <td className="px-4 py-3">
-                        <p className="font-medium text-[var(--md-sys-color-on-surface)]">
+                      <td className="px-3 py-3">
+                        <p className="font-medium text-[var(--md-sys-color-on-surface)] whitespace-nowrap">
                           {getEventTypeLabel(rule.trigger_event_type)}
                         </p>
                         {conditionTags.length > 0 && (
@@ -479,7 +475,7 @@ export function RuleManager() {
                           </p>
                         )}
                       </td>
-                      <td className="px-4 py-3 min-w-[180px]">
+                      <td className="px-3 py-3 whitespace-nowrap">
                         <p className="font-semibold text-[var(--md-sys-color-on-surface)] tabular-nums">
                           {rule.duration_value}{" "}
                           {rule.duration_unit === "days"
@@ -488,14 +484,14 @@ export function RuleManager() {
                               ? "个月"
                               : "年"}
                         </p>
-                        <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] whitespace-nowrap">
+                        <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
                           {HOLIDAY_ROLL_LABELS[rule.holiday_roll_mode]}
                         </p>
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
+                      <td className="px-3 py-3 whitespace-nowrap">
                         <RiskBadge risk={rule.risk_level} />
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
+                      <td className="px-3 py-3 whitespace-nowrap">
                         {isAdmin ? (
                           <MdSwitch
                             checked={rule.is_enabled}
@@ -516,7 +512,7 @@ export function RuleManager() {
                         )}
                       </td>
                       {isAdmin && (
-                        <td className="px-4 py-3 whitespace-nowrap text-right">
+                        <td className="px-3.5 py-3 whitespace-nowrap text-right">
                           <div className="inline-flex items-center justify-end gap-0.5">
                             {rule.is_enabled && (
                               <button
@@ -524,7 +520,7 @@ export function RuleManager() {
                                 disabled={recalculateMut.isPending}
                                 onClick={() => recalculateMut.mutate({ id: rule.id, name: rule.name })}
                                 title="重算受影响在办案件的未完成期限"
-                                className="lt-btn-text min-h-8 px-2.5 text-xs"
+                                className="lt-btn-text min-h-8 px-2 text-xs"
                               >
                                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                                 <span>重算</span>
@@ -533,7 +529,7 @@ export function RuleManager() {
                             <button
                               type="button"
                               onClick={() => openCreate(rule)}
-                              className="lt-btn-text min-h-8 px-2.5 text-xs"
+                              className="lt-btn-text min-h-8 px-2 text-xs"
                             >
                               <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                               <span>复制</span>
@@ -541,7 +537,7 @@ export function RuleManager() {
                             <button
                               type="button"
                               onClick={() => openEdit(rule)}
-                              className="lt-btn-text min-h-8 px-2.5 text-xs text-[var(--md-sys-color-primary)]"
+                              className="lt-btn-text min-h-8 px-2 text-xs text-[var(--md-sys-color-primary)]"
                             >
                               <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                               <span>编辑</span>
@@ -598,7 +594,6 @@ export function RuleManager() {
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="例如 涉外仲裁补充举证期"
                 className="lt-input"
               />
             </div>
@@ -715,7 +710,7 @@ export function RuleManager() {
             </div>
             <div>
               <label htmlFor="rl-offsets" className="block text-xs font-semibold mb-1">
-                提前提醒天数（逗号或空格分隔）
+                提前提醒天数
               </label>
               <input
                 id="rl-offsets"
@@ -730,7 +725,7 @@ export function RuleManager() {
 
           <div>
             <label htmlFor="rl-basis" className="block text-xs font-semibold mb-1">
-              法律条文依据 *
+              法律依据 *
             </label>
             <input
               id="rl-basis"
@@ -738,38 +733,35 @@ export function RuleManager() {
               required
               value={legalBasis}
               onChange={(e) => setLegalBasis(e.target.value)}
-              placeholder="例如 《民事诉讼法》第171条"
               className="lt-input"
             />
           </div>
 
-          <div className="lt-surface-tonal p-3 space-y-2.5">
-            <p className="text-xs font-semibold">适用案件属性限定（可选）</p>
+          <div className="border-t border-border/60 pt-3 space-y-2.5">
+            <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">适用条件</p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <div>
-                <label htmlFor="rl-foreign" className="block text-[11px] font-medium mb-1">
+                <label htmlFor="rl-foreign" className="block text-xs font-medium mb-1">
                   涉外属性
                 </label>
                 <MdSelect
                   id="rl-foreign"
                   value={foreignScope}
                   onChange={(e) => setForeignScope(e.target.value as ForeignScope)}
-                  className="text-xs py-1.5"
                 >
-                  <option value="any">不限（全部案件）</option>
+                  <option value="any">不限</option>
                   <option value="false">仅境内案件</option>
                   <option value="true">仅涉外案件</option>
                 </MdSelect>
               </div>
               <div>
-                <label htmlFor="rl-custody" className="block text-[11px] font-medium mb-1">
+                <label htmlFor="rl-custody" className="block text-xs font-medium mb-1">
                   羁押状态
                 </label>
                 <MdSelect
                   id="rl-custody"
                   value={custodyScope}
                   onChange={(e) => setCustodyScope(e.target.value as CustodyScope)}
-                  className="text-xs py-1.5"
                 >
                   <option value="any">不限</option>
                   <option value="in_custody">仅在押</option>
@@ -779,14 +771,13 @@ export function RuleManager() {
                 </MdSelect>
               </div>
               <div>
-                <label htmlFor="rl-crime" className="block text-[11px] font-medium mb-1">
+                <label htmlFor="rl-crime" className="block text-xs font-medium mb-1">
                   作案/犯罪类型
                 </label>
                 <MdSelect
                   id="rl-crime"
                   value={crimeTypeScope}
                   onChange={(e) => setCrimeTypeScope(e.target.value as CrimeTypeScope)}
-                  className="text-xs py-1.5"
                 >
                   <option value="any">不限</option>
                   <option value="一般犯罪">仅一般犯罪</option>
@@ -794,15 +785,6 @@ export function RuleManager() {
                 </MdSelect>
               </div>
             </div>
-          </div>
-
-          <div className="rounded-[var(--md-sys-shape-corner-md)] border border-primary/25 bg-primary-container/35 px-3.5 py-2.5 text-xs text-[var(--md-sys-color-on-primary-container)]">
-            <span className="font-semibold">预期效果预览：</span>
-            <span>
-              当「{CASE_CATEGORY_META[category].label}」发生「{getEventTypeLabel(triggerEvent)}」后，自动起算{" "}
-              {durationVal} {unitLabel}（{HOLIDAY_ROLL_LABELS[rollMode]}），提前{" "}
-              {(previewOffsets.length > 0 ? previewOffsets : [7, 3, 1, 0]).join("、")} 天提醒。
-            </span>
           </div>
 
           <div className="flex justify-end gap-2 pt-3 border-t border-border/50">

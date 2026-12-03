@@ -658,7 +658,7 @@ export function InboxTriage() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold text-[var(--md-sys-color-on-surface)]">收件箱</h1>
+        <h1 className="text-2xl font-semibold text-[var(--md-sys-color-on-surface)]">收件箱</h1>
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -669,7 +669,7 @@ export function InboxTriage() {
             className="lt-btn-text"
           >
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>模拟短信接入</span>
+            <span>模拟短信</span>
           </button>
           <button
             type="button"
@@ -677,7 +677,7 @@ export function InboxTriage() {
             className="lt-btn-secondary"
           >
             <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>自动规则设置</span>
+            <span>自动规则</span>
           </button>
           <button
             type="button"
@@ -688,32 +688,35 @@ export function InboxTriage() {
             className="lt-btn-primary"
           >
             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>手动上传文件</span>
+            <span>上传文件</span>
           </button>
         </div>
       </div>
 
       {/* Status Filter Tabs & Search */}
       <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3">
-        <MdSegmentedButton<InboxViewTab>
-          mode="tabs"
-          value={viewTab}
-          onChange={(nextTab) => {
-            setViewTab(nextTab);
-            if (queryIdParam) {
-              lastSyncedIdRef.current = null;
-              setSearchParams({}, { replace: true });
-            }
-          }}
-          ariaLabel="收件箱状态筛选"
-          options={[
-            { value: "needs_action", label: "待处理", count: counts.needsAction },
-            { value: "auto_archived", label: "已自动归档", count: counts.autoArchived },
-            { value: "manual_confirmed", label: "人工已归档", count: counts.manualConfirmed },
-            { value: "ignored", label: "已忽略", count: counts.ignored },
-            { value: "all", label: "全部", count: counts.all },
-          ]}
-        />
+        <div className="-mx-4 px-4 sm:mx-0 sm:px-0 overflow-x-auto [scrollbar-width:none]">
+          <MdSegmentedButton<InboxViewTab>
+            mode="tabs"
+            value={viewTab}
+            onChange={(nextTab) => {
+              setViewTab(nextTab);
+              if (queryIdParam) {
+                lastSyncedIdRef.current = null;
+                setSearchParams({}, { replace: true });
+              }
+            }}
+            ariaLabel="收件箱状态筛选"
+            className="w-max max-w-none sm:w-auto sm:max-w-full"
+            options={[
+              { value: "needs_action", label: "待处理", count: counts.needsAction },
+              { value: "auto_archived", label: "自动归档", count: counts.autoArchived },
+              { value: "manual_confirmed", label: "人工归档", count: counts.manualConfirmed },
+              { value: "ignored", label: "已忽略", count: counts.ignored },
+              { value: "all", label: "全部", count: counts.all },
+            ]}
+          />
+        </div>
 
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <div className="relative flex-1 sm:flex-initial">
@@ -725,7 +728,7 @@ export function InboxTriage() {
               type="search"
               value={searchKw}
               onChange={(e) => setSearchKw(e.target.value)}
-              placeholder="搜案号、文书名或短信内容..."
+              placeholder="搜索案号、文书或短信"
               aria-label="搜索收件箱"
               className="lt-input pl-8 py-1.5 w-full sm:w-56"
             />
@@ -809,29 +812,29 @@ export function InboxTriage() {
                   }}
                   className={`w-full text-left rounded-[var(--md-sys-shape-corner-lg)] border p-4 transition-[border-color,background-color,box-shadow] space-y-2 ${
                     active
-                      ? "border-[var(--md-sys-color-primary)] bg-primary-container/35 shadow-sm ring-1 ring-[var(--md-sys-color-primary)]"
-                      : "border-border/80 bg-[var(--md-sys-color-surface-container-lowest)] hover:bg-[var(--md-sys-color-surface-container-low)]"
+                      ? "border-[var(--md-sys-color-primary)] bg-primary-container/55 shadow-sm ring-1 ring-primary/25"
+                      : "border-border/80 bg-[var(--md-sys-color-surface-container-lowest)] hover:border-outline/50 hover:bg-[var(--md-sys-color-surface-container-low)]"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 flex-wrap">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <TriageStatusBadge status={item.status} />
                       {item.auto_archived && (
-                        <span className="rounded-full bg-[var(--md-sys-color-tertiary-container)] px-2 py-0.5 text-[10px] font-semibold text-[var(--md-sys-color-on-tertiary-container)]">
+                        <span className="text-xs font-medium text-[var(--md-sys-color-tertiary)]">
                           自动归档
                         </span>
                       )}
                       {Boolean(p.auto_created_case) && (
-                        <span className="rounded-full bg-[var(--md-sys-color-secondary-container)] px-2 py-0.5 text-[10px] font-semibold text-[var(--md-sys-color-on-secondary-container)]">
+                        <span className="text-xs font-medium text-[var(--md-sys-color-primary)]">
                           自动建案
                         </span>
                       )}
                     </div>
-                    <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                    <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums shrink-0">
                       {formatShanghaiDateTime(item.created_at)}
                     </span>
                   </div>
-                  <p className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+                  <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
                     {(p.case_number as string) ||
                       (p.doc_title_hint as string) ||
                       (item.item_type === "invoice_archive" ? "电子发票归档" : `待确认事项 #${item.id}`)}
@@ -844,17 +847,23 @@ export function InboxTriage() {
                       {item.triage_reason}
                     </p>
                   )}
-                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-                    <span>接收：{item.owner_name}</span>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                    <span>{item.owner_name}</span>
                     {item.matched_case_title && (
-                      <span className="rounded-full bg-[var(--md-sys-color-primary-container)] px-2 py-0.5 text-[var(--md-sys-color-on-primary-container)] font-medium">
-                        {item.matched_case_title}
-                      </span>
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-medium text-[var(--md-sys-color-primary)] truncate max-w-[180px]">
+                          {item.matched_case_title}
+                        </span>
+                      </>
                     )}
                     {item.downloaded_files.length > 0 && (
-                      <span className="rounded-full bg-[var(--md-sys-color-tertiary-container)] px-2 py-0.5 text-[var(--md-sys-color-on-tertiary-container)] font-medium">
-                        {item.status === "confirmed" ? "已归档" : "已暂存"} {item.downloaded_files.length} 份
-                      </span>
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="tabular-nums">
+                          {item.downloaded_files.length} 份附件
+                        </span>
+                      </>
                     )}
                   </div>
                 </button>
@@ -870,13 +879,13 @@ export function InboxTriage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <TriageStatusBadge status={selectedItem.status} />
                     {selectedItem.auto_archived && (
-                      <span className="rounded-full bg-[var(--md-sys-color-tertiary-container)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--md-sys-color-on-tertiary-container)]">
+                      <span className="text-xs font-medium text-[var(--md-sys-color-tertiary)]">
                         规则自动归档
                       </span>
                     )}
                     {isAutoCreatedCase && (
-                      <span className="rounded-full bg-[var(--md-sys-color-secondary-container)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--md-sys-color-on-secondary-container)]">
-                        已自动新建案件
+                      <span className="text-xs font-medium text-[var(--md-sys-color-primary)]">
+                        已自动建案
                       </span>
                     )}
                     <span className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
@@ -906,36 +915,30 @@ export function InboxTriage() {
                 (selectedItem.status === "pending" || selectedItem.status === "manual") && (
                   <div className="lt-alert-warning text-xs flex items-start gap-2">
                     <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-                    <div>
-                      <span className="font-semibold">人工处理原因：</span>
-                      <span>{selectedItem.triage_reason}</span>
-                    </div>
+                    <span>{selectedItem.triage_reason}</span>
                   </div>
                 )}
 
               {relatedCaseHint && (
-                <div className="rounded-[var(--md-sys-shape-corner-md)] border border-primary/30 bg-primary-container/40 px-3.5 py-2.5 text-xs text-[var(--md-sys-color-on-primary-container)]">
+                <div className="rounded-[var(--md-sys-shape-corner-md)] border border-primary/25 bg-primary-container/40 px-3.5 py-2.5 text-xs text-[var(--md-sys-color-on-primary-container)]">
                   {relatedCaseHint}
                 </div>
               )}
 
               {selectedItem.sms_content && (
-                <div className="lt-surface-tonal p-3.5 space-y-1.5">
-                  <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
-                    原始短信内容（发件号码：{selectedItem.sms_sender || "-"}）
-                  </p>
-                  <p className="text-xs text-[var(--md-sys-color-on-surface)] whitespace-pre-wrap break-all leading-relaxed">
+                <div className="border-l-2 border-[var(--md-sys-color-outline-variant)] pl-3.5 py-0.5 space-y-1">
+                  <p className="text-[13px] text-[var(--md-sys-color-on-surface)] whitespace-pre-wrap break-all leading-relaxed">
                     {selectedItem.sms_content}
                   </p>
                 </div>
               )}
 
               {selectedItem.error_or_manual_reason && (
-                <div className="rounded-[var(--md-sys-shape-corner-md)] border border-error/30 bg-error-container/60 p-3.5 space-y-3">
+                <div className="rounded-[var(--md-sys-shape-corner-md)] border border-error/25 bg-error-container/55 p-3.5 space-y-3">
                   <div className="flex items-start gap-2 text-xs text-[var(--md-sys-color-on-error-container)]">
                     <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
                     <div>
-                      <p className="font-semibold">需补充验证信息或人工打开链接取回：</p>
+                      <p className="font-semibold">需补充核验</p>
                       <p className="mt-0.5">{selectedItem.error_or_manual_reason}</p>
                     </div>
                   </div>
@@ -954,7 +957,7 @@ export function InboxTriage() {
                         value={retryPhoneLast4}
                         onChange={(e) => setRetryPhoneLast4(e.target.value)}
                         placeholder="手机尾号4位"
-                        className="lt-input text-xs py-1.5"
+                        className="lt-input py-1.5"
                       />
                       <input
                         type="text"
@@ -962,16 +965,16 @@ export function InboxTriage() {
                         maxLength={4}
                         value={retryIdLast4}
                         onChange={(e) => setRetryIdLast4(e.target.value)}
-                        placeholder="证件尾号4位（可选）"
-                        className="lt-input text-xs py-1.5"
+                        placeholder="证件尾号4位"
+                        className="lt-input py-1.5"
                       />
                       <input
                         type="text"
                         aria-label="短信提取码"
                         value={retryCode}
                         onChange={(e) => setRetryCode(e.target.value)}
-                        placeholder="提取码（可选）"
-                        className="lt-input text-xs py-1.5"
+                        placeholder="提取码"
+                        className="lt-input py-1.5"
                       />
                       <button
                         type="submit"
@@ -987,23 +990,23 @@ export function InboxTriage() {
               )}
 
               {selectedItem.downloaded_files.length > 0 && (
-                <div className="space-y-1.5">
-                  <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+                <div className="space-y-2 border-t border-border/60 pt-4">
+                  <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
                     {selectedItem.status === "confirmed" ? "已归档文件" : "已暂存文件"}
                   </p>
-                  <ul className="space-y-1.5">
+                  <ul className="divide-y divide-border/50">
                     {selectedItem.downloaded_files.map((fp) => {
                       const fname = fp.split("/").pop() || "document.pdf";
                       return (
                         <li
                           key={fp}
-                          className="flex items-center justify-between gap-2 rounded-[var(--md-sys-shape-corner-sm)] border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] px-3 py-2 text-xs text-[var(--md-sys-color-on-surface)]"
+                          className="flex items-center justify-between gap-2 py-2 text-xs text-[var(--md-sys-color-on-surface)]"
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             <FileText className="h-3.5 w-3.5 text-[var(--md-sys-color-primary)] shrink-0" aria-hidden="true" />
                             <span className="truncate font-medium">{fname}</span>
                           </div>
-                          <div className="flex items-center gap-1.5 shrink-0">
+                          <div className="flex items-center gap-1 shrink-0">
                             <button
                               type="button"
                               onClick={() =>
@@ -1011,9 +1014,9 @@ export function InboxTriage() {
                                   .downloadFile(selectedItem.id, fp, fname, true)
                                   .catch((err: Error) => setErrorMsg(err.message))
                               }
-                              className="lt-btn-secondary py-1 px-2.5 text-[11px]"
+                              className="lt-btn-text min-h-8 px-2.5 text-xs"
                             >
-                              <Eye className="h-3 w-3" aria-hidden="true" />
+                              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                               <span>预览</span>
                             </button>
                             <button
@@ -1023,9 +1026,9 @@ export function InboxTriage() {
                                   .downloadFile(selectedItem.id, fp, fname, false)
                                   .catch((err: Error) => setErrorMsg(err.message))
                               }
-                              className="lt-btn-secondary py-1 px-2.5 text-[11px]"
+                              className="lt-btn-text min-h-8 px-2.5 text-xs"
                             >
-                              <Download className="h-3 w-3" aria-hidden="true" />
+                              <Download className="h-3.5 w-3.5" aria-hidden="true" />
                               <span>下载</span>
                             </button>
                           </div>
@@ -1108,7 +1111,7 @@ export function InboxTriage() {
                       {ambiguousCases.length > 0 && (
                         <div className="space-y-1.5">
                           <span className="block text-xs font-semibold text-[var(--md-sys-color-on-warning-container)]">
-                            检测到多个同委托人/同案号案件，请点击选择：
+                            候选案件
                           </span>
                           <div className="flex flex-wrap gap-1.5">
                             {ambiguousCases.map((c) => (
@@ -1160,7 +1163,7 @@ export function InboxTriage() {
                       </div>
                     </div>
                   ) : (
-                    <div className="lt-surface-tonal grid grid-cols-1 sm:grid-cols-2 gap-3 p-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                       <div className="sm:col-span-2">
                         <label htmlFor="cf-ntitle" className="block text-xs font-semibold mb-1">
                           新案件名称 *
@@ -1171,18 +1174,17 @@ export function InboxTriage() {
                           required
                           value={newCaseTitle}
                           onChange={(e) => setNewCaseTitle(e.target.value)}
-                          className="lt-input text-xs py-1.5"
+                          className="lt-input"
                         />
                       </div>
                       <div>
                         <label htmlFor="cf-ncat" className="block text-xs font-semibold mb-1">
-                          案件大类
+                          案种
                         </label>
                         <MdSelect
                           id="cf-ncat"
                           value={newCaseCategory}
                           onChange={(e) => setNewCaseCategory(e.target.value as CaseCategory)}
-                          className="text-xs py-1.5"
                         >
                           {(Object.keys(CASE_CATEGORY_META) as CaseCategory[]).map((cat) => (
                             <option key={cat} value={cat}>
@@ -1200,7 +1202,7 @@ export function InboxTriage() {
                           type="text"
                           value={newCaseNumber}
                           onChange={(e) => setNewCaseNumber(e.target.value)}
-                          className="lt-input text-xs py-1.5"
+                          className="lt-input"
                         />
                       </div>
                       <div>
@@ -1213,20 +1215,19 @@ export function InboxTriage() {
                           required
                           value={newClientName}
                           onChange={(e) => setNewClientName(e.target.value)}
-                          className="lt-input text-xs py-1.5"
+                          className="lt-input"
                         />
                       </div>
                       <div>
                         <label htmlFor="cf-nagency" className="block text-xs font-semibold mb-1">
-                          受理机关（法院/检察院/仲裁委）
+                          承办机关
                         </label>
                         <input
                           id="cf-nagency"
                           type="text"
                           value={newAgency}
                           onChange={(e) => setNewAgency(e.target.value)}
-                          placeholder="如 上海市第一中级人民法院"
-                          className="lt-input text-xs py-1.5"
+                          className="lt-input"
                         />
                       </div>
                       <div>
@@ -1237,7 +1238,6 @@ export function InboxTriage() {
                           id="cf-nvis"
                           value={newVisibility}
                           onChange={(e) => setNewVisibility(e.target.value as CaseVisibility)}
-                          className="text-xs py-1.5"
                         >
                           <option value="team">团队协同</option>
                           <option value="private">个人私密</option>
@@ -1247,13 +1247,12 @@ export function InboxTriage() {
                         <>
                           <div>
                             <label htmlFor="cf-ncrime" className="block text-xs font-semibold mb-1">
-                              案件情形（拘留计算适用）
+                              案件情形
                             </label>
                             <MdSelect
                               id="cf-ncrime"
                               value={newCrimeType}
                               onChange={(e) => setNewCrimeType(e.target.value)}
-                              className="text-xs py-1.5"
                             >
                               {CRIME_TYPE_OPTIONS.map((opt) => (
                                 <option key={opt.value} value={opt.value}>
@@ -1271,8 +1270,7 @@ export function InboxTriage() {
                               type="text"
                               value={newChargeName}
                               onChange={(e) => setNewChargeName(e.target.value)}
-                              placeholder="如 职务侵占罪"
-                              className="lt-input text-xs py-1.5"
+                              className="lt-input"
                             />
                           </div>
                         </>
@@ -1280,60 +1278,53 @@ export function InboxTriage() {
                     </div>
                   )}
 
-                  {selectedItem.item_type === "invoice_archive" ? (
-                    <div className="lt-surface-tonal px-3.5 py-2.5 text-xs">
-                      <span className="font-semibold">默认归档目录：</span>
-                      <span>{fileSubfolder}</span>
-                      {Boolean(selectedPayload.invoice_meta) && (
-                        <span className="ml-2 text-[var(--md-sys-color-on-surface-variant)]">
-                          · 金额{" "}
-                          {String(
-                            (selectedPayload.invoice_meta as Record<string, unknown>)?.total_amount ??
-                              "待核"
-                          )}{" "}
-                          元
-                        </span>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="lt-surface-tonal px-3.5 py-2.5 text-xs">
-                      <span className="font-semibold">识别动作：</span>
-                      <span>
-                        {eventType
-                          ? `${getEventTypeLabel(eventType)}（${eventDate}）`
-                          : "仅归档至「01_司法与程序文书」"}
-                        {authorityDays ? ` · 指定 ${authorityDays} 日` : ""}
-                        {createHearing ? ` · 写入开庭日程 ${hearingStart.replace("T", " ")}` : ""}
-                      </span>
-                    </div>
-                  )}
-
-                  <div className="rounded-[var(--md-sys-shape-corner-md)] border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)]">
+                  <div className="border-t border-border/60 pt-3">
                     <button
                       type="button"
                       aria-expanded={advancedOpen}
                       onClick={() => setAdvancedOpen((prev) => !prev)}
-                      className="flex w-full items-center justify-between px-3.5 py-2.5 text-xs font-semibold text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-low)]"
+                      className="flex w-full items-center justify-between gap-3 py-1 text-left"
                     >
-                      <span>调整归档目录 / 程序事件 / 开庭日程</span>
+                      <div className="min-w-0">
+                        <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+                          归档与程序事件
+                        </span>
+                        <span className="ml-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                          {selectedItem.item_type === "invoice_archive"
+                            ? `${fileSubfolder}${
+                                Boolean(selectedPayload.invoice_meta)
+                                  ? ` · ¥${String(
+                                      (selectedPayload.invoice_meta as Record<string, unknown>)
+                                        ?.total_amount ?? "待核"
+                                    )}`
+                                  : ""
+                              }`
+                            : `${
+                                eventType ? `${getEventTypeLabel(eventType)} (${eventDate})` : fileSubfolder
+                              }${authorityDays ? ` · ${authorityDays} 日` : ""}${
+                                createHearing ? ` · 开庭 ${hearingStart.replace("T", " ")}` : ""
+                              }`}
+                        </span>
+                      </div>
                       <ChevronDown
-                        className={`h-4 w-4 transition-transform ${advancedOpen ? "rotate-180" : ""}`}
+                        className={`h-4 w-4 shrink-0 text-[var(--md-sys-color-on-surface-variant)] transition-transform ${
+                          advancedOpen ? "rotate-180" : ""
+                        }`}
                         aria-hidden="true"
                       />
                     </button>
 
                     {advancedOpen && (
-                      <div className="space-y-3 border-t border-border/60 p-3.5">
+                      <div className="space-y-4 pt-3">
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div>
                             <label htmlFor="cf-folder" className="block text-xs font-semibold mb-1">
-                              文书归档目录
+                              归档目录
                             </label>
                             <MdSelect
                               id="cf-folder"
                               value={fileSubfolder}
                               onChange={(e) => setFileSubfolder(e.target.value)}
-                              className="text-xs py-1.5"
                             >
                               {STANDARD_CASE_SUBFOLDERS.map((sf) => (
                                 <option key={sf} value={sf}>
@@ -1344,15 +1335,14 @@ export function InboxTriage() {
                           </div>
                           <div>
                             <label htmlFor="cf-stage" className="block text-xs font-semibold mb-1">
-                              同步推进阶段（可选）
+                              推进阶段
                             </label>
                             <MdSelect
                               id="cf-stage"
                               value={newStage}
                               onChange={(e) => setNewStage(e.target.value)}
-                              className="text-xs py-1.5"
                             >
-                              <option value="">不手动指定（由程序自动判断）</option>
+                              <option value="">自动判断</option>
                               {newStage && !stageSuggestions.includes(newStage) && (
                                 <option value={newStage}>{newStage}</option>
                               )}
@@ -1365,21 +1355,17 @@ export function InboxTriage() {
                           </div>
                         </div>
 
-                        <div className="lt-surface-tonal grid grid-cols-1 sm:grid-cols-2 gap-3 p-3">
-                          <div className="sm:col-span-2 text-xs font-semibold">
-                            触发程序事件与计算期限（选填）
-                          </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 border-t border-border/50 pt-3">
                           <div>
-                            <label htmlFor="cf-evtype" className="block text-[11px] mb-1">
-                              程序事件类型
+                            <label htmlFor="cf-evtype" className="block text-xs font-semibold mb-1">
+                              程序事件
                             </label>
                             <MdSelect
                               id="cf-evtype"
                               value={eventType}
                               onChange={(e) => setEventType(e.target.value)}
-                              className="text-xs py-1.5"
                             >
-                              <option value="">仅归档文件，不创建程序事件</option>
+                              <option value="">不触发事件</option>
                               {eventType && !filteredEventPresets.some((p) => p.value === eventType) && (
                                 <option value={eventType}>{getEventTypeLabel(eventType)}</option>
                               )}
@@ -1391,26 +1377,25 @@ export function InboxTriage() {
                             </MdSelect>
                           </div>
                           <div>
-                            <label htmlFor="cf-evdate" className="block text-[11px] mb-1">
-                              送达/起算日期
+                            <label htmlFor="cf-evdate" className="block text-xs font-semibold mb-1">
+                              送达日期
                             </label>
                             <input
                               id="cf-evdate"
                               type="date"
                               value={eventDate}
                               onChange={(e) => setEventDate(e.target.value)}
-                              className="lt-input text-xs py-1.5"
+                              className="lt-input"
                             />
                           </div>
                           <div>
-                            <label htmlFor="cf-evmethod" className="block text-[11px] mb-1">
+                            <label htmlFor="cf-evmethod" className="block text-xs font-semibold mb-1">
                               送达方式
                             </label>
                             <MdSelect
                               id="cf-evmethod"
                               value={serviceMethod}
                               onChange={(e) => setServiceMethod(e.target.value)}
-                              className="text-xs py-1.5"
                             >
                               {SERVICE_METHOD_OPTIONS.map((m) => (
                                 <option key={m.value} value={m.value}>
@@ -1421,8 +1406,8 @@ export function InboxTriage() {
                           </div>
                           {eventType === "evidence_notice_served" && (
                             <div>
-                              <label htmlFor="cf-evdays" className="block text-[11px] mb-1">
-                                法院指定举证天数
+                              <label htmlFor="cf-evdays" className="block text-xs font-semibold mb-1">
+                                指定举证天数
                               </label>
                               <input
                                 id="cf-evdays"
@@ -1430,23 +1415,22 @@ export function InboxTriage() {
                                 min={1}
                                 value={authorityDays}
                                 onChange={(e) => setAuthorityDays(e.target.value)}
-                                placeholder="如 15"
-                                className="lt-input text-xs py-1.5"
+                                className="lt-input"
                               />
                             </div>
                           )}
                         </div>
 
-                        <div className="lt-surface-tonal p-3 space-y-2.5">
+                        <div className="space-y-3 border-t border-border/50 pt-3">
                           <MdCheckbox
                             checked={createHearing}
                             onChange={setCreateHearing}
-                            label={<span className="text-xs font-semibold">同时写入开庭 / 听证日程</span>}
+                            label={<span className="text-[13px] font-medium">写入开庭日程</span>}
                           />
                           {createHearing && (
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                               <div>
-                                <label htmlFor="cf-htitle" className="block text-[11px] mb-1">
+                                <label htmlFor="cf-htitle" className="block text-xs font-semibold mb-1">
                                   日程标题
                                 </label>
                                 <input
@@ -1454,25 +1438,23 @@ export function InboxTriage() {
                                   type="text"
                                   value={hearingTitle}
                                   onChange={(e) => setHearingTitle(e.target.value)}
-                                  placeholder="如 第一次开庭审理"
-                                  className="lt-input text-xs py-1.5"
+                                  className="lt-input"
                                 />
                               </div>
                               <div>
-                                <label htmlFor="cf-hloc" className="block text-[11px] mb-1">
-                                  法庭/会议地点
+                                <label htmlFor="cf-hloc" className="block text-xs font-semibold mb-1">
+                                  法庭地点
                                 </label>
                                 <input
                                   id="cf-hloc"
                                   type="text"
                                   value={hearingLoc}
                                   onChange={(e) => setHearingLoc(e.target.value)}
-                                  placeholder="如 第一法庭"
-                                  className="lt-input text-xs py-1.5"
+                                  className="lt-input"
                                 />
                               </div>
                               <div>
-                                <label htmlFor="cf-hstart" className="block text-[11px] mb-1">
+                                <label htmlFor="cf-hstart" className="block text-xs font-semibold mb-1">
                                   开始时间
                                 </label>
                                 <input
@@ -1480,11 +1462,11 @@ export function InboxTriage() {
                                   type="datetime-local"
                                   value={hearingStart}
                                   onChange={(e) => setHearingStart(e.target.value)}
-                                  className="lt-input text-xs py-1.5"
+                                  className="lt-input"
                                 />
                               </div>
                               <div>
-                                <label htmlFor="cf-hend" className="block text-[11px] mb-1">
+                                <label htmlFor="cf-hend" className="block text-xs font-semibold mb-1">
                                   结束时间
                                 </label>
                                 <input
@@ -1492,7 +1474,7 @@ export function InboxTriage() {
                                   type="datetime-local"
                                   value={hearingEnd}
                                   onChange={(e) => setHearingEnd(e.target.value)}
-                                  className="lt-input text-xs py-1.5"
+                                  className="lt-input"
                                 />
                               </div>
                             </div>
@@ -1528,7 +1510,6 @@ export function InboxTriage() {
         open={policyOpen}
         onClose={() => setPolicyOpen(false)}
         title="自动分拣与归档策略"
-        subtitle="命中案号及规则且无歧义时按下方策略处理"
       >
         <div className="space-y-3">
           {policiesQuery.isLoading ? (
@@ -1551,11 +1532,7 @@ export function InboxTriage() {
                         })
                       }
                       label={policy.label}
-                      description={
-                        isAuto
-                          ? `当前：自动识别归档 · ${policy.description}`
-                          : `当前：暂停待人工确认 · ${policy.description}`
-                      }
+                      description={policy.description}
                     />
                   </div>
                 );
@@ -1563,9 +1540,7 @@ export function InboxTriage() {
             </div>
           )}
           {user?.system_role !== "admin" && (
-            <p className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-              注：仅合伙人/管理员可调整全所分拣策略，当前为只读查看模式。
-            </p>
+            <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">仅管理员可修改</p>
           )}
         </div>
       </ModalDialog>
@@ -1577,12 +1552,12 @@ export function InboxTriage() {
         onConfirm={() => batchIgnoreMut.mutate(needsActionIds)}
         loading={batchIgnoreMut.isPending}
         title="批量忽略待处理记录"
-        description={`将当前队列中的 ${needsActionIds.length} 条待处理记录统一标记为已忽略，后续仍可在「已忽略」分类中恢复。确定继续吗？`}
-        confirmLabel="确认批量忽略"
+        description={`将当前队列中的 ${needsActionIds.length} 条记录标记为已忽略，后续可在「已忽略」中恢复。`}
+        confirmLabel="确认忽略"
       />
 
       {/* Simulate SMS Modal */}
-      <ModalDialog open={simOpen} onClose={() => setSimOpen(false)} title="模拟司法 / 发票短信接入">
+      <ModalDialog open={simOpen} onClose={() => setSimOpen(false)} title="模拟短信接入">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -1597,7 +1572,9 @@ export function InboxTriage() {
           )}
 
           <div className="space-y-1.5">
-            <span className="block text-xs font-semibold">选择短信样本：</span>
+            <span className="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+              短信样本
+            </span>
             <div className="flex flex-wrap gap-1.5">
               {SMS_PRESETS.map((p) => (
                 <button
@@ -1607,7 +1584,7 @@ export function InboxTriage() {
                     setSimContent(p.content);
                     setSimSender(p.sender);
                   }}
-                  className="lt-chip py-1 px-2.5 text-[11px]"
+                  className="lt-chip py-1 px-2.5"
                 >
                   {p.label}
                 </button>
@@ -1645,7 +1622,7 @@ export function InboxTriage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
             <div>
               <label htmlFor="sim-phone4" className="block text-xs font-semibold mb-1">
-                手机号后4位（送达验证用）
+                手机号后 4 位
               </label>
               <input
                 id="sim-phone4"
@@ -1653,7 +1630,6 @@ export function InboxTriage() {
                 maxLength={4}
                 value={simPhoneLast4}
                 onChange={(e) => setSimPhoneLast4(e.target.value.replace(/\D/g, ""))}
-                placeholder="例如 8966"
                 className="lt-input"
               />
             </div>
@@ -1682,7 +1658,7 @@ export function InboxTriage() {
       <ModalDialog
         open={uploadOpen}
         onClose={() => setUploadOpen(false)}
-        title="手动上传文书或电子发票"
+        title="上传文书或发票"
       >
         <form
           onSubmit={(e) => {
@@ -1710,14 +1686,14 @@ export function InboxTriage() {
 
           <div>
             <label htmlFor="m-up-case" className="block text-xs font-semibold mb-1">
-              预关联案件（可选）
+              关联案件
             </label>
             <MdSelect
               id="m-up-case"
               value={uploadCaseId}
               onChange={(e) => setUploadCaseId(e.target.value)}
             >
-              <option value="">自动识别匹配</option>
+              <option value="">自动识别</option>
               {sortedCases.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.case_title}
@@ -1733,13 +1709,13 @@ export function InboxTriage() {
             onFilesChange={setUploadFiles}
             multiple
             accept=".pdf,.ofd,.xml,.doc,.docx,.jpg,.jpeg,.png"
-            label="点击或拖拽文书/发票到此上传"
-            hint="支持批量选择 PDF、OFD、XML、图片或 Word"
+            label="选择或拖拽文件"
+            hint="PDF / OFD / XML / Word / 图片"
           />
 
           <div>
             <label htmlFor="m-up-notes" className="block text-xs font-semibold mb-1">
-              备注 / 案号提示
+              备注
             </label>
             <input
               id="m-up-notes"
@@ -1753,7 +1729,7 @@ export function InboxTriage() {
           <MdCheckbox
             checked={uploadAutoArchive}
             onChange={setUploadAutoArchive}
-            label="识别出唯一案件且命中规则时直接自动归档"
+            label="命中规则时自动归档"
           />
 
           <div className="flex justify-end gap-2 pt-3 border-t border-border/50">
@@ -1766,7 +1742,7 @@ export function InboxTriage() {
               className="lt-btn-primary"
             >
               <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{manualUploadMut.isPending ? "解析中..." : "上传进入分拣队列"}</span>
+              <span>{manualUploadMut.isPending ? "解析中..." : "上传并解析"}</span>
             </button>
           </div>
         </form>

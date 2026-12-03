@@ -1,13 +1,14 @@
 import { Check } from "lucide-react";
+import { normalizeBrandHex } from "@/lib/domain";
 
 export const CALENDAR_PALETTE = [
-  { hex: "#1b56b3", name: "钴蓝" },
-  { hex: "#0b6b5c", name: "松绿" },
-  { hex: "#6d28d9", name: "绛紫" },
-  { hex: "#b45309", name: "琥珀" },
-  { hex: "#b3261e", name: "朱红" },
-  { hex: "#0369a1", name: "海蓝" },
-  { hex: "#0f766e", name: "青瓷" },
+  { hex: "#183d7a", name: "靛青" },
+  { hex: "#0f6254", name: "松绿" },
+  { hex: "#5b3b9c", name: "绛紫" },
+  { hex: "#a15807", name: "琥珀" },
+  { hex: "#b42318", name: "朱砂" },
+  { hex: "#0e5a8a", name: "海蓝" },
+  { hex: "#136f63", name: "青瓷" },
   { hex: "#374151", name: "玄铁" },
 ] as const;
 
@@ -32,7 +33,7 @@ export function MdColorSwatches({
   onChange,
   ariaLabel = "选择日历标识色",
 }: MdColorSwatchesProps) {
-  const normalized = (value || "#1b56b3").trim().toLowerCase();
+  const normalized = normalizeBrandHex(value);
   const inPalette = CALENDAR_PALETTE.some((c) => c.hex.toLowerCase() === normalized);
   const swatches = inPalette
     ? CALENDAR_PALETTE
