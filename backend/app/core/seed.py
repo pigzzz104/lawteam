@@ -190,26 +190,29 @@ DEFAULT_AUTO_TRIAGE_POLICIES = [
         "mode": "auto_archive",
         "sort_order": 5,
     },
-    {
-        "policy_key": "noise_other_sms",
-        "label": "非涉案杂项与营销通知短信",
-        "description": "未含司法链接、发票链接、案号或程序关键词的杂项短信默认自动忽略降噪。",
-        "mode": "auto_archive",
-        "sort_order": 6,
-    },
 ]
+
+_RETIRED_AUTO_TRIAGE_POLICY_KEYS = ("noise_other_sms",)
 
 
 def seed_auto_triage_policies(session: Session) -> int:
-    """Idempotently create default auto-triage policy toggles without overwriting user edits."""
-    existing_keys = set(session.exec(select(AutoTriagePolicy.policy_key)).all())
+    """Idempotently sync default auto-triage policy toggles and prune retired keys."""
+    existing_rows = list(session.exec(select(AutoTriagePolicy)).all())
+    existing_keys = {row.policy_key for row in existing_rows}
+    changed = False
+    for row in existing_rows:
+        if row.policy_key in _RETIRED_AUTO_TRIAGE_POLICY_KEYS:
+            session.delete(row)
+            changed = True
+
     inserted = 0
     for spec in DEFAULT_AUTO_TRIAGE_POLICIES:
         if spec["policy_key"] in existing_keys:
             continue
         session.add(AutoTriagePolicy(**spec))
         inserted += 1
-    if inserted > 0:
+        changed = True
+    if changed:
         session.commit()
     return inserted
 

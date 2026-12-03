@@ -24,6 +24,7 @@ from app.core.security import check_case_access, check_triage_access, decode_tri
 from app.database import get_session
 from app.models.entities import Case, InboxTriageItem, User
 from app.services.sms_normalizer import normalize_sms_request, verify_hmac_signature
+from app.services.sms_parser import is_relevant_business_sms, parse_sms_regex
 from app.services.triage_pipeline import (
     enrich_and_fetch_triage_item,
     ingest_sms_and_create_triage,
@@ -42,11 +43,12 @@ router = APIRouter(prefix="/api/webhooks", tags=["webhooks"])
 
 
 class SmsWebhookAck(BaseModel):
-    status: str  # accepted | duplicate
-    sms_id: int
-    triage_id: int
+    status: str  # accepted | duplicate | ignored_noise
+    sms_id: Optional[int] = None
+    triage_id: Optional[int] = None
     dedup_key: str
     client_platform: str
+    reason: Optional[str] = None
 
 
 async def _handle_sms_webhook(
@@ -85,8 +87,23 @@ async def _handle_sms_webhook(
             detail="Invalid HMAC webhook signature",
         )
 
+    parsed = parse_sms_regex(
+        normalized.content,
+        received_at=normalized.received_at,
+        sender_number=normalized.sender_number,
+    )
+    if not is_relevant_business_sms(parsed):
+        return SmsWebhookAck(
+            status="ignored_noise",
+            sms_id=None,
+            triage_id=None,
+            dedup_key=normalized.dedup_key,
+            client_platform=normalized.client_platform,
+            reason="非涉案杂音短信，已前置过滤未入库",
+        )
+
     sms_row, triage, is_duplicate = ingest_sms_and_create_triage(
-        session, user, normalized
+        session, user, normalized, pre_parsed=parsed
     )
     assert sms_row.id is not None and triage.id is not None
 

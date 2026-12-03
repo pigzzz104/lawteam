@@ -103,7 +103,7 @@ class User(SQLModel, table=True):
         default_factory=lambda: secrets.token_urlsafe(16), unique=True, index=True
     )
     sms_webhook_secret: Optional[str] = Field(
-        default=None, description="可选：Android SmsForwarder HMAC 签名密钥"
+        default=None, description="可选：Webhook 标头密钥或 HMAC 签名密钥"
     )
     ics_feed_token: str = Field(
         default_factory=lambda: secrets.token_urlsafe(24), unique=True, index=True
@@ -317,7 +317,7 @@ class ScheduleItem(SQLModel, table=True):
 
 
 class SmsInbound(SQLModel, table=True):
-    """手机转发的原始短信记录（兼容 iOS 快捷指令 / Mac / Android SmsForwarder）"""
+    """手机转发的原始短信记录（兼容 iOS 快捷指令 / Android 开源转发器 / Mac）"""
 
     __tablename__ = "sms_inbound"  # type: ignore[assignment]
 

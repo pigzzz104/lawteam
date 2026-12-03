@@ -308,7 +308,7 @@ def test_p2_auto_triage_policy_switches_enforce_confirm(client: TestClient) -> N
     policies = policies_resp.json()
     keys = {p["policy_key"]: p["mode"] for p in policies}
     assert keys.get("judgment_ruling_doc") == "auto_archive"
-    assert keys.get("noise_other_sms") == "auto_archive"
+    assert "noise_other_sms" not in keys
 
     # Non-admin cannot toggle auto-triage policy
     denied = client.patch(
@@ -337,18 +337,10 @@ def test_p2_auto_triage_policy_switches_enforce_confirm(client: TestClient) -> N
         assert c_resp.status_code == 201, c_resp.text
         case_ids.append(c_resp.json()["case"]["id"])
 
-        # Switch judgment_ruling_doc & noise_other_sms to require_confirm
+        # Switch judgment_ruling_doc to require_confirm
         assert (
             client.patch(
                 "/api/rules/auto-triage-policies/judgment_ruling_doc",
-                headers=admin_headers,
-                json={"mode": "require_confirm"},
-            ).status_code
-            == 200
-        )
-        assert (
-            client.patch(
-                "/api/rules/auto-triage-policies/noise_other_sms",
                 headers=admin_headers,
                 json={"mode": "require_confirm"},
             ).status_code
@@ -374,35 +366,23 @@ def test_p2_auto_triage_policy_switches_enforce_confirm(client: TestClient) -> N
         assert body_j["matched_case_id"] == case_ids[0]
         assert "人工二次复核" in (body_j.get("triage_reason") or "")
 
-        # Simulate noise SMS -> must also stay PENDING while policy is require_confirm
-        sim_n = client.post(
-            "/api/inbox/simulate",
-            headers=lawyer_headers,
-            json={
-                "content": f"【物业通知】本周六小区停水检修，请提前储水（{suffix}）。",
-                "auto_fetch": False,
-            },
+        # Noise SMS sent via webhook is filtered before DB persistence (single source of truth)
+        me = client.get("/api/auth/me", headers=lawyer_headers).json()
+        noise_wh = client.post(
+            f"/api/webhooks/sms/{me['sms_webhook_token']}",
+            content=f"【物业通知】本周六小区停水检修，请提前储水（{suffix}）。",
+            headers={"Content-Type": "text/plain; charset=utf-8"},
         )
-        assert sim_n.status_code == 201, sim_n.text
-        body_n = sim_n.json()
-        triage_ids.append(body_n["id"])
-        if body_n.get("sms_id"):
-            sms_ids.append(body_n["sms_id"])
-        assert body_n["status"] == "pending"
-        assert "人工二次复核" in (body_n.get("triage_reason") or "")
+        assert noise_wh.status_code == 202, noise_wh.text
+        noise_ack = noise_wh.json()
+        assert noise_ack["status"] == "ignored_noise"
+        assert noise_ack["sms_id"] is None
+        assert noise_ack["triage_id"] is None
 
-        # Restore both back to default auto_archive -> new items auto-archive/ignore again
+        # Restore back to default auto_archive -> new items auto-archive again
         assert (
             client.patch(
                 "/api/rules/auto-triage-policies/judgment_ruling_doc",
-                headers=admin_headers,
-                json={"mode": "auto_archive"},
-            ).status_code
-            == 200
-        )
-        assert (
-            client.patch(
-                "/api/rules/auto-triage-policies/noise_other_sms",
                 headers=admin_headers,
                 json={"mode": "auto_archive"},
             ).status_code
@@ -427,11 +407,6 @@ def test_p2_auto_triage_policy_switches_enforce_confirm(client: TestClient) -> N
     finally:
         client.patch(
             "/api/rules/auto-triage-policies/judgment_ruling_doc",
-            headers=admin_headers,
-            json={"mode": "auto_archive"},
-        )
-        client.patch(
-            "/api/rules/auto-triage-policies/noise_other_sms",
             headers=admin_headers,
             json={"mode": "auto_archive"},
         )

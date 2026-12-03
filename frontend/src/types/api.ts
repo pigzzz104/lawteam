@@ -41,6 +41,7 @@ export interface UserSelfRead {
   calendar_color: string;
   sms_webhook_token: string;
   has_sms_webhook_secret: boolean;
+  sms_filter_regex: string;
   ics_feed_token: string;
   default_deadline_offsets_days: number[];
   default_schedule_offsets_minutes: number[];

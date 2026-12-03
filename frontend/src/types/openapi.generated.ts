@@ -2310,12 +2310,14 @@ export interface components {
             client_platform: string;
             /** Dedup Key */
             dedup_key: string;
+            /** Reason */
+            reason?: string | null;
             /** Sms Id */
-            sms_id: number;
+            sms_id?: number | null;
             /** Status */
             status: string;
             /** Triage Id */
-            triage_id: number;
+            triage_id?: number | null;
         };
         /**
          * SystemRole
@@ -2465,6 +2467,8 @@ export interface components {
             phone_last4: string | null;
             /** Phone Os */
             phone_os: string;
+            /** Sms Filter Regex */
+            sms_filter_regex: string;
             /** Sms Webhook Token */
             sms_webhook_token: string;
             system_role: components["schemas"]["SystemRole"];

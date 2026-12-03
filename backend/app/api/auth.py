@@ -19,6 +19,7 @@ from app.core.security import (
 from app.core.url_safety import UnsafeUrlError, validate_webhook_url
 from app.database import get_session
 from app.models.entities import SystemRole, User
+from app.services.sms_parser import build_sms_forward_filter_regex
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -43,6 +44,7 @@ class UserSelfRead(BaseModel):
     calendar_color: str
     sms_webhook_token: str
     has_sms_webhook_secret: bool
+    sms_filter_regex: str
     ics_feed_token: str
     default_deadline_offsets_days: list[int]
     default_schedule_offsets_minutes: list[int]
@@ -91,6 +93,7 @@ def serialize_user_self(user: User) -> UserSelfRead:
         calendar_color=user.calendar_color,
         sms_webhook_token=user.sms_webhook_token,
         has_sms_webhook_secret=bool(user.sms_webhook_secret),
+        sms_filter_regex=build_sms_forward_filter_regex(),
         ics_feed_token=user.ics_feed_token,
         default_deadline_offsets_days=list(user.default_deadline_offsets_days or []),
         default_schedule_offsets_minutes=list(user.default_schedule_offsets_minutes or []),

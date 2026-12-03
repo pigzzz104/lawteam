@@ -32,6 +32,7 @@ from app.services.invoice_fetcher import fetch_and_stage_invoice
 from app.services.sms_normalizer import NormalizedSmsPayload
 from app.services.sms_parser import (
     CaseMatchResult,
+    is_relevant_business_sms,
     match_case_with_confidence,
     normalize_case_number,
     parse_sms_regex,
@@ -134,25 +135,8 @@ def evaluate_and_apply_auto_triage(
 
     policies = _get_triage_policy_map(session)
 
-    # 1. Auto-ignore obvious non-business noise SMS
-    if (
-        triage.item_type != "invoice_archive"
-        and payload.get("sms_category") == "other"
-        and not payload.get("court_links")
-        and not payload.get("invoice_links")
-        and not payload.get("case_number")
-        and not payload.get("event_type_guess")
-        and not payload.get("hearing_time")
-        and not triage.downloaded_files
-    ):
-        noise_policy = _policy_requires_confirm(policies, "noise_other_sms")
-        if noise_policy is not None:
-            payload["triage_decision"] = "needs_confirm"
-            payload["triage_reason"] = (
-                f"团队自动分拣策略已将「{noise_policy.label}」设为人工二次复核，请确认处理"
-            )
-            triage.extracted_payload = payload
-            return triage
+    # 1. Auto-ignore obvious non-business noise SMS (single semantic source of truth)
+    if not is_relevant_business_sms(payload) and not triage.downloaded_files:
         payload["auto_ignored"] = True
         payload["triage_decision"] = "auto_ignored"
         payload["triage_reason"] = "非涉案/非程序通知短信，已自动忽略降噪"
@@ -552,6 +536,7 @@ def ingest_sms_and_create_triage(
     normalized: NormalizedSmsPayload,
     *,
     dedup_override: Optional[str] = None,
+    pre_parsed: Optional[dict[str, Any]] = None,
 ) -> tuple[SmsInbound, InboxTriageItem, bool]:
     """Persist ``SmsInbound`` and create an ``InboxTriageItem`` (idempotent on ``dedup_key``)."""
     assert user.id is not None
@@ -579,7 +564,15 @@ def ingest_sms_and_create_triage(
             session.refresh(existing_triage)
         return existing_sms, existing_triage, True
 
-    parsed = parse_sms_regex(normalized.content, received_at=normalized.received_at)
+    parsed = (
+        dict(pre_parsed)
+        if pre_parsed is not None
+        else parse_sms_regex(
+            normalized.content,
+            received_at=normalized.received_at,
+            sender_number=normalized.sender_number,
+        )
+    )
     match_res = match_case_with_confidence(
         session, user, parsed, extra_text=normalized.content
     )
@@ -725,16 +718,20 @@ async def _run_enrich_io(
     llm_fields: dict[str, Any] = {}
     sms_content = snapshot.sms_content
 
-    # Optional LLM fallback when regex missed key factual fields; merge rather than clobbering existing fields
+    # Optional LLM fallback when regex missed key factual fields; reuse sync-parsed payload
     if sms_content and not payload.get("llm_assisted"):
         reparsed = await parse_sms_with_optional_llm(
             sms_content,
             received_at=snapshot.sms_received_at,
+            pre_parsed=payload,
         )
         for k, v in reparsed.items():
             if v is not None and v != "" and not payload.get(k):
                 payload[k] = v
                 llm_fields[k] = v
+        if reparsed.get("llm_assisted"):
+            payload["llm_assisted"] = True
+            llm_fields["llm_assisted"] = True
 
     invoice_result: Any = None
     court_result: Any = None

@@ -11,7 +11,6 @@ import {
   RefreshCw,
   Save,
   Send,
-  ShieldCheck,
   SlidersHorizontal,
   Smartphone,
   Trash2,
@@ -71,8 +70,6 @@ const SCHEDULE_OFFSET_PRESETS = [
   { minutes: 120, label: "提前 2 小时" },
   { minutes: 30, label: "提前 30 分钟" },
 ];
-const SMS_FILTER_KEYWORDS =
-  "法院 人民法院 送达 12368 12309 检察院 看守所 公安 仲裁 发票 传票 判决 裁定";
 
 export function PersonalSettings() {
   const { user, refreshUser } = useAuth();
@@ -320,25 +317,11 @@ export function PersonalSettings() {
     (a, b) => b - a
   );
 
-  const iosPayloadTemplate = `{
-  "content": "快捷指令变量：短信内容",
-  "sender": "快捷指令变量：发件人",
-  "received_at": "当前日期",
-  "client_platform": "ios_shortcuts"
-}`;
-
-  const androidPayloadTemplate = `{
-  "content": "[msg]",
-  "sender": "[from]",
-  "received_at": "[receive_time]",
-  "timestamp": "[timestamp]",
-  "sign": "[sign]",
-  "client_platform": "android_smsforwarder"
-}`;
+  const smsFilterRegex = user?.sms_filter_regex || "";
 
   const curlSample = `curl -X POST "${webhookUrl}" \\
-  -H "Content-Type: application/json" \\
-  -d '{"content":"【法院送达】请查收(2026)沪01民终6604号送达文书","sender":"12368","client_platform":"mac_relay"}'`;
+  -H "Content-Type: text/plain; charset=utf-8" \\
+  --data-raw '【上海法院】请查收（2026）沪01民终6604号送达文书'`;
 
   return (
     <div>
@@ -699,70 +682,78 @@ export function PersonalSettings() {
               </div>
             </div>
 
-            <div className="border-t border-border/70 pt-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0 flex-1 space-y-1">
-                <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
-                  过滤关键词
-                </p>
-                <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] break-words">
-                  {SMS_FILTER_KEYWORDS}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => copyText("keywords", SMS_FILTER_KEYWORDS)}
-                className="lt-btn-secondary shrink-0"
-              >
-                {copiedKey === "keywords" ? "已复制" : "复制关键词"}
-              </button>
-            </div>
-
             <div className="border-t border-border/70 pt-4 space-y-2.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <KeyRound className="h-4 w-4 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
-                <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
-                  签名密钥
-                </span>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                    user?.has_sms_webhook_secret
-                      ? "bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]"
-                      : "bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)]"
-                  }`}
-                >
-                  {user?.has_sms_webhook_secret ? "已启用" : "未启用"}
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  type="password"
-                  value={hmacSecret}
-                  onChange={(e) => setHmacSecret(e.target.value)}
-                  placeholder="至少 6 位密钥"
-                  aria-label="转发签名验证密钥"
-                  className="lt-input max-w-sm"
-                />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+                  本地过滤正则
+                </p>
                 <button
                   type="button"
-                  disabled={!hmacSecret.trim() || saveSecretMut.isPending}
-                  onClick={() => saveSecretMut.mutate(hmacSecret.trim())}
-                  className="lt-btn-primary"
+                  disabled={!smsFilterRegex}
+                  onClick={() => copyText("filterRegex", smsFilterRegex)}
+                  className="lt-btn-secondary shrink-0"
                 >
-                  保存密钥
+                  {copiedKey === "filterRegex" ? "已复制" : "复制正则"}
                 </button>
-                {user?.has_sms_webhook_secret && (
-                  <button
-                    type="button"
-                    disabled={saveSecretMut.isPending}
-                    onClick={() => setClearSecretConfirmOpen(true)}
-                    className="lt-btn-danger"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>清除</span>
-                  </button>
-                )}
               </div>
+              <div className="rounded-[var(--md-sys-shape-corner-sm)] border border-border/70 bg-[var(--md-sys-color-surface-container-low)] p-2.5">
+                <code className="block break-all text-xs font-mono text-[var(--md-sys-color-on-surface-variant)]">
+                  {smsFilterRegex}
+                </code>
+              </div>
+            </div>
+
+            <div className="border-t border-border/70 pt-4">
+              <details className="group">
+                <summary className="flex cursor-pointer list-none items-center gap-2 text-xs font-semibold text-[var(--md-sys-color-on-surface)] [&::-webkit-details-marker]:hidden">
+                  <ChevronRight className="h-4 w-4 text-[var(--md-sys-color-on-surface-variant)] transition-transform group-open:rotate-90" aria-hidden="true" />
+                  <KeyRound className="h-3.5 w-3.5 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
+                  <span>高级安全（签名密钥）</span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                      user?.has_sms_webhook_secret
+                        ? "bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]"
+                        : "bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)]"
+                    }`}
+                  >
+                    {user?.has_sms_webhook_secret ? "已启用" : "未启用"}
+                  </span>
+                </summary>
+                <div className="mt-3 space-y-2.5 pl-6">
+                  <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                    启用后需在转发请求标头附带 <code className="font-mono text-[var(--md-sys-color-on-surface)]">X-Webhook-Secret</code>（同时兼容 HMAC 签名）。
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="password"
+                      value={hmacSecret}
+                      onChange={(e) => setHmacSecret(e.target.value)}
+                      placeholder="至少 6 位密钥"
+                      aria-label="转发签名验证密钥"
+                      className="lt-input max-w-sm"
+                    />
+                    <button
+                      type="button"
+                      disabled={!hmacSecret.trim() || saveSecretMut.isPending}
+                      onClick={() => saveSecretMut.mutate(hmacSecret.trim())}
+                      className="lt-btn-primary"
+                    >
+                      保存密钥
+                    </button>
+                    {user?.has_sms_webhook_secret && (
+                      <button
+                        type="button"
+                        disabled={saveSecretMut.isPending}
+                        onClick={() => setClearSecretConfirmOpen(true)}
+                        className="lt-btn-danger"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>清除</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </details>
             </div>
           </section>
 
@@ -783,26 +774,19 @@ export function PersonalSettings() {
               <details className="group">
                 <summary className="flex cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-[var(--md-sys-color-on-surface)] [&::-webkit-details-marker]:hidden">
                   <ChevronRight className="h-4 w-4 text-[var(--md-sys-color-on-surface-variant)] transition-transform group-open:rotate-90" aria-hidden="true" />
-                  <span>配置步骤与请求体模板</span>
+                  <span>配置步骤（本地筛选后直发）</span>
                 </summary>
-                <div className="mt-3 space-y-3 text-sm text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
-                  <ol className="list-decimal pl-5 space-y-1">
-                    <li>快捷指令 → 自动化 → 信息触发器 → 粘贴关键词并开启“立即运行”。</li>
-                    <li>添加“获取 URL 内容”，填入专属地址，方法选 POST，请求体选 JSON。</li>
-                  </ol>
-                  <div className="space-y-2 border-t border-border/60 pt-3">
-                    <button
-                      type="button"
-                      onClick={() => copyText("ios", iosPayloadTemplate)}
-                      className="lt-btn-secondary py-1 px-3 text-xs"
-                    >
-                      {copiedKey === "ios" ? "已复制" : "复制模板"}
-                    </button>
-                    <pre className="overflow-x-auto rounded-lg bg-[var(--md-sys-color-surface-container-low)] p-3 font-mono text-xs text-[var(--md-sys-color-on-surface)]">
-                      {iosPayloadTemplate}
-                    </pre>
-                  </div>
-                </div>
+                <ol className="mt-3 list-decimal pl-5 space-y-1.5 text-sm text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+                  <li>
+                    新建快捷指令：添加「匹配文本」（模式粘贴上方本地过滤正则，文本选“快捷指令输入”），再添加「如果」（条件为“匹配文本”有值）。
+                  </li>
+                  <li>
+                    在「如果」内添加「获取 URL 内容」：填入专属地址，方法选 <code className="font-mono text-xs text-[var(--md-sys-color-on-surface)]">POST</code>，请求体选 <strong>文件</strong>，直接选择 <strong>快捷指令输入</strong>。
+                  </li>
+                  <li>
+                    切到「自动化」新建「信息」触发器：信息包含填 <code className="font-mono text-xs text-[var(--md-sys-color-on-surface)]">【</code>，选「立即运行」，运行上述快捷指令（将传入作为输入）。
+                  </li>
+                </ol>
               </details>
             )}
 
@@ -810,26 +794,25 @@ export function PersonalSettings() {
               <details className="group">
                 <summary className="flex cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-[var(--md-sys-color-on-surface)] [&::-webkit-details-marker]:hidden">
                   <ChevronRight className="h-4 w-4 text-[var(--md-sys-color-on-surface-variant)] transition-transform group-open:rotate-90" aria-hidden="true" />
-                  <span>配置步骤与请求体模板</span>
+                  <span>配置步骤（MIT 开源免费）</span>
                 </summary>
-                <div className="mt-3 space-y-3 text-sm text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
-                  <ol className="list-decimal pl-5 space-y-1">
-                    <li>安装 SmsForwarder → 添加 Webhook 通道（POST / JSON）并填入专属地址。</li>
-                    <li>在转发规则填入关键词；若已设签名密钥，同步填入通道 Secret。</li>
-                  </ol>
-                  <div className="space-y-2 border-t border-border/60 pt-3">
-                    <button
-                      type="button"
-                      onClick={() => copyText("android", androidPayloadTemplate)}
-                      className="lt-btn-secondary py-1 px-3 text-xs"
+                <ol className="mt-3 list-decimal pl-5 space-y-1.5 text-sm text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+                  <li>
+                    从 GitHub 或 F-Droid 安装免费开源应用{" "}
+                    <a
+                      href="https://github.com/bogkonstantin/android_income_sms_gateway_webhook"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-medium text-[var(--md-sys-color-primary)] hover:underline"
                     >
-                      {copiedKey === "android" ? "已复制" : "复制模板"}
-                    </button>
-                    <pre className="overflow-x-auto rounded-lg bg-[var(--md-sys-color-surface-container-low)] p-3 font-mono text-xs text-[var(--md-sys-color-on-surface)]">
-                      {androidPayloadTemplate}
-                    </pre>
-                  </div>
-                </div>
+                      SMS to URL Forwarder
+                    </a>
+                    （MIT 协议，免费可商用）。
+                  </li>
+                  <li>
+                    新建转发规则：发件人填 <code className="font-mono text-xs text-[var(--md-sys-color-on-surface)]">*</code>，正文正则（Text filter）粘贴上方本地过滤正则，URL 填入专属地址，默认 JSON 模板无需改动即可直接使用。
+                  </li>
+                </ol>
               </details>
             )}
 
@@ -837,13 +820,9 @@ export function PersonalSettings() {
               <details className="group">
                 <summary className="flex cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-[var(--md-sys-color-on-surface)] [&::-webkit-details-marker]:hidden">
                   <ChevronRight className="h-4 w-4 text-[var(--md-sys-color-on-surface-variant)] transition-transform group-open:rotate-90" aria-hidden="true" />
-                  <span>调试命令示例</span>
+                  <span>命令行推送示例</span>
                 </summary>
                 <div className="mt-3 space-y-2.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                  <p className="flex items-center gap-1.5 text-[var(--md-sys-color-on-surface)]">
-                    <ShieldCheck className="h-4 w-4 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
-                    iPhone 开启信息转发到 Mac 后，可 POST 推送至上方专属地址。
-                  </p>
                   <button
                     type="button"
                     onClick={() => copyText("mac", curlSample)}

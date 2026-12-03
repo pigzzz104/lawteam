@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from functools import lru_cache
-from typing import Any, Optional
+from typing import Any, Mapping, Optional
 from urllib.parse import parse_qs, urlparse
 from zoneinfo import ZoneInfo
 
@@ -364,7 +364,55 @@ def _extract_client_hint(content: str) -> Optional[str]:
     return None
 
 
-def _classify_sms_category(content: str, patterns: dict[str, Any]) -> str:
+@lru_cache
+def build_sms_forward_filter_regex() -> str:
+    """Derive a compact, deduplicated mobile-side filter regex from ``sms_patterns.json``."""
+    patterns = _patterns()
+    rules: dict[str, list[str]] = patterns.get("sms_category_rules", {})
+    raw_terms: list[str] = []
+    for cat in (
+        "court_service",
+        "procuratorate_12309",
+        "detention_police",
+        "arbitration",
+        "invoice",
+    ):
+        for kw in rules.get(cat, []):
+            cleaned = str(kw).strip()
+            if cleaned and cleaned not in raw_terms:
+                raw_terms.append(cleaned)
+
+    # Remove redundant longer phrases already covered by a shorter keyword (e.g. 人民法院 covered by 法院)
+    compact: list[str] = []
+    for term in raw_terms:
+        if any(other != term and other in term for other in raw_terms):
+            continue
+        compact.append(re.escape(term))
+    return "|".join(compact)
+
+
+def is_relevant_business_sms(parsed: Mapping[str, Any]) -> bool:
+    """Single source of truth for deciding whether an SMS is legal/invoice-relevant."""
+    if parsed.get("item_type") == "invoice_archive":
+        return True
+    cat = parsed.get("sms_category")
+    if cat and cat != "other":
+        return True
+    return bool(
+        parsed.get("court_links")
+        or parsed.get("invoice_links")
+        or parsed.get("case_number")
+        or parsed.get("event_type_guess")
+        or parsed.get("hearing_time")
+    )
+
+
+def _classify_sms_category(
+    content: str,
+    patterns: dict[str, Any],
+    *,
+    sender_number: Optional[str] = None,
+) -> str:
     rules: dict[str, list[str]] = patterns.get("sms_category_rules", {})
     # Judicial portals (court/12309/arbitration links) take precedence over incidental invoice mentions
     for link_rule in patterns.get("download_link_patterns", []):
@@ -382,6 +430,14 @@ def _classify_sms_category(content: str, patterns: dict[str, Any]) -> str:
         for kw in rules.get(category, []):
             if kw in content:
                 return category
+
+    # Weak sender-number hint ONLY for official judicial hotlines (never generic 1069 gateways)
+    if sender_number:
+        digits = re.sub(r"\D+", "", sender_number)
+        if digits.startswith("12368") or (digits.startswith("106") and "12368" in digits):
+            return "court_service"
+        if digits.startswith("12309") or (digits.startswith("106") and "12309" in digits):
+            return "procuratorate_12309"
     return "other"
 
 
@@ -439,6 +495,7 @@ def parse_sms_regex(
     content: str,
     *,
     received_at: Optional[datetime] = None,
+    sender_number: Optional[str] = None,
 ) -> dict[str, Any]:
     """Deterministically parse SMS text using ``sms_patterns.json``."""
     patterns = _patterns()
@@ -453,7 +510,9 @@ def parse_sms_regex(
             case_no_raw = normalize_case_number(m_case.group(0))
 
     # 2. SMS category & triage item_type
-    sms_category = _classify_sms_category(clean_text, patterns)
+    sms_category = _classify_sms_category(
+        clean_text, patterns, sender_number=sender_number
+    )
     item_type = "invoice_archive" if sms_category == "invoice" else "judicial_stage_and_doc"
 
     # 3. Court & invoice links
@@ -592,9 +651,10 @@ async def parse_sms_with_optional_llm(
     *,
     received_at: Optional[datetime] = None,
     llm_client: Optional[UniversalLLMClient] = None,
+    pre_parsed: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
-    """Run deterministic regex extraction first, falling back to LLM only for missing facts."""
-    parsed = parse_sms_regex(content, received_at=received_at)
+    """Run deterministic regex extraction first (or reuse ``pre_parsed``), falling back to LLM only for missing facts."""
+    parsed = dict(pre_parsed) if pre_parsed is not None else parse_sms_regex(content, received_at=received_at)
 
     needs_llm = parsed["sms_category"] != "invoice" and (
         parsed["event_type_guess"] is None or parsed["case_number"] is None
