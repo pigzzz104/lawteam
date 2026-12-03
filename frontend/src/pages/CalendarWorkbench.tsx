@@ -558,7 +558,7 @@ export function CalendarWorkbench() {
               ariaLabel="日历视图视角"
               options={[
                 { value: "my", label: "我的日程" },
-                { value: "team", label: "全所总览" },
+                { value: "team", label: "团队总览" },
               ]}
             />
             <span aria-hidden="true" className="hidden sm:inline-block h-5 w-px bg-[var(--md-sys-color-outline-variant)]" />
@@ -1141,7 +1141,7 @@ export function CalendarWorkbench() {
             ariaLabel="日历订阅范围"
             options={[
               { value: "my", label: "我的日程" },
-              { value: "team", label: "全所可访问" },
+              { value: "team", label: "团队可访问" },
             ]}
           />
 

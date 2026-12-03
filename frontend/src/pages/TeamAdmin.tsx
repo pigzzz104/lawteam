@@ -140,7 +140,7 @@ export function TeamAdmin() {
       queryClient.invalidateQueries({ queryKey: ["reminder-deliveries"] });
       setErrorMsg(null);
       setFeedback(
-        `全所扫描完成：投递 ${res.sent_count} 条，已办结跳过 ${res.skipped_completed_count} 条，去重 ${res.already_processed_count} 条，失败 ${res.failed_count} 条`
+        `团队扫描完成：投递 ${res.sent_count} 条，已办结跳过 ${res.skipped_completed_count} 条，去重 ${res.already_processed_count} 条，失败 ${res.failed_count} 条`
       );
     },
     onError: (err: Error) => {
@@ -155,7 +155,7 @@ export function TeamAdmin() {
         <PageHeader title="团队成员" />
         <div className="lt-page-body">
           <div role="alert" className="lt-alert-error">
-            仅合伙人/管理员可以访问团队成员与全所调度管理。
+            仅合伙人/管理员可以访问团队成员与调度管理。
           </div>
         </div>
       </div>
