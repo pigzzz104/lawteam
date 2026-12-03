@@ -789,7 +789,7 @@ export function PersonalSettings() {
                     在「如果」内添加「获取 URL 内容」：填入专属地址，方法选 <code className="font-mono text-xs text-[var(--md-sys-color-on-surface)]">POST</code>，请求体选 <strong>文件</strong>，直接选择 <strong>快捷指令输入</strong>。
                   </li>
                   <li>
-                    切到「自动化」新建「信息」触发器：信息包含填 <code className="font-mono text-xs text-[var(--md-sys-color-on-surface)]">【</code>，选「立即运行」，运行上述快捷指令（将传入作为输入）。
+                    切到「自动化」新建 2 条「信息」触发器：信息包含分别填 <code className="font-mono text-xs text-[var(--md-sys-color-on-surface)]">【</code> 和 <code className="font-mono text-xs text-[var(--md-sys-color-on-surface)]">http</code>（捕获法院单独下发的裸链接），均选「立即运行」并运行上述快捷指令（将传入作为输入）。
                   </li>
                 </ol>
               </details>

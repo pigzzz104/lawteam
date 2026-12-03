@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import Optional
 
 from fastapi import (
@@ -107,11 +108,31 @@ async def _handle_sms_webhook(
     )
     assert sms_row.id is not None and triage.id is not None
 
+    payload_after = triage.extracted_payload or {}
+    was_merged = int(payload_after.get("merged_sms_parts") or 1) >= 2
     if not is_duplicate:
-        background_tasks.add_task(enrich_and_fetch_triage_item, triage.id)
+        is_half_sms = (
+            bool(payload_after.get("awaiting_link_part"))
+            or bool(payload_after.get("bare_link_part"))
+        ) and not was_merged
+        delay_sec = (
+            5.0 if (is_half_sms and not os.environ.get("PYTEST_CURRENT_TEST")) else 0.0
+        )
+        expected_ver = (
+            int(payload_after.get("merge_version") or 0)
+            if (is_half_sms or was_merged)
+            else None
+        )
+        background_tasks.add_task(
+            enrich_and_fetch_triage_item,
+            triage.id,
+            delay_seconds=delay_sec,
+            expected_merge_version=expected_ver,
+        )
 
+    ack_status = "duplicate" if is_duplicate else ("merged" if was_merged else "accepted")
     return SmsWebhookAck(
-        status="duplicate" if is_duplicate else "accepted",
+        status=ack_status,
         sms_id=sms_row.id,
         triage_id=triage.id,
         dedup_key=normalized.dedup_key,

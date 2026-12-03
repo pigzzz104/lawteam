@@ -255,7 +255,7 @@ export const TRIAGE_STATUS_META: Record<
 
 export const EVENT_TYPE_PRESETS: Array<{ value: string; label: string; categories?: CaseCategory[] }> = [
   { value: "judgment_served", label: "判决书送达", categories: ["civil", "criminal", "administrative"] },
-  { value: "ruling_served", label: "裁定书送达", categories: ["civil", "criminal", "administrative", "enforcement"] },
+  { value: "ruling_served", label: "可上诉裁定送达", categories: ["civil", "criminal", "administrative", "enforcement"] },
   { value: "pleading_served", label: "起诉状/仲裁申请书副本送达", categories: ["civil", "administrative", "labor_arbitration"] },
   { value: "evidence_notice_served", label: "举证通知书送达", categories: ["civil"] },
   { value: "judgment_effective", label: "终审判决生效", categories: ["civil"] },
@@ -282,7 +282,7 @@ export const EVENT_TYPE_PRESETS: Array<{ value: string; label: string; categorie
 
 export const EVENT_TYPE_LABELS: Record<string, string> = {
   judgment_served: "判决书送达",
-  ruling_served: "裁定书送达",
+  ruling_served: "可上诉裁定送达",
   pleading_served: "起诉状/申请书副本送达",
   evidence_notice_served: "举证通知书送达",
   judgment_effective: "判决生效",

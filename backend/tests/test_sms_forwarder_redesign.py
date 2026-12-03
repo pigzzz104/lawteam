@@ -18,9 +18,11 @@ from app.database import engine
 from app.main import app
 from app.models.entities import AuditLog, InboxTriageItem, ReminderDelivery, SmsInbound, User
 from app.services import court_fetcher
+from app.services.court_fetcher import _extract_court_fields_from_text
 from app.services.sms_normalizer import normalize_sms_request
 from app.services.sms_parser import (
     build_sms_forward_filter_regex,
+    classify_ruling_event_type,
     is_relevant_business_sms,
     parse_sms_regex,
     parse_sms_with_optional_llm,
@@ -90,9 +92,16 @@ def test_single_source_filter_regex_matches_legal_and_blocks_noise(client: TestC
         "【浦东新区看守所】拘留通知书已签发。",
         "【上海劳动仲裁委】劳人仲案定于明日开庭。",
         "【诺诺网】您有一张电子发票已开具。",
+        "https://zxfw.court.gov.cn/zxfw/#/pagesAjkj/app/wssd/index?qdbh=1&sdbh=2&sdsin=3",
+        "https://sd.gdems.com/v3/dzsd/Abc12345",
+        "https://jysd.10102368.com/sd?key=xyz999",
     ]
     for sample in must_match:
         assert compiled.search(sample), f"Expected regex to match: {sample}"
+
+    # Invoice portals do not split links, so invoice domains are intentionally omitted
+    assert "nnfp\\.jss\\.com\\.cn" not in regex_str
+    assert "nuonuo\\.com" not in regex_str
 
     must_not_match = [
         "【招商银行】您尾号8888的储蓄卡验证码为391024，5分钟内有效。",
@@ -318,3 +327,156 @@ async def test_parse_sms_with_optional_llm_reuses_pre_parsed(monkeypatch: pytest
     out = await parse_sms_with_optional_llm("ignored", pre_parsed=pre)
     assert out["case_number"] == "（2026）沪01民终6604号"
     assert out["event_type_guess"] == "judgment_served"
+
+
+def test_split_court_sms_merges_body_and_bare_url_within_60s(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def no_net_fetch(*args: Any, **kwargs: Any) -> court_fetcher.CourtFetchResult:
+        return court_fetcher.CourtFetchResult(
+            status="manual_required",
+            tier_used="tier3_manual",
+            manual_reason="测试跳过外网抓取",
+        )
+
+    monkeypatch.setattr("app.services.triage_pipeline.fetch_court_documents", no_net_fetch)
+
+    with Session(engine) as session:
+        lawyer = session.exec(select(User).where(User.username == "lead_lawyer")).first()
+        assert lawyer is not None
+        token = lawyer.sms_webhook_token
+
+    sms_ids: list[int] = []
+    triage_ids: list[int] = []
+    suffix = secrets.token_hex(4)
+    try:
+        # 1. Normal order: Part A (standard body without URL) -> Part B (bare URL without prefix)
+        part_a = (
+            f"【上海市嘉定区人民法院】张晨你好，请查收（2026）沪0114民初14969号案件中你的送达文书（{suffix}）。"
+            f"点击链接查阅："
+        )
+        part_b = (
+            f"https://zxfw.court.gov.cn/zxfw/#/pagesAjkj/app/wssd/index?"
+            f"qdbh=aaa{suffix}&sdbh=bbb{suffix}&sdsin=ccc{suffix}"
+        )
+        r_a = client.post(
+            f"/api/webhooks/sms/{token}",
+            content=part_a.encode("utf-8"),
+            headers={"Content-Type": "text/plain; charset=utf-8"},
+        )
+        assert r_a.status_code == 202, r_a.text
+        b_a = r_a.json()
+        assert b_a["status"] == "accepted"
+        sms_ids.append(b_a["sms_id"])
+        triage_ids.append(b_a["triage_id"])
+
+        r_b = client.post(
+            f"/api/webhooks/sms/{token}",
+            content=part_b.encode("utf-8"),
+            headers={"Content-Type": "text/plain; charset=utf-8"},
+        )
+        assert r_b.status_code == 202, r_b.text
+        b_b = r_b.json()
+        assert b_b["status"] == "merged"
+        assert b_b["sms_id"] == b_a["sms_id"]
+        assert b_b["triage_id"] == b_a["triage_id"]
+
+        with Session(engine) as session:
+            merged_sms = session.get(SmsInbound, b_a["sms_id"])
+            merged_triage = session.get(InboxTriageItem, b_a["triage_id"])
+            assert merged_sms is not None and merged_triage is not None
+            assert "上海市嘉定区人民法院" in merged_sms.content
+            assert "zxfw.court.gov.cn" in merged_sms.content
+            payload = merged_triage.extracted_payload or {}
+            assert payload.get("case_number") == "（2026）沪0114民初14969号"
+            assert payload.get("merged_sms_parts") == 2
+            assert len(payload.get("court_links") or []) == 1
+
+        # 2. Out-of-order: Bare URL arrives first -> Body arrives second
+        suffix2 = secrets.token_hex(4)
+        url_first = (
+            f"https://zxfw.court.gov.cn/zxfw/#/pagesAjkj/app/wssd/index?"
+            f"qdbh=ddd{suffix2}&sdbh=eee{suffix2}&sdsin=fff{suffix2}"
+        )
+        body_second = (
+            f"【上海市浦东新区人民法院】请查收（2026）沪0115民初2233号送达文书（{suffix2}），点击链接查阅："
+        )
+        r_1 = client.post(
+            f"/api/webhooks/sms/{token}",
+            content=url_first.encode("utf-8"),
+            headers={"Content-Type": "text/plain; charset=utf-8"},
+        )
+        assert r_1.status_code == 202, r_1.text
+        b_1 = r_1.json()
+        sms_ids.append(b_1["sms_id"])
+        triage_ids.append(b_1["triage_id"])
+
+        r_2 = client.post(
+            f"/api/webhooks/sms/{token}",
+            content=body_second.encode("utf-8"),
+            headers={"Content-Type": "text/plain; charset=utf-8"},
+        )
+        assert r_2.status_code == 202, r_2.text
+        b_2 = r_2.json()
+        assert b_2["status"] == "merged"
+        assert b_2["sms_id"] == b_1["sms_id"]
+        assert b_2["triage_id"] == b_1["triage_id"]
+
+        with Session(engine) as session:
+            merged_sms2 = session.get(SmsInbound, b_1["sms_id"])
+            merged_triage2 = session.get(InboxTriageItem, b_1["triage_id"])
+            assert merged_sms2 is not None and merged_triage2 is not None
+            assert merged_sms2.content.startswith("【上海市浦东新区人民法院】")
+            assert "zxfw.court.gov.cn" in merged_sms2.content
+            assert (merged_triage2.extracted_payload or {}).get("case_number") == "（2026）沪0115民初2233号"
+    finally:
+        _cleanup(sms_ids, triage_ids)
+
+
+def test_civil_ruling_appealability_classification() -> None:
+    # Non-appealable procedural civil rulings -> document_served (never generate 10-day appeal deadline)
+    non_appealable_cases = [
+        (
+            "民事裁定书（简易程序转为普通程序独任审理用）.pdf",
+            "上海市嘉定区人民法院 民事裁定书 （2026）沪0114民初14969号 裁定如下：本案转为普通程序。本裁定一经作出即生效。",
+        ),
+        (
+            "民事裁定书.pdf",
+            "民事裁定书 裁定如下：准许原告撤回起诉。本裁定送达后立即生效。",
+        ),
+        (
+            "民事裁定书.pdf",
+            "民事裁定书 裁定如下：查封冻结被申请人银行存款50万元。本裁定立即开始执行。",
+        ),
+    ]
+    for fname, text in non_appealable_cases:
+        info = _extract_court_fields_from_text(text, fname, has_text=True, is_scanned=False)
+        assert info["doc_event_type"] == "document_served", f"Should not be appealable: {fname} / {text}"
+
+    # 3 statutory appealable civil rulings (Art. 157 CPL) -> ruling_served
+    appealable_cases = [
+        (
+            "民事裁定书.pdf",
+            "民事裁定书 裁定如下：对原告的起诉，本院不予受理。如不服本裁定，可以在裁定书送达之日起十日内递交上诉状。",
+        ),
+        (
+            "民事裁定书.pdf",
+            "民事裁定书 裁定如下：驳回被告对本案管辖权提出的异议。",
+        ),
+        (
+            "民事裁定书.pdf",
+            "民事裁定书 裁定如下：驳回原告上海某公司的起诉。",
+        ),
+    ]
+    for fname, text in appealable_cases:
+        info = _extract_court_fields_from_text(text, fname, has_text=True, is_scanned=False)
+        assert info["doc_event_type"] == "ruling_served", f"Should be appealable: {text}"
+
+    # Scanned/ambiguous generic civil ruling without subtype -> None (stays pending for manual check)
+    ambiguous = _extract_court_fields_from_text("", "民事裁定书.pdf", has_text=False, is_scanned=True)
+    assert ambiguous["doc_event_type"] is None
+
+    # Criminal & administrative rulings remain ruling_served
+    assert classify_ruling_event_type("刑事裁定书 （2026）沪01刑初10号") == "ruling_served"
+    assert classify_ruling_event_type("行政裁定书 （2026）沪01行初10号") == "ruling_served"
+

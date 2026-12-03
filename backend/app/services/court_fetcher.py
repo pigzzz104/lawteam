@@ -32,7 +32,7 @@ from app.core.url_safety import (
 )
 from app.services import file_bridge
 from app.services.ocr_service import MIN_TEXT_CHARS, extract_scanned_pdf_text
-from app.services.sms_parser import normalize_case_number
+from app.services.sms_parser import classify_ruling_event_type, normalize_case_number
 
 logger = logging.getLogger(__name__)
 SHANGHAI_TZ = ZoneInfo("Asia/Shanghai")
@@ -160,7 +160,10 @@ def _extract_court_fields_from_text(
     for kw, ev in doc_type_map:
         if kw in combined:
             doc_info["document_type"] = kw
-            doc_info["doc_event_type"] = ev
+            if ev == "ruling_served":
+                doc_info["doc_event_type"] = classify_ruling_event_type(combined)
+            else:
+                doc_info["doc_event_type"] = ev
             break
 
     if text:

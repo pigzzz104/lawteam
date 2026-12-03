@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Optional
 from zoneinfo import ZoneInfo
 
@@ -33,6 +34,8 @@ from app.services.sms_normalizer import NormalizedSmsPayload
 from app.services.sms_parser import (
     CaseMatchResult,
     is_relevant_business_sms,
+    is_sms_awaiting_link_part,
+    is_sms_bare_link_part,
     match_case_with_confidence,
     normalize_case_number,
     parse_sms_regex,
@@ -47,6 +50,7 @@ from app.services.triage_archiver import (
 
 logger = logging.getLogger(__name__)
 SHANGHAI_TZ = ZoneInfo("Asia/Shanghai")
+SPLIT_SMS_MERGE_WINDOW_SECONDS = 60
 
 
 def _parse_event_date(raw: Any) -> date:
@@ -530,6 +534,130 @@ def evaluate_and_apply_auto_triage(
     return triage
 
 
+def _try_merge_split_court_sms(
+    session: Session,
+    user: User,
+    normalized: NormalizedSmsPayload,
+    parsed: dict[str, Any],
+) -> Optional[tuple[SmsInbound, InboxTriageItem, bool]]:
+    """Merge two halves of a split court SMS (body + bare URL) arriving within 60s."""
+    assert user.id is not None
+    new_is_bare_link = is_sms_bare_link_part(normalized.content, parsed)
+    new_is_awaiting_link = is_sms_awaiting_link_part(normalized.content, parsed)
+    if not new_is_bare_link and not new_is_awaiting_link:
+        return None
+
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=SPLIT_SMS_MERGE_WINDOW_SECONDS)
+    recent_triages = list(
+        session.exec(
+            select(InboxTriageItem)
+            .where(
+                InboxTriageItem.owner_user_id == user.id,
+                InboxTriageItem.created_at >= cutoff,
+            )
+            .order_by(col(InboxTriageItem.id).desc())
+            .limit(5)
+            .with_for_update()
+        ).all()
+    )
+
+    for cand_triage in recent_triages:
+        if cand_triage.sms_id is None or cand_triage.status == TriageStatus.IGNORED:
+            continue
+        cand_payload = dict(cand_triage.extracted_payload or {})
+        if int(cand_payload.get("merged_sms_parts") or 1) >= 2:
+            continue
+        cand_sms = session.get(SmsInbound, cand_triage.sms_id)
+        if cand_sms is None:
+            continue
+
+        # Case 1 (Normal order): Body Part A arrived first -> Bare Link Part B arrives now
+        if (
+            new_is_bare_link
+            and not cand_payload.get("court_links")
+            and not cand_triage.downloaded_files
+            and cand_triage.status in (TriageStatus.PENDING, TriageStatus.MANUAL_FETCH_REQUIRED)
+            and (
+                bool(cand_payload.get("awaiting_link_part"))
+                or is_sms_awaiting_link_part(cand_sms.content, cand_payload)
+            )
+        ):
+            merged_content = f"{cand_sms.content.rstrip()}\n{normalized.content.strip()}"
+            merged_parsed = parse_sms_regex(
+                merged_content,
+                received_at=cand_sms.received_at,
+                sender_number=cand_sms.sender_number or normalized.sender_number,
+            )
+            match_res = match_case_with_confidence(
+                session, user, merged_parsed, extra_text=merged_content
+            )
+            merged_parsed = _apply_match_metadata(merged_parsed, match_res)
+            merged_parsed["merged_sms_parts"] = 2
+            merged_parsed["merge_version"] = int(cand_payload.get("merge_version") or 0) + 1
+            merged_parsed["awaiting_link_part"] = False
+            merged_parsed["bare_link_part"] = False
+
+            cand_sms.content = merged_content
+            cand_sms.sms_category = merged_parsed["sms_category"]
+            cand_triage.item_type = merged_parsed["item_type"]
+            if match_res.case is not None:
+                cand_triage.matched_case_id = match_res.case.id
+            cand_triage.status = TriageStatus.PENDING
+            cand_triage.error_or_manual_reason = None
+            cand_triage.extracted_payload = merged_parsed
+            session.add(cand_sms)
+            session.add(cand_triage)
+            session.commit()
+            session.refresh(cand_sms)
+            session.refresh(cand_triage)
+            return cand_sms, cand_triage, False
+
+        # Case 2 (Out of order): Bare Link Part B arrived first -> Body Part A arrives now
+        if new_is_awaiting_link and (
+            bool(cand_payload.get("bare_link_part"))
+            or is_sms_bare_link_part(cand_sms.content, cand_payload)
+        ):
+            merged_content = f"{normalized.content.strip()}\n{cand_sms.content.lstrip()}"
+            merged_parsed = parse_sms_regex(
+                merged_content,
+                received_at=cand_sms.received_at,
+                sender_number=normalized.sender_number or cand_sms.sender_number,
+            )
+            updated_payload = dict(cand_payload)
+            for k, v in merged_parsed.items():
+                if v is not None and v != "" and (not updated_payload.get(k) or k in ("court_links", "sms_category", "item_type")):
+                    updated_payload[k] = v
+            if normalized.sender_number and normalized.sender_number != "unknown" and cand_sms.sender_number == "unknown":
+                cand_sms.sender_number = normalized.sender_number
+
+            match_res = match_case_with_confidence(
+                session, user, updated_payload, extra_text=merged_content
+            )
+            updated_payload = _apply_match_metadata(updated_payload, match_res)
+            updated_payload["merged_sms_parts"] = 2
+            updated_payload["merge_version"] = int(cand_payload.get("merge_version") or 0) + 1
+            updated_payload["awaiting_link_part"] = False
+            updated_payload["bare_link_part"] = False
+
+            cand_sms.content = merged_content
+            cand_sms.sms_category = str(updated_payload.get("sms_category") or cand_sms.sms_category)
+            if cand_triage.matched_case_id is None and match_res.case is not None:
+                cand_triage.matched_case_id = match_res.case.id
+            already_finalized = cand_triage.status == TriageStatus.CONFIRMED
+            if not already_finalized:
+                cand_triage.status = TriageStatus.PENDING
+                cand_triage.error_or_manual_reason = None
+            cand_triage.extracted_payload = updated_payload
+            session.add(cand_sms)
+            session.add(cand_triage)
+            session.commit()
+            session.refresh(cand_sms)
+            session.refresh(cand_triage)
+            return cand_sms, cand_triage, already_finalized
+
+    return None
+
+
 def ingest_sms_and_create_triage(
     session: Session,
     user: User,
@@ -537,6 +665,7 @@ def ingest_sms_and_create_triage(
     *,
     dedup_override: Optional[str] = None,
     pre_parsed: Optional[dict[str, Any]] = None,
+    allow_split_merge: bool = True,
 ) -> tuple[SmsInbound, InboxTriageItem, bool]:
     """Persist ``SmsInbound`` and create an ``InboxTriageItem`` (idempotent on ``dedup_key``)."""
     assert user.id is not None
@@ -573,6 +702,19 @@ def ingest_sms_and_create_triage(
             sender_number=normalized.sender_number,
         )
     )
+
+    if allow_split_merge and dedup_override is None:
+        merged = _try_merge_split_court_sms(session, user, normalized, parsed)
+        if merged is not None:
+            return merged
+
+    if is_sms_awaiting_link_part(normalized.content, parsed):
+        parsed["awaiting_link_part"] = True
+        parsed["merge_version"] = 0
+    elif is_sms_bare_link_part(normalized.content, parsed):
+        parsed["bare_link_part"] = True
+        parsed["merge_version"] = 0
+
     match_res = match_case_with_confidence(
         session, user, parsed, extra_text=normalized.content
     )
@@ -655,8 +797,10 @@ def _merge_court_pdf_metadata(
             updated["hearing_location"] = doc["hearing_location"]
         if doc.get("authority_specified_days") and not updated.get("authority_specified_days"):
             updated["authority_specified_days"] = doc["authority_specified_days"]
-        if doc.get("doc_event_type") and updated.get("event_type_guess") in (None, "document_served"):
-            updated["event_type_guess"] = doc["doc_event_type"]
+        if doc.get("doc_event_type"):
+            # Authoritative PDF text overrides generic/ambiguous SMS event guesses (e.g. non-appealable civil ruling)
+            if updated.get("event_type_guess") in (None, "document_served", "ruling_served"):
+                updated["event_type_guess"] = doc["doc_event_type"]
         if doc.get("document_type") and not updated.get("doc_title_hint"):
             updated["doc_title_hint"] = doc["document_type"]
     return updated
@@ -684,10 +828,20 @@ class _EnrichFetchArtifacts:
     phone_tail: Optional[str] = None
 
 
-def _load_enrich_snapshot(session: Session, triage_id: int) -> Optional[_EnrichInputSnapshot]:
+def _load_enrich_snapshot(
+    session: Session,
+    triage_id: int,
+    *,
+    expected_merge_version: Optional[int] = None,
+) -> Optional[_EnrichInputSnapshot]:
     triage = session.get(InboxTriageItem, triage_id)
     if triage is None or triage.status in (TriageStatus.CONFIRMED, TriageStatus.IGNORED):
         return None
+    payload = dict(triage.extracted_payload or {})
+    if expected_merge_version is not None:
+        current_ver = int(payload.get("merge_version") or 0)
+        if current_ver != expected_merge_version:
+            return None
     owner = session.get(User, triage.owner_user_id)
     if owner is None or owner.id is None:
         return None
@@ -696,7 +850,7 @@ def _load_enrich_snapshot(session: Session, triage_id: int) -> Optional[_EnrichI
         triage_id=triage_id,
         owner_id=owner.id,
         item_type=triage.item_type,
-        payload=dict(triage.extracted_payload or {}),
+        payload=payload,
         sms_content=sms_row.content if sms_row else "",
         sms_received_at=sms_row.received_at if sms_row else None,
         owner_phone_last4=owner.phone_last4,
@@ -921,8 +1075,13 @@ async def enrich_and_fetch_triage_item(
     confirm_sign: bool = False,
     run_fetch: bool = True,
     session: Optional[Session] = None,
+    delay_seconds: float = 0.0,
+    expected_merge_version: Optional[int] = None,
 ) -> None:
     """Enrich an ``InboxTriageItem``, fetch docs/invoices, and auto-archive if covered by rules."""
+    if delay_seconds > 0:
+        await asyncio.sleep(delay_seconds)
+
     if session is not None:
         await _enrich_with_session(
             session,
@@ -936,7 +1095,11 @@ async def enrich_and_fetch_triage_item(
 
     try:
         with Session(engine) as read_session:
-            snapshot = _load_enrich_snapshot(read_session, triage_id)
+            snapshot = _load_enrich_snapshot(
+                read_session,
+                triage_id,
+                expected_merge_version=expected_merge_version,
+            )
         if snapshot is None:
             return
 

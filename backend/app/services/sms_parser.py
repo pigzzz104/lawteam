@@ -364,9 +364,46 @@ def _extract_client_hint(content: str) -> Optional[str]:
     return None
 
 
+_CIVIL_APPEALABLE_RULING_RE = re.compile(
+    r"(不予受理|管辖权?.{0,6}异议|驳回起诉|驳回.{0,16}的起诉|递交上诉状|提起上诉|可以上诉|如不服本裁定.{0,24}上诉)"
+)
+_NON_APPEALABLE_RULING_RE = re.compile(
+    r"(简易程序转为普通程序|转为普通程序|独任审理|一经作出即生效|送达后立即生效|立即开始执行|不得上诉|准许.{0,12}撤回起诉|准许撤诉|按撤诉处理|中止诉讼|终结诉讼|财产保全|行为保全|证据保全|补正裁定)"
+)
+_AWAITING_LINK_HINT_RE = re.compile(
+    r"(点击链接|链接查阅|链接查收|请查收|提取码|验证码|查收码|下载文书|[：:]\s*$)"
+)
+_URL_STRIP_RE = re.compile(r"https?://\S+")
+_SIG_PREFIX_RE = re.compile(r"^\s*【[^】]{1,24}】\s*")
+
+
+def classify_ruling_event_type(text: str) -> Optional[str]:
+    """Distinguish appealable rulings (Art. 157 CPL) from non-appealable procedural civil rulings."""
+    if not text:
+        return None
+    if any(k in text for k in ("执行异议裁定书", "驳回执行异议", "执行异议审查")):
+        return "enforcement_objection_served"
+    if any(k in text for k in ("刑事裁定书", "行政裁定书")):
+        return "ruling_served"
+    # Civil or generic ruling: only appealable for the 3 statutory categories or explicit appeal notice
+    if _CIVIL_APPEALABLE_RULING_RE.search(text):
+        return "ruling_served"
+    if _NON_APPEALABLE_RULING_RE.search(text):
+        return "document_served"
+    # Criminal / administrative case numbers inside generic "裁定书"
+    if re.search(r"[（(]\d{4}[）)][\u4e00-\u9fa5A-Za-z0-9]{1,8}(?:刑|行)", text):
+        return "ruling_served"
+    # Ambiguous generic civil ruling (e.g. scanned PDF or brief SMS without ruling subtype) -> manual confirm
+    return None
+
+
 @lru_cache
 def build_sms_forward_filter_regex() -> str:
-    """Derive a compact, deduplicated mobile-side filter regex from ``sms_patterns.json``."""
+    """Derive a compact, deduplicated mobile-side filter regex from ``sms_patterns.json``.
+
+    Includes official court/judicial delivery domains so split bare-link SMS are captured,
+    while omitting invoice domains (invoice portals do not split links).
+    """
     patterns = _patterns()
     rules: dict[str, list[str]] = patterns.get("sms_category_rules", {})
     raw_terms: list[str] = []
@@ -382,6 +419,12 @@ def build_sms_forward_filter_regex() -> str:
             if cleaned and cleaned not in raw_terms:
                 raw_terms.append(cleaned)
 
+    for link_rule in patterns.get("download_link_patterns", []):
+        for key in ("canonical_domain", "domain"):
+            dom = str(link_rule.get(key) or "").strip()
+            if dom and "." in dom and dom not in raw_terms:
+                raw_terms.append(dom)
+
     # Remove redundant longer phrases already covered by a shorter keyword (e.g. 人民法院 covered by 法院)
     compact: list[str] = []
     for term in raw_terms:
@@ -389,6 +432,28 @@ def build_sms_forward_filter_regex() -> str:
             continue
         compact.append(re.escape(term))
     return "|".join(compact)
+
+
+def is_sms_awaiting_link_part(content: str, parsed: Mapping[str, Any]) -> bool:
+    """Detect Part 1 of a split court SMS: standard notice body expecting a follow-up link SMS."""
+    if parsed.get("court_links") or parsed.get("invoice_links"):
+        return False
+    cat = parsed.get("sms_category")
+    if cat not in ("court_service", "procuratorate_12309", "arbitration") and not parsed.get("case_number"):
+        return False
+    return bool(_AWAITING_LINK_HINT_RE.search(content.strip()))
+
+
+def is_sms_bare_link_part(content: str, parsed: Mapping[str, Any]) -> bool:
+    """Detect Part 2 of a split court SMS: bare official delivery URL (with or without short signature)."""
+    if not parsed.get("court_links"):
+        return False
+    if parsed.get("case_number") or parsed.get("hearing_time") or parsed.get("doc_title_hint"):
+        return False
+    stripped = _SIG_PREFIX_RE.sub("", content.strip())
+    stripped = _URL_STRIP_RE.sub("", stripped)
+    residual = re.sub(r"[\s，。；：:！!？?、（）()\[\]【】<>\"']+", "", stripped)
+    return len(residual) <= 12
 
 
 def is_relevant_business_sms(parsed: Mapping[str, Any]) -> bool:
@@ -475,6 +540,13 @@ def _guess_event_type(content: str, doc_title_hint: Optional[str], patterns: dic
         "hearing_scheduled",
     )
     for ev in priority:
+        if ev == "ruling_served":
+            if any(kw in search_space for kw in ev_keywords.get(ev, [])):
+                ruling_ev = classify_ruling_event_type(search_space)
+                if ruling_ev:
+                    return ruling_ev
+                return None
+            continue
         for kw in ev_keywords.get(ev, []):
             if kw in search_space:
                 return ev
