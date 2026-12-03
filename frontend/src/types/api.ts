@@ -259,6 +259,7 @@ export interface CalendarEventItem {
   is_tentative: boolean;
   case_id: number | null;
   case_title: string | null;
+  client_name?: string | null;
   case_number: string | null;
   case_category: CaseCategory | null;
   category: string | null;

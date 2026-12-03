@@ -18,7 +18,10 @@ from app.database import engine
 from app.main import app
 from app.models.entities import AuditLog, CaseCategory, InboxTriageItem, ReminderDelivery, SmsInbound, User
 from app.services import court_fetcher
-from app.services.court_fetcher import _extract_court_fields_from_text
+from app.services.court_fetcher import (
+    _extract_court_fields_from_text,
+    infer_client_name_from_parsed_docs,
+)
 from app.services.sms_normalizer import normalize_sms_request
 from app.services.sms_parser import (
     build_sms_forward_filter_regex,
@@ -516,6 +519,28 @@ def test_spaced_court_summons_pdf_extracts_case_no_time_location_and_names() -> 
     assert infer_procedure_subtype_from_case_number(CaseCategory.CIVIL, "（2026）沪01民再12号") == "再审"
     assert infer_procedure_subtype_from_case_number(CaseCategory.CRIMINAL, "（2026）沪01刑终5号") == "刑事二审"
     assert infer_procedure_subtype_from_case_number(CaseCategory.ADMINISTRATIVE, "（2026）沪01行终3号") == "行政二审"
+
+    # Summons PDF client inference excludes team lawyer names
+    assert infer_client_name_from_parsed_docs([info], lawyer_names={"张晨"}) == "王静"
+    assert infer_client_name_from_parsed_docs([info], lawyer_names={"王静"}) is None
+
+    # Ruling/judgment PDF party-agent extraction & cause_of_action extraction
+    ruling_text = (
+        "上海市嘉定区人民法院\n民事裁定书\n（2026）沪0114民初14969号\n"
+        "原告：章岩，女，2004年2月15日生。\n"
+        "委托诉讼代理人：周悦，北京市京师（上海）律师事务所律师。\n"
+        "被告：葛四才，男。\n"
+        "被告：上海亚宙运输有限公司，住所地上海市。\n"
+        "原告章岩与被告葛四才、上海亚宙运输有限公司机动车交通事故责任纠纷一案，本院裁定如下：\n"
+        "本案转为普通程序独任审理。\n"
+    )
+    ruling_info = _extract_court_fields_from_text(
+        ruling_text, "民事裁定书.pdf", has_text=True, is_scanned=False
+    )
+    assert ruling_info["cause_of_action"] == "机动车交通事故责任纠纷"
+    assert infer_client_name_from_parsed_docs([ruling_info], lawyer_names={"周悦"}) == "章岩"
+    assert infer_client_name_from_parsed_docs([ruling_info], lawyer_names={"张合伙人"}) == "章岩"
+
 
     sms_parsed = parse_sms_regex("【上海一中院】案号 （2026）沪 01 民终 25760 号，应到时间 2027 年 01 月 14 日 10：00 开庭。")
     assert sms_parsed["case_number"] == "（2026）沪01民终25760号"

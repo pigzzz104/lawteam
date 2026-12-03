@@ -27,7 +27,10 @@ from app.models.entities import (
     TriageStatus,
     User,
 )
-from app.services.court_fetcher import fetch_court_documents
+from app.services.court_fetcher import (
+    fetch_court_documents,
+    infer_client_name_from_parsed_docs,
+)
 from app.services.deadline_engine import rule_matches_case
 from app.services.invoice_fetcher import fetch_and_stage_invoice
 from app.services.sms_normalizer import NormalizedSmsPayload
@@ -414,7 +417,7 @@ def evaluate_and_apply_auto_triage(
             event_date=ev_date,
             event_notes=f"自动归档：{doc_hint}",
             hearing_category="hearing",
-            hearing_title=f"{target_case.case_number or target_case.case_title} {summons_reason}",
+            hearing_title=summons_reason,
             hearing_start=hearing_dt,
             hearing_end=hearing_dt + timedelta(minutes=90),
             hearing_location=payload.get("hearing_location"),
@@ -781,6 +784,8 @@ def _merge_court_pdf_metadata(
     parsed_docs: list[dict[str, Any]],
     court_name: Optional[str],
     sent_at: Optional[str],
+    *,
+    lawyer_names: Optional[set[str]] = None,
 ) -> dict[str, Any]:
     updated = dict(payload)
     updated["parsed_docs"] = parsed_docs
@@ -816,6 +821,13 @@ def _merge_court_pdf_metadata(
                 updated["event_type_guess"] = doc["doc_event_type"]
         if doc.get("document_type") and not updated.get("doc_title_hint"):
             updated["doc_title_hint"] = doc["document_type"]
+
+    if not updated.get("client_hint") and not updated.get("client_name_guess"):
+        inferred_client = infer_client_name_from_parsed_docs(
+            parsed_docs, lawyer_names=lawyer_names
+        )
+        if inferred_client:
+            updated["client_name_guess"] = inferred_client
     return updated
 
 
@@ -1007,11 +1019,17 @@ def _commit_enrich_result(
                 if rel not in existing_files:
                     existing_files.append(rel)
             triage.downloaded_files = existing_files
+            team_lawyer_names = {
+                str(n).strip()
+                for n in session.exec(select(User.full_name).where(User.is_active == True)).all()  # noqa: E712
+                if n
+            }
             payload = _merge_court_pdf_metadata(
                 payload,
                 court_res.parsed_docs,
                 court_res.court_name,
                 court_res.sent_at,
+                lawyer_names=team_lawyer_names,
             )
             triage.status = TriageStatus.PENDING
             triage.error_or_manual_reason = None

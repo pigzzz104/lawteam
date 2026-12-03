@@ -74,7 +74,92 @@ _JUDGE_RE = re.compile(r"(?:审\s*判\s*员|审\s*判\s*长|承办法官)[：:\s
 _CLERK_RE = re.compile(r"书\s*记\s*员[：:\s]*([\u4e00-\u9fa5](?:[ \t]?[\u4e00-\u9fa5]){1,4})")
 _SUMMONS_REASON_RE = re.compile(r"传\s*唤\s*事\s*由[：:\s]*([^\r\n]{2,30})")
 _CAUSE_OF_ACTION_RE = re.compile(r"案\s*由[：:\s]*([^\r\n]{2,40})")
+_CAUSE_IN_PROSE_RE = re.compile(r"([\u4e00-\u9fa5]{2,20}纠纷)一案")
 _SUMMONED_PARTY_RE = re.compile(r"被\s*传\s*唤\s*人[：:\s]*([^\r\n]{2,40})")
+_PARTY_ROLE_LINE_RE = re.compile(
+    r"^\s*(?:原告|被告|上诉人|被上诉人|申请人|被申请人|第三人|案外人|申请执行人|被执行人|被告人|原审原告|原审被告)"
+    r"(?:（[^）]{1,12}）|\([^)]{1,12}\))?[：:]\s*([^\r\n，,。；;（(]{2,40})"
+)
+_AGENT_LINE_RE = re.compile(
+    r"^\s*(?:委托诉讼代理人|委托代理人|诉讼代理人|辩护人)[：:]\s*([^\r\n，,。；;（(]{2,20})"
+)
+
+
+def _extract_party_agent_pairs(text: str) -> list[dict[str, Any]]:
+    """Parse Chinese court document party blocks and their listed counsel/agents."""
+    parties: list[dict[str, Any]] = []
+    current: Optional[dict[str, Any]] = None
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        # Stop scanning once the body narrative begins
+        if re.search(r"一案[，,。]|裁定如下|判决如下|本院认为", line):
+            break
+        m_party = _PARTY_ROLE_LINE_RE.match(line)
+        if m_party:
+            name = re.sub(r"[ \t]+", "", m_party.group(1)).strip("，,。；;")
+            if len(name) >= 2:
+                current = {"name": name, "agents": []}
+                parties.append(current)
+            continue
+        m_agent = _AGENT_LINE_RE.match(line)
+        if m_agent and current is not None:
+            agent_name = re.sub(r"[ \t]+", "", m_agent.group(1)).strip("，,。；;")
+            if len(agent_name) >= 2:
+                current["agents"].append(agent_name)
+    return parties
+
+
+def infer_client_name_from_parsed_docs(
+    parsed_docs: list[dict[str, Any]],
+    *,
+    lawyer_names: Optional[set[str]] = None,
+) -> Optional[str]:
+    """Infer client name from parsed court PDFs with safe precision boundaries.
+
+    Priority:
+    1. Party whose listed counsel/agent matches a lawyer in ``lawyer_names``.
+    2. Unique party in a ruling/judgment that has a listed counsel/agent.
+    3. Summoned party on a summons PDF (excluding known lawyer names).
+    """
+    norm_lawyers = {
+        re.sub(r"\s+", "", n).strip()
+        for n in (lawyer_names or set())
+        if n and len(re.sub(r"\s+", "", n).strip()) >= 2
+    }
+
+    # 1. Exact lawyer-agent anchor across all parsed docs
+    if norm_lawyers:
+        for doc in parsed_docs:
+            for party in doc.get("party_agents") or []:
+                agents = {re.sub(r"\s+", "", str(a)) for a in (party.get("agents") or [])}
+                if agents & norm_lawyers:
+                    cand = str(party.get("name") or "").strip()
+                    if len(cand) >= 2:
+                        return cand
+
+    # 2. Unique represented party in a ruling/judgment
+    for doc in parsed_docs:
+        represented = [
+            str(p.get("name") or "").strip()
+            for p in (doc.get("party_agents") or [])
+            if p.get("agents") and len(str(p.get("name") or "").strip()) >= 2
+        ]
+        unique_rep = list(dict.fromkeys(represented))
+        if len(unique_rep) == 1:
+            return unique_rep[0]
+
+    # 3. Summoned party on a summons PDF (when not a lawyer in our team)
+    for doc in parsed_docs:
+        summoned = str(doc.get("summoned_party") or "").strip()
+        if not summoned or len(summoned) < 2 or "律师" in summoned:
+            continue
+        if re.sub(r"\s+", "", summoned) in norm_lawyers:
+            continue
+        return summoned
+
+    return None
 
 _MANUAL_HINTS_MAP = {
     "人脸": "平台要求人脸识别核验，已转人工下载",
@@ -133,6 +218,7 @@ def _extract_court_fields_from_text(
         "summons_reason": None,
         "cause_of_action": None,
         "summoned_party": None,
+        "party_agents": [],
         "authority_specified_days": None,
         "judge_name": None,
         "clerk_name": None,
@@ -219,10 +305,24 @@ def _extract_court_fields_from_text(
         m_cause = _CAUSE_OF_ACTION_RE.search(text)
         if m_cause:
             doc_info["cause_of_action"] = re.sub(r"[ \t]+", "", m_cause.group(1)).strip("。；;")
+        else:
+            compact_prose = re.sub(r"\s+", "", text)
+            m_prose_cause = _CAUSE_IN_PROSE_RE.search(compact_prose)
+            if m_prose_cause:
+                # Strip leading party names if captured before the cause phrase
+                cand_cause = m_prose_cause.group(1)
+                for sep in ("公司", "分公司", "支公司", "被告", "原告", "与", "、"):
+                    if sep in cand_cause:
+                        tail = cand_cause.rsplit(sep, 1)[-1]
+                        if len(tail) >= 4:
+                            cand_cause = tail
+                doc_info["cause_of_action"] = cand_cause
 
         m_party = _SUMMONED_PARTY_RE.search(text)
         if m_party:
             doc_info["summoned_party"] = re.sub(r"[ \t]+", "", m_party.group(1)).strip("。；;")
+
+        doc_info["party_agents"] = _extract_party_agent_pairs(text)
 
     return doc_info
 

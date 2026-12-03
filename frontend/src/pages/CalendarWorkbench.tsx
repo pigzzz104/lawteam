@@ -6,7 +6,7 @@ import timeGridPlugin from "@fullcalendar/timegrid";
 import listPlugin from "@fullcalendar/list";
 import interactionPlugin from "@fullcalendar/interaction";
 import zhCnLocale from "@fullcalendar/core/locales/zh-cn";
-import type { DatesSetArg, EventClickArg, EventMountArg } from "@fullcalendar/core";
+import type { DatesSetArg, EventClickArg, EventContentArg, EventMountArg } from "@fullcalendar/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -18,6 +18,7 @@ import {
   Copy,
   ExternalLink,
   Link2,
+  MapPin,
   RefreshCw,
   RotateCcw,
   Trash2,
@@ -55,6 +56,47 @@ import type {
   NotifyTargetType,
   RiskLevel,
 } from "@/types/api";
+
+function stripCaseNumberPrefix(text: string | null | undefined, caseNumber?: string | null): string {
+  let cleaned = (text || "").trim();
+  if (!cleaned) return "";
+  if (caseNumber) {
+    const escaped = caseNumber.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    cleaned = cleaned.replace(new RegExp(`^${escaped}[\\s\\-—:：/]*`), "").trim();
+  }
+  cleaned = cleaned
+    .replace(/^[（(〔\[]\s*\d{4}\s*[）)\]〕]\s*[\u4e00-\u9fa5A-Za-z0-9]{1,16}第?\d+号[\s\-—:：/]*/, "")
+    .trim();
+  return cleaned;
+}
+
+function getCalendarDisplayParts(ev: CalendarEventItem): {
+  caseDisplayName: string;
+  eventLabel: string;
+  location: string;
+  caseNumber: string;
+} {
+  const caseNumber = (ev.case_number || "").trim();
+  const rawClient = (ev.client_name || "").trim();
+  const validClient = rawClient && rawClient !== "待补充委托人" ? rawClient : "";
+  const strippedCaseTitle = stripCaseNumberPrefix(ev.case_title, caseNumber);
+  const caseDisplayName =
+    strippedCaseTitle && strippedCaseTitle !== "待补充案件"
+      ? strippedCaseTitle
+      : validClient || strippedCaseTitle || "";
+
+  const isTentativePrefix = ev.title.startsWith("[待确认]");
+  const rawEventTitle = ev.title.replace(/^\[待确认\]\s*/, "").trim();
+  const strippedEvent = stripCaseNumberPrefix(rawEventTitle, caseNumber) || rawEventTitle;
+  const eventLabel = isTentativePrefix ? `[待确认] ${strippedEvent}` : strippedEvent;
+
+  return {
+    caseDisplayName,
+    eventLabel,
+    location: (ev.location || "").trim(),
+    caseNumber,
+  };
+}
 
 export function CalendarWorkbench() {
   const { user, refreshUser } = useAuth();
@@ -214,9 +256,13 @@ export function CalendarWorkbench() {
     () =>
       filteredItems.map((ev) => {
         const tone = getTonalColorTokens(ev.color);
+        const parts = getCalendarDisplayParts(ev);
+        const compactTitle = parts.caseDisplayName
+          ? `${parts.caseDisplayName} ${parts.eventLabel}`
+          : parts.eventLabel;
         return {
           id: ev.id,
-          title: ev.case_title ? `[${ev.case_title}] ${ev.title}` : ev.title,
+          title: compactTitle,
           start: ev.start,
           end: ev.end,
           allDay: ev.all_day,
@@ -232,6 +278,62 @@ export function CalendarWorkbench() {
       }),
     [filteredItems]
   );
+
+  const renderCalendarEventContent = (arg: EventContentArg) => {
+    const ev = arg.event.extendedProps as CalendarEventItem;
+    const parts = getCalendarDisplayParts(ev);
+    const isList = arg.view.type.startsWith("list");
+
+    if (isList) {
+      return (
+        <div className="min-w-0 space-y-0.5 py-0.5">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] leading-snug">
+            {parts.caseDisplayName && (
+              <span className="font-bold text-[var(--md-sys-color-on-surface)]">
+                {parts.caseDisplayName}
+              </span>
+            )}
+            <span className="font-semibold text-[var(--md-sys-color-primary)]">
+              {parts.eventLabel}
+            </span>
+            {parts.location && (
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--md-sys-color-on-surface)]">
+                <MapPin className="h-3 w-3 shrink-0 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
+                <span>{parts.location}</span>
+              </span>
+            )}
+          </div>
+          {parts.caseNumber && (
+            <div className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+              {parts.caseNumber}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    return (
+      <div className="w-full min-w-0 space-y-0.5 overflow-hidden">
+        <div className="flex items-baseline gap-1 min-w-0 truncate">
+          {arg.timeText && (
+            <span className="shrink-0 text-[10px] font-semibold opacity-80 tabular-nums">
+              {arg.timeText}
+            </span>
+          )}
+          {parts.caseDisplayName && (
+            <span className="shrink-0 font-bold">{parts.caseDisplayName}</span>
+          )}
+          <span className="min-w-0 truncate font-medium opacity-95">{parts.eventLabel}</span>
+        </div>
+        {parts.location && (
+          <div className="flex items-center gap-1 min-w-0 text-[10.5px] opacity-85">
+            <MapPin className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+            <span className="truncate">{parts.location}</span>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   const handleEventDidMount = (info: EventMountArg) => {
     const props = info.event.extendedProps as CalendarEventItem & { _accentHex?: string };
@@ -703,6 +805,7 @@ export function CalendarWorkbench() {
               }}
               datesSet={handleDatesSet}
               events={fcEvents}
+              eventContent={renderCalendarEventContent}
               eventDidMount={handleEventDidMount}
               eventClick={handleEventClick}
               height="auto"
@@ -732,15 +835,35 @@ export function CalendarWorkbench() {
                     </span>
                   )}
                 </div>
-                <h2 className="text-base font-bold text-[var(--md-sys-color-on-surface)]">
-                  {selectedEvent.title}
-                </h2>
-                {selectedEvent.case_title && (
-                  <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                    {selectedEvent.case_title}{" "}
-                    {selectedEvent.case_number ? `（${selectedEvent.case_number}）` : ""}
-                  </p>
-                )}
+                {(() => {
+                  const parts = getCalendarDisplayParts(selectedEvent);
+                  return (
+                    <>
+                      <h2 className="text-base font-bold text-[var(--md-sys-color-on-surface)] leading-snug">
+                        {parts.caseDisplayName ? (
+                          <>
+                            <span>{parts.caseDisplayName}</span>
+                            <span className="mx-1.5 font-normal text-[var(--md-sys-color-outline)]">/</span>
+                            <span>{parts.eventLabel}</span>
+                          </>
+                        ) : (
+                          parts.eventLabel
+                        )}
+                      </h2>
+                      {parts.location && (
+                        <p className="flex items-center gap-1.5 text-[13px] font-semibold text-[var(--md-sys-color-primary)]">
+                          <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>{parts.location}</span>
+                        </p>
+                      )}
+                      {parts.caseNumber && (
+                        <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                          {parts.caseNumber}
+                        </p>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
               <button
                 type="button"
@@ -797,12 +920,6 @@ export function CalendarWorkbench() {
                   <dd className="text-right text-[var(--md-sys-color-primary)] font-medium">
                     {selectedEvent.legal_basis}
                   </dd>
-                </div>
-              )}
-              {selectedEvent.location && (
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[var(--md-sys-color-on-surface-variant)] shrink-0">地点</dt>
-                  <dd className="text-right">{selectedEvent.location}</dd>
                 </div>
               )}
               {selectedEvent.owner_name && (

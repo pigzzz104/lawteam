@@ -1117,6 +1117,8 @@ export interface components {
             case_title?: string | null;
             /** Category */
             category?: string | null;
+            /** Client Name */
+            client_name?: string | null;
             /**
              * Color
              * @default #3b82f6

@@ -161,6 +161,7 @@ class CalendarEventItem(BaseModel):
     is_tentative: bool = False
     case_id: Optional[int] = None
     case_title: Optional[str] = None
+    client_name: Optional[str] = None
     case_number: Optional[str] = None
     case_category: Optional[CaseCategory] = None
     category: Optional[str] = None
@@ -444,6 +445,7 @@ def get_calendar_events(
                 is_tentative=False,
                 case_id=dl.case_id,
                 case_title=c.case_title if c else None,
+                client_name=c.client_name if c else None,
                 case_number=c.case_number if c else None,
                 case_category=c.case_category if c else None,
                 category="deadline",
@@ -483,6 +485,7 @@ def get_calendar_events(
                 is_tentative=False,
                 case_id=sched.case_id,
                 case_title=c.case_title if c else None,
+                client_name=c.client_name if c else None,
                 case_number=c.case_number if c else None,
                 case_category=c.case_category if c else None,
                 category=sched.category,
@@ -535,12 +538,18 @@ def get_calendar_events(
 
             payload = item.extracted_payload or {}
             t_title = (
-                payload.get("title")
+                payload.get("summons_reason")
+                or payload.get("title")
                 or payload.get("doc_title_hint")
                 or payload.get("doc_type")
                 or payload.get("event_type_guess")
                 or payload.get("event_type")
                 or "待确认短信日程"
+            )
+            t_client = (
+                (c.client_name if c else None)
+                or payload.get("client_name_guess")
+                or payload.get("client_hint")
             )
             owner = users_by_id.get(item.owner_user_id)
             items.append(
@@ -555,7 +564,8 @@ def get_calendar_events(
                     is_tentative=True,
                     case_id=item.matched_case_id,
                     case_title=c.case_title if c else None,
-                    case_number=c.case_number if c else None,
+                    client_name=str(t_client).strip() if t_client else None,
+                    case_number=(c.case_number if c else None) or payload.get("case_number"),
                     case_category=c.case_category if c else None,
                     category="triage_tentative",
                     risk_level=RiskLevel.HIGH,

@@ -195,9 +195,9 @@ def auto_create_case_for_triage(
     cause_of_action = str(payload.get("cause_of_action") or "").strip()
     agency = str(payload.get("agency") or "").strip() or None
     if client_name != "待补充委托人":
-        case_title = f"{case_number} {client_name}"
+        case_title = client_name
     elif cause_of_action:
-        case_title = f"{case_number} {cause_of_action}"
+        case_title = cause_of_action
     else:
         case_title = f"{case_number} 待补充案件"
 
@@ -308,7 +308,7 @@ def build_confirm_kwargs_from_triage(
     if hearing_dt is not None:
         summons_reason = str(payload.get("summons_reason") or "").strip() or "开庭审理"
         kwargs["hearing_category"] = "hearing"
-        kwargs["hearing_title"] = f"{target_case.case_number or target_case.case_title} {summons_reason}"
+        kwargs["hearing_title"] = summons_reason
         kwargs["hearing_start"] = hearing_dt
         kwargs["hearing_end"] = hearing_dt + timedelta(minutes=90)
         kwargs["hearing_location"] = payload.get("hearing_location")
