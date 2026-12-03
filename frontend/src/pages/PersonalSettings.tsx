@@ -45,7 +45,7 @@ const COURT_FETCH_MODE_OPTIONS: Array<{
 }> = [
   {
     value: "auto_non_judgment",
-    label: "仅程序性文书自动签收（推荐）",
+    label: "仅程序性文书自动签收",
     badge: "推荐",
     description:
       "传票、举证/应诉通知等自动填尾号取回并归档；判决书、裁定书等终局裁决文书在签收前交由您确认。",
@@ -343,26 +343,10 @@ export function PersonalSettings() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold text-[var(--md-sys-color-on-surface)]">个人设置</h1>
-        {activeTab === "channel" && (
-          <button
-            type="button"
-            disabled={testPushMut.isPending}
-            onClick={() => testPushMut.mutate()}
-            className="lt-btn-accent"
-          >
-            <Send className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>
-              {testPushMut.isPending
-                ? "推送中..."
-                : isProfileDirty
-                  ? "保存并测试推送"
-                  : "发送测试推送"}
-            </span>
-          </button>
-        )}
       </div>
 
       <MdSegmentedButton<SettingsTab>
+        mode="tabs"
         value={activeTab}
         onChange={switchTab}
         ariaLabel="个人设置分类"
@@ -429,129 +413,137 @@ export function PersonalSettings() {
           }}
           className="lt-card p-6 space-y-6"
         >
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-            <div>
-              <label
-                htmlFor="settings-notify-channel"
-                className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]"
-              >
-                微信/机器提醒通道
-              </label>
-              <MdSelect
-                id="settings-notify-channel"
-                value={notifyChannel}
-                onChange={(e) => setNotifyChannel(e.target.value as NotifyChannel)}
-              >
-                {Object.entries(NOTIFY_CHANNEL_META).map(([key, meta]) => (
-                  <option key={key} value={key}>
-                    {meta.label}
-                  </option>
-                ))}
-              </MdSelect>
-              <p className="mt-1.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                {channelMeta?.hint}
-              </p>
-            </div>
-
-            <div>
-              <label
-                htmlFor="settings-notify-target"
-                className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]"
-              >
-                {channelMeta?.targetLabel || "接收账号/密钥"}
-              </label>
-              <input
-                id="settings-notify-target"
-                value={notifyChannel === "wecom" ? wecomUserid : notifyTarget}
-                onChange={(e) =>
-                  notifyChannel === "wecom"
-                    ? setWecomUserid(e.target.value)
-                    : setNotifyTarget(e.target.value)
-                }
-                placeholder={channelMeta?.targetPlaceholder}
-                className="lt-input"
-              />
-            </div>
-
-            {notifyChannel !== "wecom" && (
+          <div className="space-y-4">
+            <h2 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">提醒推送通道</h2>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 items-start">
               <div>
                 <label
-                  htmlFor="settings-wecom-backup"
+                  htmlFor="settings-notify-channel"
                   className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]"
                 >
-                  企业微信 UserID（可选，用于快捷卡片确认）
+                  微信 / 机器提醒通道
+                </label>
+                <MdSelect
+                  id="settings-notify-channel"
+                  value={notifyChannel}
+                  onChange={(e) => setNotifyChannel(e.target.value as NotifyChannel)}
+                >
+                  {Object.entries(NOTIFY_CHANNEL_META).map(([key, meta]) => (
+                    <option key={key} value={key}>
+                      {meta.label}
+                    </option>
+                  ))}
+                </MdSelect>
+                <p className="mt-1.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                  {channelMeta?.hint}
+                </p>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="settings-notify-target"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]"
+                >
+                  {channelMeta?.targetLabel || "接收账号/密钥"}
                 </label>
                 <input
-                  id="settings-wecom-backup"
-                  value={wecomUserid}
-                  onChange={(e) => setWecomUserid(e.target.value)}
-                  placeholder="留空则仅用上方主通道"
+                  id="settings-notify-target"
+                  value={notifyChannel === "wecom" ? wecomUserid : notifyTarget}
+                  onChange={(e) =>
+                    notifyChannel === "wecom"
+                      ? setWecomUserid(e.target.value)
+                      : setNotifyTarget(e.target.value)
+                  }
+                  placeholder={channelMeta?.targetPlaceholder}
                   className="lt-input"
                 />
               </div>
-            )}
 
-            <div>
-              <span className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
-                常用转发设备系统
-              </span>
-              <MdSegmentedButton<"ios" | "android">
-                value={phoneOs === "android" ? "android" : "ios"}
-                onChange={(v) => setPhoneOs(v)}
-                ariaLabel="选择常用手机系统"
-                options={[
-                  { value: "ios", label: "iPhone / iOS" },
-                  { value: "android", label: "Android 手机" },
-                ]}
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="settings-phone-last4"
-                className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]"
-              >
-                常用收件手机号后 4 位
-              </label>
-              <input
-                id="settings-phone-last4"
-                maxLength={4}
-                value={phoneLast4}
-                onChange={(e) => setPhoneLast4(e.target.value.replace(/\D/g, ""))}
-                placeholder="法院送达验证用，如 8966"
-                className="lt-input"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="settings-id-last4"
-                className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]"
-              >
-                身份证号后 4 位（可选）
-              </label>
-              <input
-                id="settings-id-last4"
-                maxLength={4}
-                value={idCardLast4}
-                onChange={(e) => setIdCardLast4(e.target.value.trim().toUpperCase())}
-                placeholder="部分法院要求核验，如 123X"
-                className="lt-input"
-              />
-            </div>
-
-            <div className="md:col-span-2">
-              <span className="mb-2 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
-                日历个人标识色
-              </span>
-              <MdColorSwatches value={calendarColor} onChange={setCalendarColor} />
+              {notifyChannel !== "wecom" && (
+                <div className="md:col-span-2">
+                  <label
+                    htmlFor="settings-wecom-backup"
+                    className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]"
+                  >
+                    企业微信 UserID（可选，用于快捷卡片确认）
+                  </label>
+                  <input
+                    id="settings-wecom-backup"
+                    value={wecomUserid}
+                    onChange={(e) => setWecomUserid(e.target.value)}
+                    placeholder="留空则仅用上方主通道"
+                    className="lt-input md:max-w-md"
+                  />
+                </div>
+              )}
             </div>
           </div>
 
-          <div className="space-y-2.5 pt-2 border-t border-border/70">
-            <span className="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+          <div className="space-y-4 pt-5 border-t border-border/70">
+            <h2 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">送达核验与日历标识</h2>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 items-start">
+              <div>
+                <label
+                  htmlFor="settings-phone-last4"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]"
+                >
+                  常用收件手机号后 4 位
+                </label>
+                <input
+                  id="settings-phone-last4"
+                  maxLength={4}
+                  value={phoneLast4}
+                  onChange={(e) => setPhoneLast4(e.target.value.replace(/\D/g, ""))}
+                  placeholder="法院送达验证用，如 8966"
+                  className="lt-input"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="settings-id-last4"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]"
+                >
+                  身份证号后 4 位（可选）
+                </label>
+                <input
+                  id="settings-id-last4"
+                  maxLength={4}
+                  value={idCardLast4}
+                  onChange={(e) => setIdCardLast4(e.target.value.trim().toUpperCase())}
+                  placeholder="部分法院要求核验，如 123X"
+                  className="lt-input"
+                />
+              </div>
+
+              <div>
+                <span className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+                  常用转发设备系统
+                </span>
+                <MdSegmentedButton<"ios" | "android">
+                  value={phoneOs === "android" ? "android" : "ios"}
+                  onChange={(v) => setPhoneOs(v)}
+                  ariaLabel="选择常用手机系统"
+                  options={[
+                    { value: "ios", label: "iPhone / iOS" },
+                    { value: "android", label: "Android 手机" },
+                  ]}
+                />
+              </div>
+
+              <div>
+                <span className="mb-2 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+                  日历个人标识色
+                </span>
+                <MdColorSwatches value={calendarColor} onChange={setCalendarColor} />
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-2.5 pt-5 border-t border-border/70">
+            <h2 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
               法院电子送达文书签收策略
-            </span>
+            </h2>
             <MdRadioGroup<CourtAutoFetchMode>
               value={courtFetchMode}
               onChange={setCourtFetchMode}
@@ -560,7 +552,22 @@ export function PersonalSettings() {
             />
           </div>
 
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-4 border-t border-border/60">
+            <button
+              type="button"
+              disabled={testPushMut.isPending}
+              onClick={() => testPushMut.mutate()}
+              className="lt-btn-accent"
+            >
+              <Send className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>
+                {testPushMut.isPending
+                  ? "推送中..."
+                  : isProfileDirty
+                    ? "保存并测试推送"
+                    : "发送测试推送"}
+              </span>
+            </button>
             <button
               type="submit"
               disabled={saveProfileMut.isPending}
@@ -693,7 +700,7 @@ export function PersonalSettings() {
             <div className="lt-surface-tonal p-3.5 flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0 flex-1 space-y-0.5">
                 <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
-                  手机自动化推荐过滤关键词（全套一键复制）
+                  推荐过滤关键词
                 </p>
                 <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] break-words">
                   {SMS_FILTER_KEYWORDS}
@@ -759,63 +766,68 @@ export function PersonalSettings() {
 
           <section className="lt-card p-6 space-y-4">
             <MdSegmentedButton<"ios" | "android" | "mac">
+              mode="tabs"
               value={smsPlatformTab}
               onChange={setSmsPlatformTab}
               ariaLabel="手机短信转发指南"
               options={[
-                { value: "ios", label: "iPhone 快捷指令（3 步）" },
-                { value: "android", label: "Android 短信转发器（3 步）" },
+                { value: "ios", label: "iPhone 快捷指令" },
+                { value: "android", label: "Android 短信转发器" },
                 { value: "mac", label: "Mac 信息转发" },
               ]}
             />
 
             {smsPlatformTab === "ios" && (
-              <div className="space-y-3 text-xs text-[var(--md-sys-color-on-surface)] leading-relaxed">
+              <div className="space-y-3 text-sm text-[var(--md-sys-color-on-surface)] leading-relaxed">
                 <ol className="list-decimal pl-5 space-y-1.5">
                   <li>打开“快捷指令”App →“自动化”→ 点击右上角“+”→ 选“信息”触发器并粘贴上方关键词。</li>
                   <li>勾选“立即运行”（关闭运行时通知），添加动作“获取 URL 内容”。</li>
-                  <li>填入上方专属接收地址，方法选 POST，请求体选 JSON 并按下方模板填入短信变量。</li>
+                  <li>填入上方专属接收地址，方法选 POST，请求体选 JSON 并填入短信内容与发件人变量。</li>
                 </ol>
-                <div className="lt-surface-tonal p-3.5 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold">快捷指令请求体模板</span>
+                <details className="lt-surface-tonal p-3.5">
+                  <summary className="cursor-pointer text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+                    查看请求体模板（高级配置）
+                  </summary>
+                  <div className="mt-3 space-y-2">
                     <button
                       type="button"
                       onClick={() => copyText("ios", iosPayloadTemplate)}
-                      className="lt-btn-secondary py-1 px-3"
+                      className="lt-btn-secondary py-1 px-3 text-xs"
                     >
                       {copiedKey === "ios" ? "已复制" : "复制模板"}
                     </button>
+                    <pre className="overflow-x-auto font-mono text-xs text-[var(--md-sys-color-on-surface)]">
+                      {iosPayloadTemplate}
+                    </pre>
                   </div>
-                  <pre className="overflow-x-auto font-mono text-[11px] text-[var(--md-sys-color-on-surface)]">
-                    {iosPayloadTemplate}
-                  </pre>
-                </div>
+                </details>
               </div>
             )}
 
             {smsPlatformTab === "android" && (
-              <div className="space-y-3 text-xs text-[var(--md-sys-color-on-surface)] leading-relaxed">
+              <div className="space-y-3 text-sm text-[var(--md-sys-color-on-surface)] leading-relaxed">
                 <ol className="list-decimal pl-5 space-y-1.5">
                   <li>安装 SmsForwarder（短信转发器），授予读取短信和后台运行权限。</li>
                   <li>在“发送通道”添加 Webhook，填入上方接收地址，请求方式选 POST，编码选 JSON。</li>
-                  <li>在“转发规则”填入上方司法/发票关键词；如设置了签名密钥，在通道 Secret 一栏填写一致即可。</li>
+                  <li>在“转发规则”填入上方关键词；如设置了签名密钥，在通道 Secret 一栏填写一致即可。</li>
                 </ol>
-                <div className="lt-surface-tonal p-3.5 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold">SmsForwarder 请求体模板</span>
+                <details className="lt-surface-tonal p-3.5">
+                  <summary className="cursor-pointer text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+                    查看请求体模板（高级配置）
+                  </summary>
+                  <div className="mt-3 space-y-2">
                     <button
                       type="button"
                       onClick={() => copyText("android", androidPayloadTemplate)}
-                      className="lt-btn-secondary py-1 px-3"
+                      className="lt-btn-secondary py-1 px-3 text-xs"
                     >
                       {copiedKey === "android" ? "已复制" : "复制模板"}
                     </button>
+                    <pre className="overflow-x-auto font-mono text-xs text-[var(--md-sys-color-on-surface)]">
+                      {androidPayloadTemplate}
+                    </pre>
                   </div>
-                  <pre className="overflow-x-auto font-mono text-[11px] text-[var(--md-sys-color-on-surface)]">
-                    {androidPayloadTemplate}
-                  </pre>
-                </div>
+                </details>
               </div>
             )}
 
@@ -886,16 +898,29 @@ export function PersonalSettings() {
               暂无符合条件的提醒推送记录
             </p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-border/70 text-xs">
-                <thead>
-                  <tr className="text-left font-semibold text-[var(--md-sys-color-on-surface-variant)]">
-                    <th className="py-2.5 pr-4">事项与关联案件</th>
-                    <th className="py-2.5 pr-4">类型</th>
-                    <th className="py-2.5 pr-4">接收人</th>
-                    <th className="py-2.5 pr-4">状态</th>
-                    <th className="py-2.5 pr-4">触发 / 投递时间</th>
-                    <th className="py-2.5">说明</th>
+            <div tabIndex={0} role="region" aria-label="提醒推送记录表" className="table-wrapper max-h-[560px]">
+              <table className="text-left text-sm">
+                <caption className="sr-only">提醒推送记录表</caption>
+                <thead className="bg-[var(--md-sys-color-surface-container-low)] text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                  <tr>
+                    <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold">
+                      事项与关联案件
+                    </th>
+                    <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold whitespace-nowrap">
+                      类型
+                    </th>
+                    <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold">
+                      接收人
+                    </th>
+                    <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold whitespace-nowrap">
+                      状态
+                    </th>
+                    <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold whitespace-nowrap">
+                      触发 / 投递时间
+                    </th>
+                    <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold">
+                      说明
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/50">
@@ -905,43 +930,43 @@ export function PersonalSettings() {
                       badgeClass: "bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)]",
                     };
                     return (
-                      <tr key={row.id} className="align-top">
-                        <td className="py-3 pr-4">
+                      <tr key={row.id} className="align-top hover:bg-surface-low/50">
+                        <td className="px-4 py-3">
                           <div className="font-semibold text-[var(--md-sys-color-on-surface)]">
                             {row.source_title || `#${row.source_id}`}
                           </div>
                           {row.case_id && (
                             <Link
                               to={`/cases/${row.case_id}`}
-                              className="mt-0.5 inline-block text-[11px] font-medium text-[var(--md-sys-color-primary)] hover:underline"
+                              className="mt-0.5 inline-block text-xs font-medium text-[var(--md-sys-color-primary)] hover:underline"
                             >
                               {row.case_title || "查看案件"}
                               {row.case_number ? `（${row.case_number}）` : ""}
                             </Link>
                           )}
                         </td>
-                        <td className="py-3 pr-4 whitespace-nowrap text-[var(--md-sys-color-on-surface-variant)]">
+                        <td className="px-4 py-3 whitespace-nowrap text-xs text-[var(--md-sys-color-on-surface-variant)]">
                           {SOURCE_TYPE_LABELS[row.source_type] ?? row.source_type}
                         </td>
-                        <td className="py-3 pr-4 text-[var(--md-sys-color-on-surface)]">
+                        <td className="px-4 py-3 text-[var(--md-sys-color-on-surface)]">
                           {row.recipient_names.length > 0
                             ? row.recipient_names.join("、")
                             : `${row.recipient_user_ids.length} 人`}
                         </td>
-                        <td className="py-3 pr-4 whitespace-nowrap">
+                        <td className="px-4 py-3 whitespace-nowrap">
                           <span
-                            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${stMeta.badgeClass}`}
+                            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${stMeta.badgeClass}`}
                           >
                             {stMeta.label}
                           </span>
                         </td>
-                        <td className="py-3 pr-4 whitespace-nowrap text-[var(--md-sys-color-on-surface-variant)]">
+                        <td className="px-4 py-3 whitespace-nowrap text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
                           <div>{formatShanghaiDateTime(row.sent_at || row.scheduled_at)}</div>
                           {row.retry_count > 0 && (
-                            <div className="text-[11px]">已重试 {row.retry_count} 次</div>
+                            <div className="mt-0.5">已重试 {row.retry_count} 次</div>
                           )}
                         </td>
-                        <td className="py-3 text-[var(--md-sys-color-on-surface-variant)]">
+                        <td className="px-4 py-3 text-xs text-[var(--md-sys-color-on-surface-variant)]">
                           {row.error_msg ? (
                             <span className="text-[var(--md-sys-color-error)]">{row.error_msg}</span>
                           ) : (

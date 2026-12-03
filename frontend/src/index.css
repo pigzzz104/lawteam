@@ -293,7 +293,6 @@
   dialog.lt-modal {
     overscroll-behavior: contain;
     margin: auto;
-    max-inline-size: calc(100vw - 2rem);
     max-block-size: calc(100dvh - 2rem);
     border-radius: var(--md-sys-shape-corner-xl);
     border: 1px solid color-mix(in oklab, var(--md-sys-color-outline-variant) 85%, transparent);

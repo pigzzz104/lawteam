@@ -48,7 +48,7 @@ export function ModalDialog({
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
-      className={`lt-modal w-[calc(100vw-2rem)] ${maxWidthClass} p-0 shadow-2xl open:flex open:flex-col`}
+      className={`lt-modal !m-auto w-[calc(100vw-2rem)] ${maxWidthClass} p-0 shadow-2xl open:flex open:flex-col`}
       onCancel={(e) => {
         e.preventDefault();
         onClose();

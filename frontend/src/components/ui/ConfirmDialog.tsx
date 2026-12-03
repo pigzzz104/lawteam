@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { AlertTriangle } from "lucide-react";
 import { ModalDialog } from "@/components/ModalDialog";
 
@@ -24,6 +25,16 @@ export function ConfirmDialog({
   tone = "primary",
   loading = false,
 }: ConfirmDialogProps) {
+  const cancelBtnRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const id = window.requestAnimationFrame(() => {
+      cancelBtnRef.current?.focus();
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [open]);
+
   return (
     <ModalDialog
       open={open}
@@ -49,8 +60,8 @@ export function ConfirmDialog({
 
         <div className="flex items-center justify-end gap-2 pt-3 border-t border-border/50">
           <button
+            ref={cancelBtnRef}
             type="button"
-            autoFocus
             disabled={loading}
             onClick={onClose}
             className="lt-btn-text"

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Edit3, Play, Plus, ShieldCheck, Users } from "lucide-react";
+import { BellRing, Edit3, Plus, ShieldCheck, Users } from "lucide-react";
 import { remindersApi, usersApi } from "@/api/client";
 import { ModalDialog } from "@/components/ModalDialog";
 import { MdColorSwatches, MdSelect, MdSwitch } from "@/components/ui";
@@ -162,7 +162,7 @@ export function TeamAdmin() {
             onClick={() => runSweepMut.mutate()}
             className="lt-btn-accent"
           >
-            <Play className="h-3.5 w-3.5" aria-hidden="true" />
+            <BellRing className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{runSweepMut.isPending ? "扫描中..." : "立即扫描全所到期提醒"}</span>
           </button>
           <button type="button" onClick={openCreate} className="lt-btn-primary">
@@ -198,25 +198,26 @@ export function TeamAdmin() {
           </p>
         ) : (
           <div tabIndex={0} role="region" aria-label="团队成员列表" className="table-wrapper">
-            <table className="text-left text-xs">
-              <thead className="bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface-variant)]">
+            <table className="text-left text-sm">
+              <caption className="sr-only">团队成员列表</caption>
+              <thead className="bg-[var(--md-sys-color-surface-container-low)] text-xs text-[var(--md-sys-color-on-surface-variant)]">
                 <tr>
-                  <th className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold">
+                  <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold">
                     成员
                   </th>
-                  <th className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold">
+                  <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold whitespace-nowrap">
                     系统角色
                   </th>
-                  <th className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold">
-                    提醒通道 / 接收目标
+                  <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold">
+                    提醒通道与目标
                   </th>
-                  <th className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold">
+                  <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold">
                     签收策略与尾号
                   </th>
-                  <th className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold">
+                  <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold whitespace-nowrap">
                     状态
                   </th>
-                  <th className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold text-right">
+                  <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold text-right whitespace-nowrap">
                     操作
                   </th>
                 </tr>
@@ -236,16 +237,16 @@ export function TeamAdmin() {
                           {u.full_name.slice(0, 1)}
                         </span>
                         <div>
-                          <p className="font-bold text-[var(--md-sys-color-on-surface)]">
+                          <p className="font-semibold text-[var(--md-sys-color-on-surface)]">
                             {u.full_name}
                           </p>
-                          <p className="font-mono text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+                          <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
                             {u.username}
                           </p>
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
+                    <td className="px-4 py-3 whitespace-nowrap text-xs">
                       <span className="inline-flex items-center gap-1 rounded-full bg-[var(--md-sys-color-surface-container)] px-2.5 py-0.5 font-medium">
                         {u.system_role === "admin" ? (
                           <ShieldCheck
@@ -265,26 +266,26 @@ export function TeamAdmin() {
                       <p className="font-medium">
                         {NOTIFY_CHANNEL_META[u.notify_channel]?.shortLabel ?? u.notify_channel}
                       </p>
-                      <p className="text-[11px] font-mono text-[var(--md-sys-color-on-surface-variant)]">
+                      <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
                         {u.notify_channel === "wecom"
                           ? u.wecom_userid || "未配置 UserID"
                           : u.notify_target || "未配置接收 Key"}
                       </p>
                     </td>
-                    <td className="px-4 py-3 text-[var(--md-sys-color-on-surface-variant)]">
+                    <td className="px-4 py-3 text-xs text-[var(--md-sys-color-on-surface-variant)]">
                       <div>
                         {u.court_auto_fetch_mode
                           ? COURT_FETCH_MODE_LABELS[u.court_auto_fetch_mode]
                           : "按个人默认"}
                       </div>
-                      <div className="font-mono text-[11px]">
+                      <div className="mt-0.5 tabular-nums">
                         {u.phone_last4 ? `手机 *${u.phone_last4}` : "未填手机尾号"}
                         {u.id_card_last4 ? ` · 证 *${u.id_card_last4}` : ""}
                       </div>
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3 whitespace-nowrap">
                       <span
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                        className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                           u.is_active
                             ? "bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]"
                             : "bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]"
@@ -293,13 +294,13 @@ export function TeamAdmin() {
                         {u.is_active ? "正常" : "已停用"}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => openEdit(u)}
-                        className="lt-btn-secondary py-1 px-3 text-xs"
+                        className="lt-btn-text min-h-8 px-2.5 text-xs text-[var(--md-sys-color-primary)]"
                       >
-                        <Edit3 className="h-3 w-3" aria-hidden="true" />
+                        <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>编辑</span>
                       </button>
                     </td>
@@ -503,8 +504,8 @@ export function TeamAdmin() {
             </div>
           )}
 
-          <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={() => setModalOpen(false)} className="lt-btn-secondary">
+          <div className="flex justify-end gap-2 pt-3 border-t border-border/50">
+            <button type="button" onClick={() => setModalOpen(false)} className="lt-btn-text">
               取消
             </button>
             <button type="submit" disabled={saveMut.isPending} className="lt-btn-primary">
