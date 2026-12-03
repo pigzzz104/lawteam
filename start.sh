@@ -9,22 +9,26 @@ LOG_DIR="$ROOT_DIR/data/logs"
 BACKEND_PORT="${BACKEND_PORT:-8000}"
 FRONTEND_PORT="${FRONTEND_PORT:-5173}"
 OPEN_BROWSER=1
+LAN_MODE=0
 
 for arg in "$@"; do
   case "$arg" in
     --no-open)
       OPEN_BROWSER=0
       ;;
+    --lan)
+      LAN_MODE=1
+      ;;
     --help|-h)
       cat <<'EOF'
-Usage: ./start.sh [--no-open]
+Usage: ./start.sh [--lan] [--no-open]
 
 One-command local launcher for LawTeam-OS:
   1. Ensures .env exists (copies .env.example if missing)
   2. Verifies PostgreSQL on 127.0.0.1:5432 (starts Homebrew/Docker Postgres if needed)
   3. Syncs backend/frontend deps if missing and runs Alembic migrations
-  4. Starts FastAPI (127.0.0.1:8000) + Vite (127.0.0.1:5173)
-  5. Opens http://127.0.0.1:5173 in your browser (disable with --no-open)
+  4. Starts FastAPI (127.0.0.1:8000) + Vite (127.0.0.1:5173); pass --lan to bind 0.0.0.0 for same-Wi-Fi phone access
+  5. Opens the workbench in your browser (disable with --no-open)
 EOF
       exit 0
       ;;
@@ -34,6 +38,35 @@ EOF
       ;;
   esac
 done
+
+detect_lan_ip() {
+  local ip=""
+  if command -v ipconfig >/dev/null 2>&1; then
+    for iface in en0 en1 en2 en3; do
+      ip="$(ipconfig getifaddr "$iface" 2>/dev/null || true)"
+      if [[ -n "$ip" && ! "$ip" =~ ^(127\.|169\.254\.|198\.1[89]\.) ]]; then
+        echo "$ip"
+        return 0
+      fi
+    done
+  fi
+  if command -v ifconfig >/dev/null 2>&1; then
+    ip="$(ifconfig 2>/dev/null | awk '/inet / && $2 !~ /^(127\.|169\.254\.|198\.1[89]\.)/ {print $2; exit}')"
+    if [[ -n "$ip" ]]; then
+      echo "$ip"
+      return 0
+    fi
+  fi
+  if command -v hostname >/dev/null 2>&1; then
+    for cand in $(hostname -I 2>/dev/null || true); do
+      if [[ "$cand" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ && ! "$cand" =~ ^(127\.|169\.254\.|198\.1[89]\.) ]]; then
+        echo "$cand"
+        return 0
+      fi
+    done
+  fi
+  return 1
+}
 
 mkdir -p "$LOG_DIR" "$ROOT_DIR/data/cases"
 
@@ -205,10 +238,21 @@ fi
 )
 
 # 5. Start backend & frontend
-echo "[4/5] 启动后端服务 (http://127.0.0.1:$BACKEND_PORT)..."
+BIND_HOST="127.0.0.1"
+DISPLAY_HOST="127.0.0.1"
+LAN_IP=""
+if [[ "$LAN_MODE" -eq 1 ]]; then
+  BIND_HOST="0.0.0.0"
+  LAN_IP="$(detect_lan_ip || true)"
+  if [[ -n "$LAN_IP" ]]; then
+    DISPLAY_HOST="$LAN_IP"
+  fi
+fi
+
+echo "[4/5] 启动后端服务 (http://$DISPLAY_HOST:$BACKEND_PORT)..."
 (
   cd "$BACKEND_DIR"
-  exec .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port "$BACKEND_PORT"
+  exec .venv/bin/uvicorn app.main:app --host "$BIND_HOST" --port "$BACKEND_PORT"
 ) >"$LOG_DIR/backend.log" 2>&1 &
 BACKEND_PID=$!
 echo "$BACKEND_PID" > "$LOG_DIR/backend.pid"
@@ -231,10 +275,10 @@ if ! curl -fsS "http://127.0.0.1:$BACKEND_PORT/api/health" >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "[5/5] 启动前端工作台 (http://127.0.0.1:$FRONTEND_PORT)..."
+echo "[5/5] 启动前端工作台 (http://$DISPLAY_HOST:$FRONTEND_PORT)..."
 (
   cd "$FRONTEND_DIR"
-  VITE_API_PROXY_TARGET="http://127.0.0.1:$BACKEND_PORT" exec ./node_modules/.bin/vite --host 127.0.0.1 --port "$FRONTEND_PORT"
+  VITE_API_PROXY_TARGET="http://127.0.0.1:$BACKEND_PORT" exec ./node_modules/.bin/vite --host "$BIND_HOST" --port "$FRONTEND_PORT"
 ) >"$LOG_DIR/frontend.log" 2>&1 &
 FRONTEND_PID=$!
 echo "$FRONTEND_PID" > "$LOG_DIR/frontend.pid"
@@ -254,8 +298,11 @@ done
 echo ""
 echo "============================================================"
 echo "  LawTeam-OS 已启动就绪"
-echo "  前端工作台: http://127.0.0.1:$FRONTEND_PORT"
-echo "  后端 API:   http://127.0.0.1:$BACKEND_PORT/docs"
+echo "  前端工作台: http://$DISPLAY_HOST:$FRONTEND_PORT"
+echo "  后端 API:   http://$DISPLAY_HOST:$BACKEND_PORT/docs"
+if [[ "$LAN_MODE" -eq 1 && -n "$LAN_IP" ]]; then
+  echo "  局域网模式: 已开启（手机连同一 Wi-Fi 后请使用 http://$LAN_IP:$FRONTEND_PORT 访问或复制专属短信地址）"
+fi
 echo "  日志目录:   $LOG_DIR"
 echo "  演示账号:   partner_admin / lead_lawyer / legal_assistant (密码 LawTeam@2026)"
 echo "  按 Ctrl+C 可一键停止前后端服务"
@@ -263,7 +310,7 @@ echo "============================================================"
 echo ""
 
 if [[ "$OPEN_BROWSER" -eq 1 ]] && command -v open >/dev/null 2>&1; then
-  open "http://127.0.0.1:$FRONTEND_PORT" >/dev/null 2>&1 || true
+  open "http://$DISPLAY_HOST:$FRONTEND_PORT" >/dev/null 2>&1 || true
 fi
 
 # Monitor both child processes until either exits or Ctrl+C
