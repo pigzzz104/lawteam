@@ -940,6 +940,40 @@ export function InboxTriage() {
                 </div>
               )}
 
+              {(() => {
+                const parsedCaseNo = typeof selectedPayload.case_number === "string" ? selectedPayload.case_number : "";
+                const parsedAgency = typeof selectedPayload.agency === "string" ? selectedPayload.agency : "";
+                const parsedHearingTime = typeof selectedPayload.hearing_time === "string" ? selectedPayload.hearing_time : "";
+                const parsedHearingLoc = typeof selectedPayload.hearing_location === "string" ? selectedPayload.hearing_location : "";
+                const parsedReason = typeof selectedPayload.summons_reason === "string" ? selectedPayload.summons_reason : "";
+                const parsedCause = typeof selectedPayload.cause_of_action === "string" ? selectedPayload.cause_of_action : "";
+                const parsedJudge = typeof selectedPayload.judge_name === "string" ? selectedPayload.judge_name : "";
+                const parsedClerk = typeof selectedPayload.clerk_name === "string" ? selectedPayload.clerk_name : "";
+                const staffText = [parsedJudge ? `法官 ${parsedJudge}` : "", parsedClerk ? `书记员 ${parsedClerk}` : ""]
+                  .filter(Boolean)
+                  .join(" / ");
+                const facts = [
+                  parsedCaseNo ? { label: "案号", value: parsedCaseNo } : null,
+                  parsedAgency ? { label: "办案机构", value: parsedAgency } : null,
+                  parsedHearingTime ? { label: "应到时间", value: formatShanghaiDateTime(parsedHearingTime) } : null,
+                  parsedHearingLoc ? { label: "开庭地点", value: parsedHearingLoc } : null,
+                  parsedReason ? { label: "传唤事由", value: parsedReason } : null,
+                  parsedCause ? { label: "案由", value: parsedCause } : null,
+                  staffText ? { label: "承办法官", value: staffText } : null,
+                ].filter((x): x is { label: string; value: string } => x !== null);
+                if (facts.length === 0) return null;
+                return (
+                  <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 border-t border-border/60 pt-3.5 text-xs">
+                    {facts.map((f) => (
+                      <div key={f.label} className="flex items-baseline gap-2 min-w-0">
+                        <dt className="shrink-0 text-[var(--md-sys-color-on-surface-variant)]">{f.label}</dt>
+                        <dd className="min-w-0 break-words font-medium text-[var(--md-sys-color-on-surface)]">{f.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                );
+              })()}
+
               {selectedItem.error_or_manual_reason && (
                 <div className="rounded-[var(--md-sys-shape-corner-md)] border border-error/25 bg-error-container/55 p-3.5 space-y-3">
                   <div className="flex items-start gap-2 text-xs text-[var(--md-sys-color-on-error-container)]">

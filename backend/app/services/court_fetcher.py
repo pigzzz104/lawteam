@@ -72,6 +72,9 @@ _CN_NUM_VALUES = {
 }
 _JUDGE_RE = re.compile(r"(?:审\s*判\s*员|审\s*判\s*长|承办法官)[：:\s]*([\u4e00-\u9fa5](?:[ \t]?[\u4e00-\u9fa5]){1,4})")
 _CLERK_RE = re.compile(r"书\s*记\s*员[：:\s]*([\u4e00-\u9fa5](?:[ \t]?[\u4e00-\u9fa5]){1,4})")
+_SUMMONS_REASON_RE = re.compile(r"传\s*唤\s*事\s*由[：:\s]*([^\r\n]{2,30})")
+_CAUSE_OF_ACTION_RE = re.compile(r"案\s*由[：:\s]*([^\r\n]{2,40})")
+_SUMMONED_PARTY_RE = re.compile(r"被\s*传\s*唤\s*人[：:\s]*([^\r\n]{2,40})")
 
 _MANUAL_HINTS_MAP = {
     "人脸": "平台要求人脸识别核验，已转人工下载",
@@ -127,6 +130,9 @@ def _extract_court_fields_from_text(
         "case_no": None,
         "hearing_time": None,
         "hearing_location": None,
+        "summons_reason": None,
+        "cause_of_action": None,
+        "summoned_party": None,
         "authority_specified_days": None,
         "judge_name": None,
         "clerk_name": None,
@@ -206,13 +212,31 @@ def _extract_court_fields_from_text(
         if m_clerk:
             doc_info["clerk_name"] = re.sub(r"[ \t]+", "", m_clerk.group(1))
 
+        m_reason = _SUMMONS_REASON_RE.search(text)
+        if m_reason:
+            doc_info["summons_reason"] = re.sub(r"[ \t]+", "", m_reason.group(1)).strip("。；;")
+
+        m_cause = _CAUSE_OF_ACTION_RE.search(text)
+        if m_cause:
+            doc_info["cause_of_action"] = re.sub(r"[ \t]+", "", m_cause.group(1)).strip("。；;")
+
+        m_party = _SUMMONED_PARTY_RE.search(text)
+        if m_party:
+            doc_info["summoned_party"] = re.sub(r"[ \t]+", "", m_party.group(1)).strip("。；;")
+
     return doc_info
 
 
 def _extract_pdf_text_sync(data: bytes, filename: str) -> str:
     try:
         with pdfplumber.open(io.BytesIO(data)) as pdf:
-            pages_text = [page.extract_text() or "" for page in pdf.pages[:3]]
+            total = len(pdf.pages)
+            # Read first 3 pages (header/case_no/parties) + last 2 pages (dispositive ruling/appeal clause/judge)
+            indices = list(range(min(3, total)))
+            for idx in range(max(0, total - 2), total):
+                if idx not in indices:
+                    indices.append(idx)
+            pages_text = [pdf.pages[i].extract_text() or "" for i in indices]
             return "\n".join(pages_text).strip()
     except Exception as exc:  # noqa: BLE001
         logger.debug("pdfplumber failed for %s: %s", filename, exc)
@@ -303,16 +327,22 @@ async def _stage_captured_docs(
         ext = Path(raw_name).suffix.lower()
         if ext not in _ALLOWED_DOC_EXTS:
             ext = ".pdf"
+        raw_title = raw_name.rsplit(".", 1)[0] or "送达文书"
+        doc_info: Optional[dict[str, Any]] = None
+        if ext == ".pdf":
+            doc_info = await parse_court_pdf_bytes_with_ocr(file_bytes, raw_name)
+        eff_case_no = case_number or (doc_info.get("case_no") if doc_info else None)
         filename = file_bridge.format_court_doc_filename(
             received_date=received_date,
-            case_number=case_number,
-            doc_title=raw_name.rsplit(".", 1)[0] or "送达文书",
+            case_number=eff_case_no,
+            doc_title=raw_title,
             ext=ext,
         )
         _, rel_path = file_bridge.save_staged_triage_file(batch_key, filename, file_bytes)
         staged_paths.append(rel_path)
-        if ext == ".pdf":
-            parsed_docs.append(await parse_court_pdf_bytes_with_ocr(file_bytes, filename))
+        if doc_info is not None:
+            doc_info["filename"] = filename
+            parsed_docs.append(doc_info)
     return staged_paths, parsed_docs
 
 
@@ -422,16 +452,21 @@ async def _tier1_fetch_zxfw(
         if len(content_bytes) < 64:
             continue
 
+        doc_info: Optional[dict[str, Any]] = None
+        if fmt.lower() == "pdf":
+            doc_info = await parse_court_pdf_bytes_with_ocr(content_bytes, f"{doc_title}.{fmt}")
+        eff_case_no = case_number or (doc_info.get("case_no") if doc_info else None)
         filename = file_bridge.format_court_doc_filename(
             received_date=received_date,
-            case_number=case_number,
+            case_number=eff_case_no,
             doc_title=doc_title,
             ext=f".{fmt}",
         )
         _, rel_path = file_bridge.save_staged_triage_file(batch_key, filename, content_bytes)
         staged_paths.append(rel_path)
-        if fmt.lower() == "pdf":
-            parsed_docs.append(await parse_court_pdf_bytes_with_ocr(content_bytes, filename))
+        if doc_info is not None:
+            doc_info["filename"] = filename
+            parsed_docs.append(doc_info)
 
     if not staged_paths:
         return None, "未能从送达平台下载有效文书文件", False

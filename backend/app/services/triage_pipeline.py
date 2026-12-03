@@ -403,6 +403,7 @@ def evaluate_and_apply_auto_triage(
         triage.extracted_payload = payload
         ev_date = _parse_event_date(payload.get("event_date")) if payload.get("event_date") else hearing_dt.date()
         doc_hint = payload.get("doc_title_hint") or "开庭通知"
+        summons_reason = str(payload.get("summons_reason") or "").strip() or "开庭审理"
         apply_triage_to_case(
             session,
             item=triage,
@@ -413,7 +414,7 @@ def evaluate_and_apply_auto_triage(
             event_date=ev_date,
             event_notes=f"自动归档：{doc_hint}",
             hearing_category="hearing",
-            hearing_title=f"{target_case.case_number or target_case.case_title} 开庭审理",
+            hearing_title=f"{target_case.case_number or target_case.case_title} {summons_reason}",
             hearing_start=hearing_dt,
             hearing_end=hearing_dt + timedelta(minutes=90),
             hearing_location=payload.get("hearing_location"),
@@ -799,6 +800,14 @@ def _merge_court_pdf_metadata(
             updated["hearing_time"] = doc["hearing_time"]
         if not updated.get("hearing_location") and doc.get("hearing_location"):
             updated["hearing_location"] = doc["hearing_location"]
+        if not updated.get("summons_reason") and doc.get("summons_reason"):
+            updated["summons_reason"] = doc["summons_reason"]
+        if not updated.get("cause_of_action") and doc.get("cause_of_action"):
+            updated["cause_of_action"] = doc["cause_of_action"]
+        if not updated.get("judge_name") and doc.get("judge_name"):
+            updated["judge_name"] = doc["judge_name"]
+        if not updated.get("clerk_name") and doc.get("clerk_name"):
+            updated["clerk_name"] = doc["clerk_name"]
         if doc.get("authority_specified_days") and not updated.get("authority_specified_days"):
             updated["authority_specified_days"] = doc["authority_specified_days"]
         if doc.get("doc_event_type"):

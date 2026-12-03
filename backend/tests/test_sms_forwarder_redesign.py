@@ -16,7 +16,7 @@ from sqlmodel import Session, select
 from app.config import get_settings
 from app.database import engine
 from app.main import app
-from app.models.entities import AuditLog, InboxTriageItem, ReminderDelivery, SmsInbound, User
+from app.models.entities import AuditLog, CaseCategory, InboxTriageItem, ReminderDelivery, SmsInbound, User
 from app.services import court_fetcher
 from app.services.court_fetcher import _extract_court_fields_from_text
 from app.services.sms_normalizer import normalize_sms_request
@@ -27,6 +27,7 @@ from app.services.sms_parser import (
     parse_sms_regex,
     parse_sms_with_optional_llm,
 )
+from app.services.triage_archiver import infer_procedure_subtype_from_case_number
 
 
 @pytest.fixture
@@ -505,8 +506,16 @@ def test_spaced_court_summons_pdf_extracts_case_no_time_location_and_names() -> 
     assert info["case_no"] == "（2026）沪01民终25760号"
     assert info["hearing_time"] == "2027-01-14T10:00:00+08:00"
     assert info["hearing_location"] == "虹桥路1200号第二十八法庭(九楼)"
+    assert info["summons_reason"] == "庭询谈话"
+    assert info["cause_of_action"] == "合伙合同纠纷"
+    assert info["summoned_party"] == "王静"
     assert info["judge_name"] == "庞建新"
     assert info["clerk_name"] == "张庆"
+
+    assert infer_procedure_subtype_from_case_number(CaseCategory.CIVIL, "（2026）沪01民终25760号") == "二审"
+    assert infer_procedure_subtype_from_case_number(CaseCategory.CIVIL, "（2026）沪01民再12号") == "再审"
+    assert infer_procedure_subtype_from_case_number(CaseCategory.CRIMINAL, "（2026）沪01刑终5号") == "刑事二审"
+    assert infer_procedure_subtype_from_case_number(CaseCategory.ADMINISTRATIVE, "（2026）沪01行终3号") == "行政二审"
 
     sms_parsed = parse_sms_regex("【上海一中院】案号 （2026）沪 01 民终 25760 号，应到时间 2027 年 01 月 14 日 10：00 开庭。")
     assert sms_parsed["case_number"] == "（2026）沪01民终25760号"

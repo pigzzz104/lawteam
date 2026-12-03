@@ -103,6 +103,36 @@ def find_global_cases_by_number(session: Session, case_number: str) -> list[Case
     ]
 
 
+def infer_procedure_subtype_from_case_number(
+    case_cat: CaseCategory, case_number: Optional[str]
+) -> Optional[str]:
+    """Infer accurate procedural subtype (e.g. 二审/再审/刑事二审) from normalized case number."""
+    if not case_number:
+        return None
+    if case_cat == CaseCategory.CIVIL:
+        if "民终" in case_number:
+            return "二审"
+        if "民再" in case_number or "民申" in case_number:
+            return "再审"
+        if "民初" in case_number:
+            return "一审"
+    elif case_cat == CaseCategory.CRIMINAL:
+        if "刑终" in case_number:
+            return "刑事二审"
+        if "刑初" in case_number:
+            return "刑事一审"
+        if "检刑诉" in case_number or "检刑捕" in case_number:
+            return "审查起诉"
+    elif case_cat == CaseCategory.ADMINISTRATIVE:
+        if "行终" in case_number:
+            return "行政二审"
+        if "行复" in case_number or "复议" in case_number:
+            return "行政复议"
+        if "行初" in case_number:
+            return "行政一审"
+    return None
+
+
 def auto_create_case_for_triage(
     session: Session,
     *,
@@ -150,7 +180,10 @@ def auto_create_case_for_triage(
     except ValueError:
         case_cat = CaseCategory.CIVIL
 
-    subtype, stage = resolve_default_subtype_and_stage(case_cat)
+    inferred_subtype = infer_procedure_subtype_from_case_number(case_cat, case_number)
+    subtype, stage = resolve_default_subtype_and_stage(
+        case_cat, requested_subtype=inferred_subtype
+    )
     inv_meta = payload.get("invoice_meta") if isinstance(payload.get("invoice_meta"), dict) else {}
     client_raw = str(
         payload.get("client_name_guess")
@@ -159,12 +192,14 @@ def auto_create_case_for_triage(
         or ""
     ).strip()
     client_name = client_raw if len(client_raw) >= 2 else "待补充委托人"
+    cause_of_action = str(payload.get("cause_of_action") or "").strip()
     agency = str(payload.get("agency") or "").strip() or None
-    case_title = (
-        f"{case_number} {client_name}"
-        if client_name != "待补充委托人"
-        else f"{case_number} 待补充案件"
-    )
+    if client_name != "待补充委托人":
+        case_title = f"{case_number} {client_name}"
+    elif cause_of_action:
+        case_title = f"{case_number} {cause_of_action}"
+    else:
+        case_title = f"{case_number} 待补充案件"
 
     related_hint: Optional[dict[str, Any]] = None
     if client_name != "待补充委托人" and accessible_ids:
@@ -271,8 +306,9 @@ def build_confirm_kwargs_from_triage(
         "new_stage": None,
     }
     if hearing_dt is not None:
+        summons_reason = str(payload.get("summons_reason") or "").strip() or "开庭审理"
         kwargs["hearing_category"] = "hearing"
-        kwargs["hearing_title"] = f"{target_case.case_number or target_case.case_title} 开庭审理"
+        kwargs["hearing_title"] = f"{target_case.case_number or target_case.case_title} {summons_reason}"
         kwargs["hearing_start"] = hearing_dt
         kwargs["hearing_end"] = hearing_dt + timedelta(minutes=90)
         kwargs["hearing_location"] = payload.get("hearing_location")
