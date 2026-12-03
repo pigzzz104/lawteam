@@ -480,3 +480,37 @@ def test_civil_ruling_appealability_classification() -> None:
     assert classify_ruling_event_type("刑事裁定书 （2026）沪01刑初10号") == "ruling_served"
     assert classify_ruling_event_type("行政裁定书 （2026）沪01行初10号") == "ruling_served"
 
+
+def test_spaced_court_summons_pdf_extracts_case_no_time_location_and_names() -> None:
+    raw_pdf_text = (
+        "上海市第一中级人民法院\n"
+        "传 票\n"
+        "案号 （2026）沪 01 民终 25760 号\n"
+        "案由 合伙合同纠纷\n"
+        "被传唤人 王静\n"
+        "传唤事由 庭询谈话\n"
+        "应到时间 2027 年 01 月 14 日 10:00\n"
+        "应到处所 虹桥路 1200 号第二十八法庭(九楼)\n"
+        "审判长 庞建新\n"
+        "书记员 张 庆\n"
+    )
+    info = _extract_court_fields_from_text(
+        raw_pdf_text,
+        "2026-12-03_未立案_传票（王静）.pdf",
+        has_text=True,
+        is_scanned=False,
+    )
+    assert info["document_type"] == "传票"
+    assert info["doc_event_type"] == "hearing_scheduled"
+    assert info["case_no"] == "（2026）沪01民终25760号"
+    assert info["hearing_time"] == "2027-01-14T10:00:00+08:00"
+    assert info["hearing_location"] == "虹桥路1200号第二十八法庭(九楼)"
+    assert info["judge_name"] == "庞建新"
+    assert info["clerk_name"] == "张庆"
+
+    sms_parsed = parse_sms_regex("【上海一中院】案号 （2026）沪 01 民终 25760 号，应到时间 2027 年 01 月 14 日 10：00 开庭。")
+    assert sms_parsed["case_number"] == "（2026）沪01民终25760号"
+    assert sms_parsed["case_category_guess"] == "civil"
+    assert sms_parsed["hearing_time"] == "2027-01-14T10:00:00+08:00"
+
+

@@ -41,13 +41,17 @@ ZXFW_API_URL = "https://zxfw.court.gov.cn/yzw/yzw-zxfw-sdfw/api/v1/sdfw/getWsLis
 HBFY_API_URL = "http://dzsd.hbfy.gov.cn/delimobile/tDeliSms/findSmsInfo"
 
 _CASE_NO_RE = re.compile(
-    r"(?:(?:(?![的在查收收到代理案号文您你请])[\u4e00-\u9fa5]){1,6}(?:劳人仲|仲[案裁]?字?|案字))?[（(〔\[]\s*\d{4}\s*[）)\]〕]\s*[\u4e00-\u9fa5A-Za-z0-9]{1,14}第?\d+号?"
+    r"(?:(?:(?![的在查收收到代理案号文您你请])[\u4e00-\u9fa5]){1,6}(?:劳人仲|仲[案裁]?字?|案字))?"
+    r"[（(〔\[]\s*\d{4}\s*[）)\]〕][ \t]*"
+    r"(?:[\u4e00-\u9fa5A-Za-z0-9][ \t]*){1,16}第?[ \t]*\d+[ \t]*号"
 )
 _HEARING_TIME_RE = re.compile(
-    r"(?:定于|开庭时间|传唤时间|听证时间)[：:\s]*(\d{4}年\d{1,2}月\d{1,2}日\s*(?:上午|下午)?\s*\d{1,2}[时点:]\d{0,2}分?)"
+    r"(?:定于|开庭时间|传唤时间|听证时间|应到时间)[：:\s]*"
+    r"(\d{4}[ \t]*年[ \t]*\d{1,2}[ \t]*月[ \t]*\d{1,2}[ \t]*日[ \t]*(?:上午|下午)?[ \t]*\d{1,2}[ \t]*[时点:：][ \t]*\d{0,2}[ \t]*分?)"
 )
 _HEARING_LOC_RE = re.compile(
-    r"(?:(?:开庭|听证|庭审)?地点[：:\s]*|在(?:本院)?\s*)([\u4e00-\u9fa5A-Za-z0-9第\-]{2,35}(?:法庭|审判庭|调解室|仲裁庭))"
+    r"(?:(?:应到处所|开庭处所|(?:开庭|听证|庭审)?地点)[：:\s]*([^\r\n]{2,60})"
+    r"|在(?:本院)?[ \t]*([\u4e00-\u9fa5A-Za-z0-9第\-（）() ]{2,40}(?:法庭|审判庭|调解室|仲裁庭)))"
 )
 _SPECIFIED_DAYS_RE = re.compile(
     r"举证期限(?:为|不少于)?(?:自收到[\u4e00-\u9fa5]{0,18}?之?\s*日?\s*起)?\s*(\d{1,3})\s*[日天]"
@@ -66,8 +70,8 @@ _CN_NUM_VALUES = {
     "四十五": 45,
     "六十": 60,
 }
-_JUDGE_RE = re.compile(r"(?:审\s*判\s*员|审\s*判\s*长|承办法官)[：:\s]*([\u4e00-\u9fa5]{2,5})")
-_CLERK_RE = re.compile(r"书\s*记\s*员[：:\s]*([\u4e00-\u9fa5]{2,5})")
+_JUDGE_RE = re.compile(r"(?:审\s*判\s*员|审\s*判\s*长|承办法官)[：:\s]*([\u4e00-\u9fa5](?:[ \t]?[\u4e00-\u9fa5]){1,4})")
+_CLERK_RE = re.compile(r"书\s*记\s*员[：:\s]*([\u4e00-\u9fa5](?:[ \t]?[\u4e00-\u9fa5]){1,4})")
 
 _MANUAL_HINTS_MAP = {
     "人脸": "平台要求人脸识别核验，已转人工下载",
@@ -188,17 +192,19 @@ def _extract_court_fields_from_text(
 
         m_loc = _HEARING_LOC_RE.search(text)
         if m_loc:
-            doc_info["hearing_location"] = m_loc.group(1).strip()
+            raw_loc = (m_loc.group(1) or m_loc.group(2) or "").strip()
+            if raw_loc:
+                doc_info["hearing_location"] = re.sub(r"[ \t]+", "", raw_loc)
 
         doc_info["authority_specified_days"] = _extract_specified_days(text)
 
         m_judge = _JUDGE_RE.search(text)
         if m_judge:
-            doc_info["judge_name"] = m_judge.group(1).strip()
+            doc_info["judge_name"] = re.sub(r"[ \t]+", "", m_judge.group(1))
 
         m_clerk = _CLERK_RE.search(text)
         if m_clerk:
-            doc_info["clerk_name"] = m_clerk.group(1).strip()
+            doc_info["clerk_name"] = re.sub(r"[ \t]+", "", m_clerk.group(1))
 
     return doc_info
 

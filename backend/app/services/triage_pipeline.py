@@ -791,6 +791,10 @@ def _merge_court_pdf_metadata(
     for doc in parsed_docs:
         if not updated.get("case_number") and doc.get("case_no"):
             updated["case_number"] = doc["case_no"]
+        if not updated.get("case_category_guess") and updated.get("case_number"):
+            inferred_cat = parse_sms_regex(str(updated["case_number"])).get("case_category_guess")
+            if inferred_cat:
+                updated["case_category_guess"] = inferred_cat
         if not updated.get("hearing_time") and doc.get("hearing_time"):
             updated["hearing_time"] = doc["hearing_time"]
         if not updated.get("hearing_location") and doc.get("hearing_location"):

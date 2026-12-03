@@ -281,6 +281,8 @@ export const EVENT_TYPE_PRESETS: Array<{ value: string; label: string; categorie
 ];
 
 export const EVENT_TYPE_LABELS: Record<string, string> = {
+  hearing_scheduled: "开庭 / 传唤",
+  document_served: "程序文书送达",
   judgment_served: "判决书送达",
   ruling_served: "可上诉裁定送达",
   pleading_served: "起诉状/申请书副本送达",
