@@ -272,8 +272,13 @@ export function PersonalSettings() {
     enabled: activeTab === "deliveries",
   });
 
+  const isLoopbackHost = /^(127\.0\.0\.1|localhost|\[::1\])$/i.test(window.location.hostname);
+  const webhookOrigin =
+    isLoopbackHost && user?.sms_webhook_base_url
+      ? user.sms_webhook_base_url.replace(/\/+$/, "")
+      : window.location.origin;
   const webhookUrl = user
-    ? `${window.location.origin}/api/webhooks/sms/${user.sms_webhook_token}`
+    ? `${webhookOrigin}/api/webhooks/sms/${user.sms_webhook_token}`
     : "";
 
   const copyText = async (key: string, text: string) => {

@@ -252,6 +252,10 @@ fi
 echo "[4/5] 启动后端服务 (http://$DISPLAY_HOST:$BACKEND_PORT)..."
 (
   cd "$BACKEND_DIR"
+  if [[ "$LAN_MODE" -eq 1 && -n "$LAN_IP" ]]; then
+    export FRONTEND_BASE_URL="http://$LAN_IP:$FRONTEND_PORT"
+    export PUBLIC_API_URL="http://$LAN_IP:$BACKEND_PORT"
+  fi
   exec .venv/bin/uvicorn app.main:app --host "$BIND_HOST" --port "$BACKEND_PORT"
 ) >"$LOG_DIR/backend.log" 2>&1 &
 BACKEND_PID=$!

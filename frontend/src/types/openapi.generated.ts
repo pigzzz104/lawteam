@@ -2469,6 +2469,8 @@ export interface components {
             phone_os: string;
             /** Sms Filter Regex */
             sms_filter_regex: string;
+            /** Sms Webhook Base Url */
+            sms_webhook_base_url?: string | null;
             /** Sms Webhook Token */
             sms_webhook_token: string;
             system_role: components["schemas"]["SystemRole"];

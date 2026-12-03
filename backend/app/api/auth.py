@@ -3,6 +3,7 @@ from __future__ import annotations
 import secrets
 from datetime import datetime
 from typing import Optional
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
@@ -45,6 +46,7 @@ class UserSelfRead(BaseModel):
     sms_webhook_token: str
     has_sms_webhook_secret: bool
     sms_filter_regex: str
+    sms_webhook_base_url: Optional[str] = None
     ics_feed_token: str
     default_deadline_offsets_days: list[int]
     default_schedule_offsets_minutes: list[int]
@@ -75,6 +77,18 @@ class UserSelfUpdate(BaseModel):
     rotate_ics_token: bool = False
 
 
+def _resolve_non_loopback_webhook_base_url() -> Optional[str]:
+    settings = get_settings()
+    for raw in (settings.frontend_base_url, settings.public_api_url):
+        cleaned = (raw or "").strip().rstrip("/")
+        if not cleaned:
+            continue
+        host = (urlparse(cleaned).hostname or "").lower()
+        if host and host not in ("127.0.0.1", "localhost", "::1"):
+            return cleaned
+    return None
+
+
 def serialize_user_self(user: User) -> UserSelfRead:
     assert user.id is not None
     eff_fetch_mode = user.court_auto_fetch_mode or get_settings().court_auto_fetch_mode
@@ -94,6 +108,7 @@ def serialize_user_self(user: User) -> UserSelfRead:
         sms_webhook_token=user.sms_webhook_token,
         has_sms_webhook_secret=bool(user.sms_webhook_secret),
         sms_filter_regex=build_sms_forward_filter_regex(),
+        sms_webhook_base_url=_resolve_non_loopback_webhook_base_url(),
         ics_feed_token=user.ics_feed_token,
         default_deadline_offsets_days=list(user.default_deadline_offsets_days or []),
         default_schedule_offsets_minutes=list(user.default_schedule_offsets_minutes or []),
