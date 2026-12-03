@@ -1,5 +1,5 @@
 import { Check } from "lucide-react";
-import type { ReactNode } from "react";
+import { useRef, type KeyboardEvent, type ReactNode } from "react";
 
 export interface MdSegmentOption<T extends string> {
   value: T;
@@ -13,6 +13,7 @@ interface MdSegmentedButtonProps<T extends string> {
   onChange: (value: T) => void;
   options: Array<MdSegmentOption<T>>;
   ariaLabel?: string;
+  mode?: "radio" | "tabs";
   showCheckIcon?: boolean;
   fullWidth?: boolean;
   className?: string;
@@ -23,26 +24,52 @@ export function MdSegmentedButton<T extends string>({
   onChange,
   options,
   ariaLabel,
+  mode = "radio",
   showCheckIcon = false,
   fullWidth = false,
   className = "",
 }: MdSegmentedButtonProps<T>) {
+  const btnRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const isTabs = mode === "tabs";
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLButtonElement>, idx: number) => {
+    let nextIdx = -1;
+    if (e.key === "ArrowRight") nextIdx = (idx + 1) % options.length;
+    else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + options.length) % options.length;
+    else if (e.key === "Home") nextIdx = 0;
+    else if (e.key === "End") nextIdx = options.length - 1;
+    if (nextIdx < 0) return;
+    e.preventDefault();
+    const target = options[nextIdx];
+    if (target) {
+      onChange(target.value);
+      btnRefs.current[nextIdx]?.focus();
+      btnRefs.current[nextIdx]?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  };
+
   return (
     <div
-      role="tablist"
+      role={isTabs ? "tablist" : "radiogroup"}
       aria-label={ariaLabel}
       className={`lt-segmented ${fullWidth ? "w-full justify-between" : ""} ${className}`}
     >
-      {options.map((opt) => {
+      {options.map((opt, idx) => {
         const active = opt.value === value;
         return (
           <button
             key={opt.value}
+            ref={(el) => {
+              btnRefs.current[idx] = el;
+            }}
             type="button"
-            role="tab"
-            aria-selected={active}
+            role={isTabs ? "tab" : "radio"}
+            aria-selected={isTabs ? active : undefined}
+            aria-checked={isTabs ? undefined : active}
+            tabIndex={active ? 0 : -1}
+            onKeyDown={(e) => handleKeyDown(e, idx)}
             onClick={() => onChange(opt.value)}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all ${
+            className={`inline-flex min-h-7 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1 text-xs font-semibold transition-colors ${
               fullWidth ? "flex-1" : ""
             } ${
               active
@@ -54,9 +81,9 @@ export function MdSegmentedButton<T extends string>({
             <span>{opt.label}</span>
             {opt.count !== undefined && (
               <span
-                className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular-nums ${
                   active
-                    ? "bg-surface-lowest/80 text-[var(--md-sys-color-on-secondary-container)]"
+                    ? "bg-surface-lowest/85 text-[var(--md-sys-color-on-secondary-container)]"
                     : "bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]"
                 }`}
               >

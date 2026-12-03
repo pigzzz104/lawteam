@@ -21,12 +21,14 @@ export function MdSwitch({
   ariaLabel,
   className = "",
 }: MdSwitchProps) {
+  const autoSwitchId = useId();
+  const switchId = id ?? autoSwitchId;
   const autoLabelId = useId();
   const labelId = !ariaLabel && label ? autoLabelId : undefined;
 
   const toggleButton = (
     <button
-      id={id}
+      id={switchId}
       type="button"
       role="switch"
       aria-checked={checked}
@@ -44,7 +46,7 @@ export function MdSwitch({
     >
       <span
         aria-hidden="true"
-        className={`pointer-events-none inline-block rounded-full transition-all duration-200 ${
+        className={`pointer-events-none inline-block rounded-full transition-[transform,width,height,background-color] duration-200 ${
           checked
             ? "h-5 w-5 translate-x-[22px] bg-[var(--md-sys-color-on-primary)] shadow-sm"
             : "h-4 w-4 translate-x-1 bg-[var(--md-sys-color-outline)]"
@@ -58,25 +60,23 @@ export function MdSwitch({
   }
 
   return (
-    <div
-      className={`flex items-center justify-between gap-3 ${className}`}
-      onClick={() => {
-        if (!disabled) onChange(!checked);
-      }}
-    >
-      <div className="min-w-0 flex-1 cursor-pointer select-none">
+    <div className={`flex items-center justify-between gap-3 ${className}`}>
+      <label
+        htmlFor={switchId}
+        className={`min-w-0 flex-1 select-none ${disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}
+      >
         {label && (
-          <div id={labelId} className="text-sm font-medium text-[var(--md-sys-color-on-surface)]">
+          <span id={labelId} className="block text-sm font-medium text-[var(--md-sys-color-on-surface)]">
             {label}
-          </div>
+          </span>
         )}
         {description && (
-          <div className="mt-0.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+          <span className="mt-0.5 block text-xs text-[var(--md-sys-color-on-surface-variant)]">
             {description}
-          </div>
+          </span>
         )}
-      </div>
-      <div onClick={(e) => e.stopPropagation()}>{toggleButton}</div>
+      </label>
+      {toggleButton}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   Briefcase,
@@ -10,22 +10,37 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Scale,
-  ShieldCheck,
   SlidersHorizontal,
   Users,
   X,
 } from "lucide-react";
 import { inboxApi } from "@/api/client";
 import { useAuth } from "@/context/AuthContext";
-import { NOTIFY_CHANNEL_META, SYSTEM_ROLE_LABELS } from "@/lib/domain";
+import { SYSTEM_ROLE_LABELS } from "@/lib/domain";
 import { closeDialogWithExitAnimation } from "@/lib/topLayer";
 import type { InboxTriageRead } from "@/types/api";
 
 const SIDEBAR_COLLAPSED_KEY = "lawteam_sidebar_collapsed";
 
+function getRoutePageTitle(pathname: string): string {
+  if (pathname.startsWith("/calendar")) return "日程日历";
+  if (pathname.startsWith("/cases/")) return "案件详情";
+  if (pathname.startsWith("/cases")) return "案件管理";
+  if (pathname.startsWith("/inbox")) return "收件箱";
+  if (pathname.startsWith("/rules")) return "期限规则";
+  if (pathname.startsWith("/settings")) return "个人设置";
+  if (pathname.startsWith("/team")) return "团队成员";
+  return "律所协同工作台";
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
+  const { pathname } = useLocation();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  useEffect(() => {
+    document.title = `${getRoutePageTitle(pathname)} · LawTeam-OS`;
+  }, [pathname]);
   const [desktopCollapsed, setDesktopCollapsed] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1";
@@ -256,26 +271,14 @@ export function AppShell({ children }: { children: ReactNode }) {
             )}
           </div>
 
-          {!compact && (
-            <div className="rounded-2xl bg-[var(--md-sys-color-surface-container)] px-3 py-2 text-xs text-[var(--md-sys-color-on-surface-variant)] space-y-0.5 lt-sidebar-label">
-              <p className="flex items-center gap-1.5 text-[var(--md-sys-color-tertiary)] font-semibold">
-                <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>推送：{NOTIFY_CHANNEL_META[user.notify_channel]?.badge ?? user.notify_channel}</span>
-              </p>
-              <p className="truncate">
-                尾号：{user.phone_last4 ? `手机 *${user.phone_last4}` : "未设置手机尾号"}
-              </p>
-            </div>
-          )}
-
           <button
             type="button"
             onClick={logout}
             title={compact ? "退出登录" : undefined}
             aria-label={compact ? "退出登录" : undefined}
-            className="lt-btn-secondary w-full py-2"
+            className={`lt-btn-text w-full ${compact ? "px-0 justify-center" : "justify-start px-3"}`}
           >
-            <LogOut className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
             {!compact && <span>退出登录</span>}
           </button>
         </div>
@@ -317,21 +320,32 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex items-center justify-between border-b border-border/75 bg-surface-low/95 backdrop-blur px-4 py-3 lg:hidden">
+        <header className="sticky top-0 z-20 flex items-center justify-between border-b border-border/75 bg-surface-low/95 backdrop-blur px-3 py-2 lg:hidden">
           <button
             type="button"
             aria-expanded={mobileNavOpen}
             aria-controls={mobileDrawerId}
+            aria-label="打开导航菜单"
             onClick={() => setMobileNavOpen(true)}
-            className="lt-btn-secondary py-1.5 px-3"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface)] transition-colors hover:bg-[var(--md-sys-color-surface-container)]"
           >
-            <Menu className="h-4 w-4" aria-hidden="true" />
-            <span>菜单</span>
+            <Menu className="h-5 w-5" aria-hidden="true" />
           </button>
           <span className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">LawTeam-OS</span>
-          <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
-            {user?.full_name}
-          </span>
+          <div className="flex items-center gap-1.5 pr-1">
+            {user && (
+              <span
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
+                style={{ backgroundColor: user.calendar_color || "#1b56b3" }}
+                aria-hidden="true"
+              >
+                {user.full_name.slice(0, 1)}
+              </span>
+            )}
+            <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] max-w-[72px] truncate">
+              {user?.full_name}
+            </span>
+          </div>
         </header>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1600px] w-full mx-auto">

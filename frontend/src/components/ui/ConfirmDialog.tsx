@@ -47,12 +47,13 @@ export function ConfirmDialog({
           </p>
         </div>
 
-        <div className="flex items-center justify-end gap-2 pt-2">
+        <div className="flex items-center justify-end gap-2 pt-3 border-t border-border/50">
           <button
             type="button"
+            autoFocus
             disabled={loading}
             onClick={onClose}
-            className="lt-btn-secondary"
+            className="lt-btn-text"
           >
             {cancelLabel}
           </button>

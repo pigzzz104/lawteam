@@ -41,6 +41,13 @@
     --md-sys-color-on-error-container: #410e0b;
     --md-sys-color-on-error-container-rgb: 65 14 11;
 
+    --md-sys-color-warning-container: #fef1d6;
+    --md-sys-color-warning-container-rgb: 254 241 214;
+    --md-sys-color-on-warning-container: #7a4b00;
+    --md-sys-color-on-warning-container-rgb: 122 75 0;
+    --md-sys-color-warning-outline: #f0cf85;
+    --md-sys-color-warning-outline-rgb: 240 207 133;
+
     --md-sys-color-surface: #f7f9fc;
     --md-sys-color-surface-rgb: 247 249 252;
     --md-sys-color-surface-container-lowest: #ffffff;
@@ -122,30 +129,29 @@
   }
 
   .lt-btn-primary {
-    @apply inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-55;
+    @apply inline-flex min-h-9 items-center justify-center gap-1.5 px-4 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-55;
     border-radius: var(--md-sys-shape-corner-full);
+    border: 1px solid transparent;
     background-color: var(--md-sys-color-primary);
     color: var(--md-sys-color-on-primary);
-    box-shadow: 0 1px 2px rgb(27 86 179 / 0.24);
+    box-shadow: 0 1px 2px rgb(27 86 179 / 0.22);
     transition:
       background-color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard),
-      box-shadow var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard),
-      transform var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard);
+      box-shadow var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard);
   }
 
   .lt-btn-primary:hover:not(:disabled) {
     background-color: #16499a;
-    box-shadow: 0 2px 6px rgb(27 86 179 / 0.3);
+    box-shadow: 0 2px 6px rgb(27 86 179 / 0.28);
   }
 
   .lt-btn-accent {
-    @apply inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-55;
+    @apply inline-flex min-h-9 items-center justify-center gap-1.5 px-4 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-55;
     border-radius: var(--md-sys-shape-corner-full);
+    border: 1px solid transparent;
     background-color: var(--md-sys-color-secondary-container);
     color: var(--md-sys-color-on-secondary-container);
-    transition:
-      background-color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard),
-      transform var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard);
+    transition: background-color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard);
   }
 
   .lt-btn-accent:hover:not(:disabled) {
@@ -153,9 +159,9 @@
   }
 
   .lt-btn-secondary {
-    @apply inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-55;
+    @apply inline-flex min-h-9 items-center justify-center gap-1.5 px-4 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-55;
     border-radius: var(--md-sys-shape-corner-full);
-    border: 1px solid var(--md-sys-color-outline);
+    border: 1px solid var(--md-sys-color-outline-variant);
     background-color: var(--md-sys-color-surface-container-lowest);
     color: var(--md-sys-color-on-surface);
     transition:
@@ -164,11 +170,28 @@
   }
 
   .lt-btn-secondary:hover:not(:disabled) {
+    border-color: var(--md-sys-color-outline);
     background-color: var(--md-sys-color-surface-container-low);
   }
 
+  .lt-btn-text {
+    @apply inline-flex min-h-9 items-center justify-center gap-1.5 px-3 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-55;
+    border-radius: var(--md-sys-shape-corner-full);
+    border: 1px solid transparent;
+    background-color: transparent;
+    color: var(--md-sys-color-on-surface-variant);
+    transition:
+      background-color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard),
+      color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard);
+  }
+
+  .lt-btn-text:hover:not(:disabled) {
+    background-color: var(--md-sys-color-surface-container);
+    color: var(--md-sys-color-on-surface);
+  }
+
   .lt-btn-danger {
-    @apply inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-55;
+    @apply inline-flex min-h-9 items-center justify-center gap-1.5 px-4 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-55;
     border-radius: var(--md-sys-shape-corner-full);
     border: 1px solid #f2b8b5;
     background-color: var(--md-sys-color-error-container);
@@ -181,14 +204,22 @@
   }
 
   .lt-input {
-    @apply w-full px-3.5 py-2 text-sm placeholder:text-slate-400 focus:outline-none;
+    @apply w-full px-3.5 py-2 text-base sm:text-sm focus:outline-none;
     border-radius: var(--md-sys-shape-corner-sm);
-    border: 1px solid var(--md-sys-color-outline);
+    border: 1px solid var(--md-sys-color-outline-variant);
     background-color: var(--md-sys-color-surface-container-lowest);
     color: var(--md-sys-color-on-surface);
     transition:
       border-color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard),
       box-shadow var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard);
+  }
+
+  .lt-input::placeholder {
+    color: rgb(var(--md-sys-color-on-surface-variant-rgb) / 0.65);
+  }
+
+  .lt-input:hover:not(:disabled):not(:focus) {
+    border-color: var(--md-sys-color-outline);
   }
 
   .lt-input:focus {
@@ -197,13 +228,18 @@
   }
 
   .lt-segmented {
-    @apply inline-flex flex-wrap items-center gap-1 p-1;
+    @apply inline-flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto p-1;
     border-radius: var(--md-sys-shape-corner-full);
     background-color: var(--md-sys-color-surface-container);
+    scrollbar-width: none;
+  }
+
+  .lt-segmented::-webkit-scrollbar {
+    display: none;
   }
 
   .lt-chip {
-    @apply inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold;
+    @apply inline-flex min-h-8 items-center gap-1.5 px-3 py-1 text-xs font-semibold whitespace-nowrap;
     border-radius: var(--md-sys-shape-corner-full);
     border: 1px solid var(--md-sys-color-outline-variant);
     background-color: var(--md-sys-color-surface-container-lowest);
@@ -234,7 +270,15 @@
     border: 1px solid #a7dfca;
     background-color: #e4f6ee;
     color: #0b4a36;
-    @apply px-4 py-3 text-xs font-medium;
+    @apply px-4 py-3 text-sm font-medium;
+  }
+
+  .lt-alert-warning {
+    border-radius: var(--md-sys-shape-corner-md);
+    border: 1px solid var(--md-sys-color-warning-outline);
+    background-color: var(--md-sys-color-warning-container);
+    color: var(--md-sys-color-on-warning-container);
+    @apply px-4 py-3 text-sm font-medium;
   }
 
   .lt-alert-error {
@@ -242,7 +286,24 @@
     border: 1px solid #f2b8b5;
     background-color: var(--md-sys-color-error-container);
     color: var(--md-sys-color-on-error-container);
-    @apply px-4 py-3 text-xs font-medium;
+    @apply px-4 py-3 text-sm font-medium;
+  }
+
+  /* Native <dialog> base box inside @layer components so Tailwind max-w-* utilities win cleanly */
+  dialog.lt-modal {
+    overscroll-behavior: contain;
+    margin: auto;
+    max-inline-size: calc(100vw - 2rem);
+    max-block-size: calc(100dvh - 2rem);
+    border-radius: var(--md-sys-shape-corner-xl);
+    border: 1px solid color-mix(in oklab, var(--md-sys-color-outline-variant) 85%, transparent);
+    background-color: var(--md-sys-color-surface-container-lowest);
+    color: var(--md-sys-color-on-surface);
+    opacity: 0;
+    transition-property: opacity, transform, display, overlay;
+    transition-duration: 0.24s;
+    transition-timing-function: var(--md-sys-motion-easing-emphasized);
+    transition-behavior: allow-discrete;
   }
 }
 
@@ -261,27 +322,19 @@
 
 @media (prefers-reduced-motion: reduce) {
   .lt-sidebar,
-  .lt-sidebar-label {
-    transition-duration: 0.01ms;
+  .lt-sidebar-label,
+  .lt-btn-primary,
+  .lt-btn-accent,
+  .lt-btn-secondary,
+  .lt-btn-text,
+  .lt-btn-danger,
+  .lt-chip,
+  .lt-input {
+    transition-duration: 0.01ms !important;
   }
 }
 
 /* Native <dialog> modal backdrop, scroll containment & top-layer entry/exit animation */
-dialog.lt-modal {
-  overscroll-behavior: contain;
-  margin: auto;
-  max-inline-size: calc(100vw - 2rem);
-  max-block-size: calc(100dvh - 2rem);
-  border-radius: var(--md-sys-shape-corner-xl);
-  border: 1px solid color-mix(in oklab, var(--md-sys-color-outline-variant) 85%, transparent);
-  background-color: var(--md-sys-color-surface-container-lowest);
-  color: var(--md-sys-color-on-surface);
-  opacity: 0;
-  transition-property: opacity, transform, display, overlay;
-  transition-duration: 0.24s;
-  transition-timing-function: var(--md-sys-motion-easing-emphasized);
-  transition-behavior: allow-discrete;
-}
 
 @media (prefers-reduced-motion: no-preference) {
   dialog.lt-modal {
@@ -488,17 +541,42 @@ dialog.lt-drawer:is([open]):where(:not([data-closing])) .lt-drawer-sheet {
   font-variant-numeric: tabular-nums;
 }
 
-.fc .fc-button {
-  font-size: 0.75rem;
-  font-weight: 600;
-  padding: 0.4375rem 0.875rem;
+.fc .fc-button-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem;
   border-radius: var(--md-sys-shape-corner-full);
-  color: var(--md-sys-color-on-secondary-container);
+  background-color: var(--md-sys-color-surface-container);
+}
+
+.fc .fc-button {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 0.375rem 0.875rem;
+  border-radius: var(--md-sys-shape-corner-full) !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  background-color: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.fc .fc-button:hover:not(:disabled) {
+  background-color: var(--md-sys-color-surface-container-low);
+  color: var(--md-sys-color-on-surface);
+}
+
+.fc .fc-today-button {
+  background-color: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
 }
 
 .fc .fc-button-primary.fc-button-active,
 .fc .fc-button-primary:not(:disabled).fc-button-active {
-  color: var(--md-sys-color-on-primary);
+  background-color: var(--md-sys-color-secondary-container) !important;
+  color: var(--md-sys-color-on-secondary-container) !important;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.08) !important;
 }
 
 .fc .fc-daygrid-event,
@@ -507,6 +585,13 @@ dialog.lt-drawer:is([open]):where(:not([data-closing])) .lt-drawer-sheet {
   padding: 2px 7px;
   font-weight: 500;
   cursor: pointer;
+}
+
+.fc .fc-daygrid-event .fc-event-title,
+.fc .fc-daygrid-event .fc-event-main-frame {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .fc-event-tentative {

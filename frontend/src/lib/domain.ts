@@ -116,42 +116,54 @@ export const NOTIFY_TARGET_LABELS: Record<NotifyTargetType, string> = {
 
 export const NOTIFY_CHANNEL_META: Record<
   NotifyChannel,
-  { label: string; badge: string; targetLabel: string; targetPlaceholder: string; hint: string }
+  {
+    label: string;
+    shortLabel: string;
+    badge: string;
+    targetLabel: string;
+    targetPlaceholder: string;
+    hint: string;
+  }
 > = {
   wecom: {
     label: "企业微信自建应用 / 微信插件",
-    badge: "官方企业号",
+    shortLabel: "企业微信",
+    badge: "企业微信",
     targetLabel: "企业微信 UserID",
     targetPlaceholder: "例如 zhang_partner（开启微信插件可同步到普通微信）",
     hint: "需管理员在系统配置企业微信应用凭据；开启企业微信“微信插件”后可直接在普通微信收消息。",
   },
   serverchan: {
-    label: "Server酱 Turbo（普通个人微信服务号推送）",
-    badge: "零封号风险",
+    label: "Server酱 Turbo（个人微信服务号推送）",
+    shortLabel: "Server酱",
+    badge: "个人微信",
     targetLabel: "Server酱 SendKey",
     targetPlaceholder: "例如 SCT123456T...",
     hint: "在 sct.ftqq.com 扫码绑定个人微信后复制 SendKey，提醒直接送达普通微信服务号。",
   },
   wxpusher: {
-    label: "WxPusher（普通个人微信订阅推送）",
-    badge: "零封号风险",
+    label: "WxPusher（个人微信订阅推送）",
+    shortLabel: "WxPusher",
+    badge: "个人微信",
     targetLabel: "WxPusher UID",
     targetPlaceholder: "例如 UID_xxxxxxxx",
     hint: "需管理员配置 WxPusher 应用后，微信扫码关注即可获取个人 UID。",
   },
   pushplus: {
-    label: "PushPlus（普通个人微信推送）",
-    badge: "零封号风险",
+    label: "PushPlus（个人微信推送）",
+    shortLabel: "PushPlus",
+    badge: "个人微信",
     targetLabel: "PushPlus Token",
     targetPlaceholder: "例如 32位个人 Token",
-    hint: "关注 PushPlus 微信公众号后复制个人 Token，支持 Markdown 到期卡片直达普通微信。",
+    hint: "关注 PushPlus 微信公众号后复制个人 Token，支持到期卡片直达普通微信。",
   },
   webhook: {
     label: "自定义 Webhook（钉钉 / 飞书 / 自建机器人）",
+    shortLabel: "Webhook",
     badge: "通用回调",
     targetLabel: "Webhook URL",
     targetPlaceholder: "https://...",
-    hint: "向目标 URL 发送包含 title、markdown 与 user 信息的 JSON POST 请求。",
+    hint: "向目标 URL 发送包含提醒标题与正文的 JSON POST 请求。",
   },
 };
 
@@ -173,7 +185,8 @@ export const TRIAGE_STATUS_META: Record<
 > = {
   pending: {
     label: "待分拣确认",
-    badgeClass: "bg-[#fef1d6] text-[#7a4b00] border-[#f6d48b]",
+    badgeClass:
+      "bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)] border-[var(--md-sys-color-warning-outline)]",
   },
   manual: {
     label: "需验证/人工取回",
@@ -270,7 +283,8 @@ export const DELIVERY_STATUS_META: Record<string, { label: string; badgeClass: s
   },
   pending: {
     label: "待投递",
-    badgeClass: "bg-[#fef1d6] text-[#7a4b00] border-[#f6d48b]",
+    badgeClass:
+      "bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)] border-[var(--md-sys-color-warning-outline)]",
   },
   failed: {
     label: "投递失败",

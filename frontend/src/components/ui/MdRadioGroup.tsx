@@ -1,4 +1,5 @@
 import { Check } from "lucide-react";
+import { useRef, type KeyboardEvent } from "react";
 
 export interface MdRadioOption<T extends string> {
   value: T;
@@ -26,6 +27,7 @@ export function MdRadioGroup<T extends string>({
   disabled = false,
   className = "",
 }: MdRadioGroupProps<T>) {
+  const btnRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const gridClass =
     columns === 3
       ? "grid-cols-1 sm:grid-cols-3"
@@ -33,23 +35,45 @@ export function MdRadioGroup<T extends string>({
         ? "grid-cols-1 sm:grid-cols-2"
         : "grid-cols-1";
 
+  const handleKeyDown = (e: KeyboardEvent<HTMLButtonElement>, idx: number) => {
+    if (disabled) return;
+    let nextIdx = -1;
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+      nextIdx = (idx + 1) % options.length;
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+      nextIdx = (idx - 1 + options.length) % options.length;
+    }
+    if (nextIdx < 0) return;
+    e.preventDefault();
+    const target = options[nextIdx];
+    if (target) {
+      onChange(target.value);
+      btnRefs.current[nextIdx]?.focus();
+    }
+  };
+
   return (
     <div
       role="radiogroup"
       aria-label={ariaLabel}
       className={`grid gap-2.5 ${gridClass} ${className}`}
     >
-      {options.map((opt) => {
+      {options.map((opt, idx) => {
         const selected = opt.value === value;
         return (
           <button
             key={opt.value}
+            ref={(el) => {
+              btnRefs.current[idx] = el;
+            }}
             type="button"
             role="radio"
             aria-checked={selected}
+            tabIndex={selected ? 0 : -1}
             disabled={disabled}
+            onKeyDown={(e) => handleKeyDown(e, idx)}
             onClick={() => onChange(opt.value)}
-            className={`flex items-start gap-3 rounded-[var(--md-sys-shape-corner-md)] border px-3.5 py-3 text-left transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--md-sys-color-primary)] disabled:cursor-not-allowed disabled:opacity-55 ${
+            className={`flex items-start gap-3 rounded-[var(--md-sys-shape-corner-md)] border px-3.5 py-3 text-left transition-[border-color,background-color,box-shadow] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--md-sys-color-primary)] disabled:cursor-not-allowed disabled:opacity-55 ${
               selected
                 ? "border-[var(--md-sys-color-primary)] bg-primary-container/45 shadow-sm"
                 : "border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] hover:bg-[var(--md-sys-color-surface-container-low)]"

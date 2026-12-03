@@ -263,7 +263,7 @@ export function TeamAdmin() {
                     </td>
                     <td className="px-4 py-3">
                       <p className="font-medium">
-                        {NOTIFY_CHANNEL_META[u.notify_channel]?.badge ?? u.notify_channel}
+                        {NOTIFY_CHANNEL_META[u.notify_channel]?.shortLabel ?? u.notify_channel}
                       </p>
                       <p className="text-[11px] font-mono text-[var(--md-sys-color-on-surface-variant)]">
                         {u.notify_channel === "wecom"

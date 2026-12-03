@@ -38,6 +38,11 @@ export default {
           container: "rgb(var(--md-sys-color-error-container-rgb) / <alpha-value>)",
           "on-container": "rgb(var(--md-sys-color-on-error-container-rgb) / <alpha-value>)",
         },
+        warning: {
+          container: "rgb(var(--md-sys-color-warning-container-rgb) / <alpha-value>)",
+          "on-container": "rgb(var(--md-sys-color-on-warning-container-rgb) / <alpha-value>)",
+          outline: "rgb(var(--md-sys-color-warning-outline-rgb) / <alpha-value>)",
+        },
         surface: {
           DEFAULT: "rgb(var(--md-sys-color-surface-rgb) / <alpha-value>)",
           lowest: "rgb(var(--md-sys-color-surface-container-lowest-rgb) / <alpha-value>)",
