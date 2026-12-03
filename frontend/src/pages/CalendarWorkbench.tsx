@@ -599,23 +599,24 @@ export function CalendarWorkbench() {
 
       <search className="lt-card p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] mr-1">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap [scrollbar-width:none]">
+            <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] mr-1 shrink-0">
               案种：
             </span>
             <button
               type="button"
               onClick={() => setCategoryFilter("")}
-              className={`lt-chip py-1 ${categoryFilter === "" ? "lt-chip-active" : ""}`}
+              className={`lt-chip ${categoryFilter === "" ? "lt-chip-active" : ""}`}
             >
-              全部案种
+              全部
             </button>
             {(Object.keys(CASE_CATEGORY_META) as CaseCategory[]).map((cat) => (
               <button
                 key={cat}
                 type="button"
+                title={CASE_CATEGORY_META[cat].label}
                 onClick={() => setCategoryFilter(cat)}
-                className={`lt-chip py-1 ${categoryFilter === cat ? "lt-chip-active" : ""}`}
+                className={`lt-chip ${categoryFilter === cat ? "lt-chip-active" : ""}`}
               >
                 {CASE_CATEGORY_META[cat].shortLabel}
               </button>
@@ -715,7 +716,7 @@ export function CalendarWorkbench() {
                     </span>
                   )}
                   {selectedEvent.is_manual_override && (
-                    <span className="rounded-full bg-[#fef1d6] px-2 py-0.5 text-xs font-medium text-[#7a4b00]">
+                    <span className="rounded-full bg-[var(--md-sys-color-warning-container)] px-2 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-warning-container)]">
                       人工覆写
                     </span>
                   )}
@@ -733,7 +734,7 @@ export function CalendarWorkbench() {
               <button
                 type="button"
                 onClick={() => setSelectedEvent(null)}
-                className="lt-btn-secondary py-1 px-2.5 text-xs shrink-0"
+                className="lt-btn-text min-h-8 px-2.5 text-xs shrink-0"
               >
                 收起
               </button>
@@ -807,7 +808,7 @@ export function CalendarWorkbench() {
             )}
 
             {selectedEvent.source_type === "triage_tentative" && (
-              <div className="space-y-2.5 rounded-[var(--md-sys-shape-corner-md)] border border-[#f6d48b] bg-[#fef1d6] p-3 text-xs text-[#7a4b00]">
+              <div className="space-y-2.5 lt-alert-warning text-xs">
                 <p>该事项来自收件箱待确认短信，确认入案后将转为正式日程或法定期限。</p>
                 <div className="flex flex-wrap items-center gap-2">
                   {selectedEvent.case_id && (
@@ -907,13 +908,18 @@ export function CalendarWorkbench() {
                       className="lt-input text-xs py-1.5"
                     />
                   </div>
-                  <button type="submit" disabled={updateDeadlineMut.isPending} className="lt-btn-primary w-full py-1.5">
+                  <button type="submit" disabled={updateDeadlineMut.isPending} className="lt-btn-accent w-full">
                     保存手动调整
                   </button>
                 </form>
 
                 <div className="lt-surface-tonal space-y-3 p-3">
-                  <p className="text-xs font-semibold">提醒范围 & 个人定点闹钟</p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold">提醒设置</p>
+                    <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+                      切换后即时生效
+                    </span>
+                  </div>
                   {isPrivateDeadlineCase ? (
                     <div className="rounded-[var(--md-sys-shape-corner-xs)] bg-[var(--md-sys-color-surface-container-lowest)] px-2.5 py-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">
                       接收范围：
@@ -1026,7 +1032,7 @@ export function CalendarWorkbench() {
                     className="space-y-2 border-t border-border/55 pt-2.5"
                   >
                     <label htmlFor="personal-alert-dt" className="block text-[11px]">
-                      个人定点提醒时间（北京时间）
+                      个人定点提醒时间
                     </label>
                     <div className="flex gap-1.5">
                       <input
@@ -1067,7 +1073,7 @@ export function CalendarWorkbench() {
                                   payload: { personal_custom_alerts: remaining },
                                 });
                               }}
-                              className="inline-flex h-5 w-5 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-error)]"
+                              className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-error)]"
                             >
                               <X className="h-3 w-3" aria-hidden="true" />
                             </button>
@@ -1327,7 +1333,7 @@ export function CalendarWorkbench() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="cal-sched-start" className="block text-xs font-semibold mb-1">
-                    开始时间（北京时间） *
+                    开始时间 *
                   </label>
                   <input
                     id="cal-sched-start"
@@ -1340,7 +1346,7 @@ export function CalendarWorkbench() {
                 </div>
                 <div>
                   <label htmlFor="cal-sched-end" className="block text-xs font-semibold mb-1">
-                    结束时间（北京时间） *
+                    结束时间 *
                   </label>
                   <input
                     id="cal-sched-end"
@@ -1424,8 +1430,8 @@ export function CalendarWorkbench() {
             </div>
           )}
 
-          <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={() => setCreateModalOpen(false)} className="lt-btn-secondary">
+          <div className="flex justify-end gap-2 pt-3 border-t border-border/50">
+            <button type="button" onClick={() => setCreateModalOpen(false)} className="lt-btn-text">
               取消
             </button>
             <button type="submit" disabled={createItemMut.isPending} className="lt-btn-primary">

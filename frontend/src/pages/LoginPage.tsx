@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, Eye, EyeOff, Scale, ShieldCheck } from "lucide-react";
+import { AlertTriangle, ChevronDown, Eye, EyeOff, Scale } from "lucide-react";
 import { ApiError, authApi } from "@/api/client";
 import { useAuth } from "@/context/AuthContext";
 
@@ -17,6 +17,10 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    document.title = "登录 · LawTeam-OS";
+  }, []);
 
   const healthQuery = useQuery({
     queryKey: ["health"],
@@ -68,20 +72,12 @@ export function LoginPage() {
               <p className="text-xs opacity-85">律所协同与期限管理</p>
             </div>
           </div>
-          <span
-            className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold ${
-              healthQuery.isSuccess
-                ? "bg-[#dcf5ec] text-[#0b5742]"
-                : healthQuery.isError
-                ? "bg-[#fde7e5] text-[#8c1d18]"
-                : "bg-[#fef0d1] text-[#764900]"
-            }`}
-          >
-            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>
-              {healthQuery.isSuccess ? "服务在线" : healthQuery.isError ? "服务离线" : "连接中"}
+          {healthQuery.isError && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--md-sys-color-error-container)] px-3 py-1 text-xs font-semibold text-[var(--md-sys-color-on-error-container)]">
+              <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>服务离线</span>
             </span>
-          </span>
+          )}
         </div>
 
         <div className="p-7 space-y-5">
@@ -91,7 +87,7 @@ export function LoginPage() {
                 htmlFor="login-username"
                 className="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]"
               >
-                账号用户名 <span aria-hidden="true" className="text-rose-600">*</span>
+                账号用户名 <span aria-hidden="true" className="text-[var(--md-sys-color-error)]">*</span>
               </label>
               <input
                 id="login-username"
@@ -117,7 +113,7 @@ export function LoginPage() {
                 htmlFor="login-password"
                 className="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]"
               >
-                登录密码 <span aria-hidden="true" className="text-rose-600">*</span>
+                登录密码 <span aria-hidden="true" className="text-[var(--md-sys-color-error)]">*</span>
               </label>
               <div className="relative">
                 <input
@@ -176,7 +172,7 @@ export function LoginPage() {
                     className="flex items-center justify-between rounded-2xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] px-3.5 py-2.5 text-left text-xs transition-colors hover:border-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-secondary-container)]"
                   >
                     <span className="font-semibold text-[var(--md-sys-color-on-surface)]">{acc.label}</span>
-                    <span className="font-mono text-[var(--md-sys-color-on-surface-variant)]">{acc.username}</span>
+                    <span className="text-[var(--md-sys-color-on-surface-variant)]">{acc.username}</span>
                   </button>
                 ))}
               </div>

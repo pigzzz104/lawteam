@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { casesApi, rulesApi, usersApi } from "@/api/client";
 import { ModalDialog } from "@/components/ModalDialog";
-import { CategoryBadge, CustodyBadge } from "@/components/StatusBadges";
+import { CustodyBadge } from "@/components/StatusBadges";
 import {
   MdCheckbox,
   MdRadioGroup,
@@ -162,7 +162,7 @@ export function CaseList() {
         <button
           type="button"
           onClick={openCreateModal}
-          className="lt-btn-primary px-5 py-2.5 text-sm"
+          className="lt-btn-primary"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
           <span>新建案件</span>
@@ -198,11 +198,11 @@ export function CaseList() {
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap [scrollbar-width:none]">
           <button
             type="button"
             onClick={() => setCategoryFilter("")}
-            className={`lt-chip py-1 ${categoryFilter === "" ? "lt-chip-active" : ""}`}
+            className={`lt-chip ${categoryFilter === "" ? "lt-chip-active" : ""}`}
           >
             全部{categoryFilter === "" && casesQuery.data ? ` (${casesQuery.data.length})` : ""}
           </button>
@@ -210,10 +210,11 @@ export function CaseList() {
             <button
               key={cat}
               type="button"
+              title={CASE_CATEGORY_META[cat].label}
               onClick={() => setCategoryFilter(cat)}
-              className={`lt-chip py-1 ${categoryFilter === cat ? "lt-chip-active" : ""}`}
+              className={`lt-chip ${categoryFilter === cat ? "lt-chip-active" : ""}`}
             >
-              {CASE_CATEGORY_META[cat].label}
+              {CASE_CATEGORY_META[cat].shortLabel}
               {categoryFilter === cat && casesQuery.data ? ` (${casesQuery.data.length})` : ""}
             </button>
           ))}
@@ -236,7 +237,7 @@ export function CaseList() {
           </button>
         </div>
       ) : filteredCases.length === 0 ? (
-        <div className="rounded-[20px] border border-dashed border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] p-12 text-center space-y-2">
+        <div className="lt-surface-tonal p-12 text-center space-y-2">
           <Briefcase
             className="h-8 w-8 text-[var(--md-sys-color-on-surface-variant)] mx-auto"
             aria-hidden="true"
@@ -254,30 +255,31 @@ export function CaseList() {
             <Link
               key={c.id}
               to={`/cases/${c.id}`}
-              className="group lt-card flex flex-col justify-between p-5 hover:border-[var(--md-sys-color-primary)] hover:shadow-md transition-all"
+              className="group lt-card flex flex-col justify-between p-5 hover:border-[var(--md-sys-color-primary)] hover:shadow-md transition-[border-color,box-shadow]"
             >
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <CategoryBadge category={c.case_category} />
-                    <span className="rounded-full border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] px-2.5 py-0.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                      {c.procedure_subtype}
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                    <span className="font-semibold text-[var(--md-sys-color-primary)]">
+                      {CASE_CATEGORY_META[c.case_category].label}
                     </span>
+                    <span aria-hidden="true">·</span>
+                    <span>{c.procedure_subtype}</span>
                     {c.visibility === "private" && (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container)] px-2.5 py-0.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--md-sys-color-surface-container)] px-2 py-0.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
                         <Lock className="h-3 w-3" aria-hidden="true" />
                         私密
                       </span>
                     )}
                     {c.is_archived && (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-high)] px-2.5 py-0.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--md-sys-color-surface-container-high)] px-2 py-0.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
                         <Archive className="h-3 w-3" aria-hidden="true" />
                         已归档
                       </span>
                     )}
                   </div>
                   {c.stale_warning && (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-[#f6d48b] bg-[#fef1d6] px-2.5 py-0.5 text-xs font-semibold text-[#7a4b00] shrink-0 tabular-nums">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[var(--md-sys-color-warning-outline)] bg-[var(--md-sys-color-warning-container)] px-2.5 py-0.5 text-xs font-semibold text-[var(--md-sys-color-on-warning-container)] shrink-0 tabular-nums">
                       <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                       停滞 {c.stage_days_elapsed} 天
                     </span>
@@ -288,31 +290,31 @@ export function CaseList() {
                   <h2 className="text-base font-bold text-[var(--md-sys-color-on-surface)] group-hover:text-[var(--md-sys-color-primary)] line-clamp-2">
                     {c.case_title}
                   </h2>
-                  <p className="mt-0.5 text-xs font-mono text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                  <p className="mt-0.5 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
                     {c.case_number || "未填写案号"}
                   </p>
                 </div>
 
-                <div className="space-y-1 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                <div className="space-y-1 text-sm text-[var(--md-sys-color-on-surface-variant)]">
                   <p>
-                    <span className="text-[var(--md-sys-color-on-surface-variant)]">委托人：</span>
+                    <span>委托人：</span>
                     <span className="font-semibold text-[var(--md-sys-color-on-surface)]">{c.client_name}</span>
                     {c.opponent_name ? (
-                      <span className="text-[var(--md-sys-color-on-surface-variant)]"> vs {c.opponent_name}</span>
+                      <span> vs {c.opponent_name}</span>
                     ) : null}
                   </p>
                   {c.handling_agency && (
-                    <p className="truncate">
-                      <span className="text-[var(--md-sys-color-on-surface-variant)]">办案机构：</span>
+                    <p className="truncate text-xs">
+                      <span>办案机构：</span>
                       {c.handling_agency}
                     </p>
                   )}
                 </div>
 
-                <div className="flex flex-wrap gap-1.5">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[var(--md-sys-color-primary-container)] px-2.5 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-primary-container)] tabular-nums">
-                    <Clock className="h-3 w-3" aria-hidden="true" />
-                    {c.current_stage}（{c.stage_days_elapsed}天）
+                <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                  <span className="inline-flex items-center gap-1 font-medium text-[var(--md-sys-color-on-surface)] tabular-nums">
+                    <Clock className="h-3.5 w-3.5 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
+                    {c.current_stage} · {c.stage_days_elapsed} 天
                   </span>
                   <CustodyBadge status={c.custody_status} place={c.custody_place} />
                 </div>
@@ -327,7 +329,7 @@ export function CaseList() {
                 </div>
                 <div className="flex items-center gap-2 shrink-0 tabular-nums">
                   {c.open_deadlines_count > 0 ? (
-                    <span className="rounded-full bg-[#fde7e5] px-2.5 py-0.5 font-semibold text-[#8c1d18] border border-[#f4b8b3]">
+                    <span className="rounded-full bg-[var(--md-sys-color-error-container)] px-2.5 py-0.5 font-semibold text-[var(--md-sys-color-on-error-container)] border border-error/25">
                       {c.open_deadlines_count} 项未办结
                       {c.next_deadline_date ? ` · ${c.next_deadline_date}` : ""}
                     </span>
@@ -365,7 +367,7 @@ export function CaseList() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="sm:col-span-2">
-              <label htmlFor="nc-title" className="block text-xs font-semibold text-slate-700 mb-1">
+              <label htmlFor="nc-title" className="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] mb-1">
                 案件名称 *
               </label>
               <input
@@ -403,7 +405,7 @@ export function CaseList() {
 
             <div>
               <label htmlFor="nc-number" className="block text-xs font-semibold mb-1">
-                案号（用于自动匹配短信）
+                案号
               </label>
               <input
                 id="nc-number"
@@ -592,7 +594,7 @@ export function CaseList() {
               onClick={() => setCreateMoreOpen((prev) => !prev)}
               className="flex w-full items-center justify-between px-3.5 py-2.5 text-xs font-semibold text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-low)]"
             >
-              <span>更多信息与成员分配（对方当事人、涉外、成员）</span>
+              <span>更多信息与成员分配</span>
               <span className="text-[var(--md-sys-color-on-surface-variant)]">
                 {createMoreOpen ? "收起" : "展开"}
               </span>
@@ -615,7 +617,7 @@ export function CaseList() {
                   </div>
                   <div>
                     <label htmlFor="nc-client-id" className="block text-xs font-semibold mb-1">
-                      当事人证件后4位（法院身份核验用）
+                      当事人证件后4位
                     </label>
                     <input
                       id="nc-client-id"
@@ -684,11 +686,11 @@ export function CaseList() {
             )}
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex justify-end gap-2 pt-3 border-t border-border/50">
             <button
               type="button"
               onClick={() => setCreateOpen(false)}
-              className="lt-btn-secondary"
+              className="lt-btn-text"
             >
               取消
             </button>

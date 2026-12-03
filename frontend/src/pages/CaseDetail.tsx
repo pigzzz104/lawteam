@@ -17,13 +17,15 @@ import {
   RotateCcw,
   Save,
   ShieldAlert,
+  Trash2,
   Upload,
   Users,
 } from "lucide-react";
 import { calendarApi, casesApi, rulesApi, usersApi } from "@/api/client";
 import { ModalDialog } from "@/components/ModalDialog";
-import { CategoryBadge, CustodyBadge, RiskBadge } from "@/components/StatusBadges";
+import { CustodyBadge, RiskBadge } from "@/components/StatusBadges";
 import {
+  ConfirmDialog,
   MdCheckbox,
   MdFileDropzone,
   MdRadioGroup,
@@ -294,6 +296,10 @@ export function CaseDetail() {
   const [draftMembers, setDraftMembers] = useState<Record<number, CaseMemberRole | "none">>({});
   const [membersDirty, setMembersDirty] = useState(false);
 
+  // Confirmations
+  const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
+  const [deleteSchedTarget, setDeleteSchedTarget] = useState<{ id: number; title: string } | null>(null);
+
   useEffect(() => {
     setActiveTab("events");
     setFeedback(null);
@@ -394,6 +400,7 @@ export function CaseDetail() {
       setCustodyError(null);
       setEditCaseOpen(false);
       setEditCaseError(null);
+      setArchiveConfirmOpen(false);
       setFeedback("案件信息已更新");
       setErrorMsg(null);
     },
@@ -546,6 +553,20 @@ export function CaseDetail() {
     onError: (err: Error) => setErrorMsg(err.message),
   });
 
+  const deleteSchedMut = useMutation({
+    mutationFn: (schedId: number) => calendarApi.deleteSchedule(schedId),
+    onSuccess: () => {
+      refreshCase();
+      setDeleteSchedTarget(null);
+      setErrorMsg(null);
+      setFeedback("日程已删除");
+    },
+    onError: (err: Error) => {
+      setDeleteSchedTarget(null);
+      setErrorMsg(err.message);
+    },
+  });
+
   const uploadMut = useMutation({
     mutationFn: () => {
       const file = uploadFiles[0];
@@ -667,61 +688,75 @@ export function CaseDetail() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+      <div className="flex items-center gap-2 text-sm text-[var(--md-sys-color-on-surface-variant)]">
         <Link
           to="/cases"
-          className="inline-flex items-center gap-1 hover:text-[var(--md-sys-color-on-surface)]"
+          className="inline-flex min-h-8 items-center gap-1 py-1 hover:text-[var(--md-sys-color-on-surface)]"
         >
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           <span>返回案件管理</span>
         </Link>
-        <span>/</span>
-        <span className="font-mono">{c.case_number || `案件#${c.id}`}</span>
+        <span aria-hidden="true">/</span>
+        <span className="tabular-nums">{c.case_number || `案件#${c.id}`}</span>
       </div>
 
       {/* Case Header Card */}
-      <section className="lt-card p-6 space-y-4">
+      <section className="lt-card p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <CategoryBadge category={c.case_category} />
-              <span className="rounded-full border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] px-2.5 py-0.5 text-xs font-medium">
-                {c.procedure_subtype}
-              </span>
-              {c.is_foreign_related && (
-                <span className="rounded-full border border-primary/30 bg-[var(--md-sys-color-primary-container)] px-2.5 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-primary-container)]">
-                  涉外案件
-                </span>
-              )}
-              {c.case_category === "criminal" && c.charge_name && (
-                <span className="rounded-full border border-secondary/30 bg-[var(--md-sys-color-secondary-container)] px-2.5 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-secondary-container)]">
-                  罪名：{c.charge_name}
-                </span>
-              )}
-              <CustodyBadge status={c.custody_status} place={c.custody_place} />
-              {detail.stale_warning && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-[#f6d48b] bg-[#fef1d6] px-2.5 py-0.5 text-xs font-semibold text-[#7a4b00] tabular-nums">
-                  <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                  当前阶段停留 {detail.stage_days_elapsed} 天
-                </span>
-              )}
-            </div>
+          <div className="space-y-2 min-w-0">
             <h1 className="text-2xl font-bold text-[var(--md-sys-color-on-surface)]">{c.case_title}</h1>
-            <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] font-mono tabular-nums">
-              {c.case_number || "暂无正式案号"}
-            </p>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[var(--md-sys-color-on-surface-variant)]">
+              <span className="font-semibold text-[var(--md-sys-color-primary)]">
+                {CASE_CATEGORY_META[c.case_category].label}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>{c.procedure_subtype}</span>
+              <span aria-hidden="true">·</span>
+              <span className="tabular-nums">{c.case_number || "暂无正式案号"}</span>
+            </div>
+            {(c.is_foreign_related ||
+              (c.case_category === "criminal" && c.charge_name) ||
+              c.custody_status ||
+              detail.stale_warning ||
+              c.is_archived) && (
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                {c.is_archived && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[var(--md-sys-color-surface-container-high)] px-2.5 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                    <Archive className="h-3 w-3" aria-hidden="true" />
+                    已归档
+                  </span>
+                )}
+                {c.is_foreign_related && (
+                  <span className="rounded-full bg-[var(--md-sys-color-primary-container)] px-2.5 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-primary-container)]">
+                    涉外案件
+                  </span>
+                )}
+                {c.case_category === "criminal" && c.charge_name && (
+                  <span className="rounded-full bg-[var(--md-sys-color-secondary-container)] px-2.5 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-secondary-container)]">
+                    罪名：{c.charge_name}
+                  </span>
+                )}
+                <CustodyBadge status={c.custody_status} place={c.custody_place} />
+                {detail.stale_warning && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[var(--md-sys-color-warning-outline)] bg-[var(--md-sys-color-warning-container)] px-2.5 py-0.5 text-xs font-semibold text-[var(--md-sys-color-on-warning-container)] tabular-nums">
+                    <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                    当前阶段停留 {detail.stage_days_elapsed} 天
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5">
-              <label htmlFor="case-stage-select" className="text-xs font-semibold">
-                当前阶段：
+            <div className="inline-flex items-center gap-2 rounded-full bg-[var(--md-sys-color-surface-container-low)] pl-3 pr-1 py-1">
+              <label htmlFor="case-stage-select" className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] shrink-0">
+                当前阶段
               </label>
               <MdSelect
                 id="case-stage-select"
                 value={c.current_stage}
                 onChange={(e) => updateCaseMut.mutate({ current_stage: e.target.value })}
-                className="py-1.5 text-xs font-semibold"
+                className="py-1 text-xs font-semibold rounded-full border-transparent bg-[var(--md-sys-color-surface-container-lowest)]"
               >
                 {!stageChoices.includes(c.current_stage) && (
                   <option value={c.current_stage}>{c.current_stage}</option>
@@ -734,7 +769,7 @@ export function CaseDetail() {
               </MdSelect>
             </div>
 
-            <button type="button" onClick={openEditCaseModal} className="lt-btn-secondary py-1.5">
+            <button type="button" onClick={openEditCaseModal} className="lt-btn-secondary">
               <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>编辑基础信息</span>
             </button>
@@ -748,7 +783,7 @@ export function CaseDetail() {
                   setCustodyError(null);
                   setCustodyEditOpen(true);
                 }}
-                className="lt-btn-danger py-1.5"
+                className="lt-btn-accent"
               >
                 更新羁押状态
               </button>
@@ -758,8 +793,8 @@ export function CaseDetail() {
               <button
                 type="button"
                 disabled={updateCaseMut.isPending}
-                onClick={() => updateCaseMut.mutate({ is_archived: !c.is_archived })}
-                className="lt-btn-secondary py-1.5"
+                onClick={() => setArchiveConfirmOpen(true)}
+                className="lt-btn-text"
               >
                 <Archive className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{c.is_archived ? "解除归档" : "结案归档"}</span>
@@ -768,25 +803,28 @@ export function CaseDetail() {
           </div>
         </div>
 
-        <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 border-t border-border/60 pt-4 text-xs">
+        <dl className="grid grid-cols-2 lg:grid-cols-4 gap-4 border-t border-border/60 pt-4 text-sm">
           <div>
-            <dt className="text-[var(--md-sys-color-on-surface-variant)]">委托人</dt>
+            <dt className="text-xs text-[var(--md-sys-color-on-surface-variant)]">委托人</dt>
             <dd className="mt-0.5 font-semibold">
               {c.client_name} {c.client_id_last4 ? `(*${c.client_id_last4})` : ""}
             </dd>
           </div>
           <div>
-            <dt className="text-[var(--md-sys-color-on-surface-variant)]">对方当事人</dt>
+            <dt className="text-xs text-[var(--md-sys-color-on-surface-variant)]">对方当事人</dt>
             <dd className="mt-0.5 font-medium">{c.opponent_name || "-"}</dd>
           </div>
           <div>
-            <dt className="text-[var(--md-sys-color-on-surface-variant)]">承办机关</dt>
+            <dt className="text-xs text-[var(--md-sys-color-on-surface-variant)]">承办机关</dt>
             <dd className="mt-0.5 font-medium">{c.handling_agency || "-"}</dd>
           </div>
           <div>
-            <dt className="text-[var(--md-sys-color-on-surface-variant)]">阶段停留时长</dt>
+            <dt className="text-xs text-[var(--md-sys-color-on-surface-variant)]">阶段停留时长</dt>
             <dd className="mt-0.5 font-medium tabular-nums">
-              {detail.stage_days_elapsed} 天（{formatShanghaiDateTime(c.stage_entered_at)}）
+              {detail.stage_days_elapsed} 天
+              <span className="ml-1 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                ({formatShanghaiDateTime(c.stage_entered_at)})
+              </span>
             </dd>
           </div>
         </dl>
@@ -803,33 +841,14 @@ export function CaseDetail() {
         </div>
       )}
 
-      {/* 6 Tabs */}
-      <div
-        className="flex overflow-x-auto whitespace-nowrap gap-1.5 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] p-1.5"
-        role="tablist"
-      >
-        {tabs.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === t.key}
-            onClick={() => setActiveTab(t.key)}
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
-              activeTab === t.key
-                ? "bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] shadow-sm"
-                : "text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-on-surface)]"
-            }`}
-          >
-            <span>{t.label}</span>
-            {t.count !== undefined && (
-              <span className="rounded-full bg-surface-lowest/85 px-2 py-0.5 text-[11px] tabular-nums">
-                {t.count}
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
+      {/* 6 Tabs (Unified MD3 Segmented Tabs) */}
+      <MdSegmentedButton<TabKey>
+        mode="tabs"
+        value={activeTab}
+        onChange={setActiveTab}
+        ariaLabel="案件详情分区"
+        options={tabs.map((t) => ({ value: t.key, label: t.label, count: t.count }))}
+      />
 
       {/* Tab 1: Procedural Events */}
       {activeTab === "events" && (
@@ -857,7 +876,7 @@ export function CaseDetail() {
                       {p.label}
                     </option>
                   ))}
-                  <option value="__custom__">自定义事件标识...</option>
+                  <option value="__custom__">其他程序事件...</option>
                 </MdSelect>
               </div>
 
@@ -966,7 +985,7 @@ export function CaseDetail() {
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold text-sm">{getEventTypeLabel(ev.event_type)}</span>
-                        <span className="rounded-full bg-[var(--md-sys-color-surface-container)] px-2.5 py-0.5 text-xs font-mono tabular-nums">
+                        <span className="rounded-full bg-[var(--md-sys-color-surface-container)] px-2.5 py-0.5 text-xs tabular-nums">
                           {ev.event_date}
                         </span>
                       </div>
@@ -980,9 +999,9 @@ export function CaseDetail() {
                       type="button"
                       disabled={recalcMut.isPending}
                       onClick={() => recalcMut.mutate(ev.id)}
-                      className="lt-btn-secondary py-1 px-3"
+                      className="lt-btn-text min-h-8 px-2.5 text-xs"
                     >
-                      <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>重算期限</span>
                     </button>
                   </div>
@@ -1048,7 +1067,7 @@ export function CaseDetail() {
                         {dl.title}
                       </span>
                       {dl.is_manual_override && (
-                        <span className="rounded-full bg-[#fef1d6] px-2 py-0.5 text-[11px] font-medium text-[#7a4b00]">
+                        <span className="rounded-full bg-[var(--md-sys-color-warning-container)] px-2 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-warning-container)]">
                           人工覆写
                         </span>
                       )}
@@ -1083,7 +1102,7 @@ export function CaseDetail() {
                         setOverrideDueDate(dl.due_date);
                         setOverrideReason(dl.override_reason || "");
                       }}
-                      className="lt-btn-secondary py-1.5 px-3"
+                      className="lt-btn-text"
                     >
                       调整到期日
                     </button>
@@ -1096,7 +1115,7 @@ export function CaseDetail() {
                           payload: { is_completed: !dl.is_completed },
                         })
                       }
-                      className={dl.is_completed ? "lt-btn-secondary py-1.5 px-3" : "lt-btn-primary py-1.5 px-3"}
+                      className={dl.is_completed ? "lt-btn-secondary" : "lt-btn-primary"}
                     >
                       {dl.is_completed ? (
                         <>
@@ -1173,7 +1192,7 @@ export function CaseDetail() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="cs-start" className="block text-xs font-semibold mb-1">
-                    开始时间（北京时间） *
+                    开始时间 *
                   </label>
                   <input
                     id="cs-start"
@@ -1186,7 +1205,7 @@ export function CaseDetail() {
                 </div>
                 <div>
                   <label htmlFor="cs-end" className="block text-xs font-semibold mb-1">
-                    结束时间（北京时间） *
+                    结束时间 *
                   </label>
                   <input
                     id="cs-end"
@@ -1246,14 +1265,25 @@ export function CaseDetail() {
                         {s.location ? ` · ${s.location}` : ""}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      disabled={toggleSchedMut.isPending}
-                      onClick={() => toggleSchedMut.mutate({ schedId: s.id, completed: !s.is_completed })}
-                      className="lt-btn-secondary py-1 px-3"
-                    >
-                      {s.is_completed ? "标为未完成" : "标为已完成"}
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={toggleSchedMut.isPending}
+                        onClick={() => toggleSchedMut.mutate({ schedId: s.id, completed: !s.is_completed })}
+                        className="lt-btn-text min-h-8 px-2.5 text-xs"
+                      >
+                        {s.is_completed ? "标为未完成" : "标为已完成"}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`删除日程 ${s.title}`}
+                        disabled={deleteSchedMut.isPending}
+                        onClick={() => setDeleteSchedTarget({ id: s.id, title: s.title })}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:bg-[var(--md-sys-color-error-container)] hover:text-[var(--md-sys-color-on-error-container)]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -1383,7 +1413,7 @@ export function CaseDetail() {
                 <span>办案组成员与督办角色</span>
               </h2>
               {c.visibility === "private" && (
-                <p className="mt-1 text-xs text-[#7a4b00]">
+                <p className="mt-1 text-xs text-[var(--md-sys-color-on-warning-container)]">
                   私密案件不开放协办成员挂载，仅办案人本人可见。
                 </p>
               )}
@@ -1440,7 +1470,7 @@ export function CaseDetail() {
                             className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
                               currentRole === r
                                 ? r === "supervisor"
-                                  ? "border-transparent bg-[var(--md-sys-color-error)] text-[var(--md-sys-color-on-error)]"
+                                  ? "border-transparent bg-[var(--md-sys-color-tertiary)] text-white"
                                   : r === "none"
                                     ? "border-transparent bg-[var(--md-sys-color-secondary)] text-[var(--md-sys-color-on-secondary)]"
                                     : "border-transparent bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]"
@@ -1485,19 +1515,20 @@ export function CaseDetail() {
             </p>
           ) : (
             <div tabIndex={0} role="region" aria-label="案件操作记录表" className="table-wrapper max-h-[520px]">
-              <table className="text-left text-xs">
-                <thead className="bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface-variant)]">
+              <table className="text-left text-sm">
+                <caption className="sr-only">案件操作记录表</caption>
+                <thead className="bg-[var(--md-sys-color-surface-container-low)] text-xs text-[var(--md-sys-color-on-surface-variant)]">
                   <tr>
-                    <th className="border-b border-[var(--md-sys-color-outline-variant)] px-3 py-2.5 font-semibold">
+                    <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-3 py-2.5 font-semibold">
                       时间
                     </th>
-                    <th className="border-b border-[var(--md-sys-color-outline-variant)] px-3 py-2.5 font-semibold">
+                    <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-3 py-2.5 font-semibold">
                       操作人
                     </th>
-                    <th className="border-b border-[var(--md-sys-color-outline-variant)] px-3 py-2.5 font-semibold">
+                    <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-3 py-2.5 font-semibold">
                       操作类型
                     </th>
-                    <th className="border-b border-[var(--md-sys-color-outline-variant)] px-3 py-2.5 font-semibold">
+                    <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-3 py-2.5 font-semibold">
                       详情
                     </th>
                   </tr>
@@ -1728,8 +1759,8 @@ export function CaseDetail() {
             </div>
           )}
 
-          <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={() => setEditCaseOpen(false)} className="lt-btn-secondary">
+          <div className="flex justify-end gap-2 pt-3 border-t border-border/50">
+            <button type="button" onClick={() => setEditCaseOpen(false)} className="lt-btn-text">
               取消
             </button>
             <button type="submit" disabled={updateCaseMut.isPending} className="lt-btn-primary">
@@ -1896,8 +1927,8 @@ export function CaseDetail() {
               label="遇法定节假日或周末自动顺延"
             />
           </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={() => setDlModalOpen(false)} className="lt-btn-secondary">
+          <div className="flex justify-end gap-2 pt-3 border-t border-border/50">
+            <button type="button" onClick={() => setDlModalOpen(false)} className="lt-btn-text">
               取消
             </button>
             <button type="submit" disabled={createCustomDlMut.isPending} className="lt-btn-primary">
@@ -1934,7 +1965,7 @@ export function CaseDetail() {
                 {overrideError}
               </div>
             )}
-            <div className="rounded-[var(--md-sys-shape-corner-md)] bg-[#fef1d6] border border-[#f6d48b] p-3 text-xs text-[#7a4b00] flex gap-2">
+            <div className="lt-alert-warning text-xs flex gap-2">
               <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>手动调整后将锁定该期限，后续重算不会覆盖您的日期。</span>
             </div>
@@ -1965,8 +1996,8 @@ export function CaseDetail() {
                 className="lt-input"
               />
             </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setOverrideTarget(null)} className="lt-btn-secondary">
+            <div className="flex justify-end gap-2 pt-3 border-t border-border/50">
+              <button type="button" onClick={() => setOverrideTarget(null)} className="lt-btn-text">
                 取消
               </button>
               <button type="submit" disabled={updateDeadlineMut.isPending} className="lt-btn-primary">
@@ -2027,16 +2058,43 @@ export function CaseDetail() {
               className="lt-input"
             />
           </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={() => setCustodyEditOpen(false)} className="lt-btn-secondary">
+          <div className="flex justify-end gap-2 pt-3 border-t border-border/50">
+            <button type="button" onClick={() => setCustodyEditOpen(false)} className="lt-btn-text">
               取消
             </button>
-            <button type="submit" disabled={updateCaseMut.isPending} className="lt-btn-danger">
+            <button type="submit" disabled={updateCaseMut.isPending} className="lt-btn-primary">
               {updateCaseMut.isPending ? "保存中..." : "保存羁押信息"}
             </button>
           </div>
         </form>
       </ModalDialog>
+
+      <ConfirmDialog
+        open={archiveConfirmOpen}
+        onClose={() => setArchiveConfirmOpen(false)}
+        onConfirm={() => updateCaseMut.mutate({ is_archived: !c.is_archived })}
+        loading={updateCaseMut.isPending}
+        title={c.is_archived ? "解除案件归档" : "结案归档"}
+        description={
+          c.is_archived
+            ? `确定将「${c.case_title}」重新恢复为在办案件吗？`
+            : `确定将「${c.case_title}」标记为结案归档吗？归档后默认不再出现在在办列表，后续可随时解除归档。`
+        }
+        confirmLabel={c.is_archived ? "确认恢复" : "确认归档"}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteSchedTarget)}
+        onClose={() => setDeleteSchedTarget(null)}
+        onConfirm={() => {
+          if (deleteSchedTarget) deleteSchedMut.mutate(deleteSchedTarget.id);
+        }}
+        loading={deleteSchedMut.isPending}
+        title="删除日程安排"
+        description={`确定删除日程「${deleteSchedTarget?.title ?? ""}」吗？删除后不可撤销。`}
+        confirmLabel="确认删除"
+        tone="danger"
+      />
     </div>
   );
 }

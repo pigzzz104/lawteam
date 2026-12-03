@@ -11,7 +11,6 @@ import {
   FileText,
   Inbox,
   KeyRound,
-  RefreshCw,
   RotateCcw,
   Search,
   Send,
@@ -663,6 +662,17 @@ export function InboxTriage() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={() => {
+              setSimError(null);
+              setSimOpen(true);
+            }}
+            className="lt-btn-text"
+          >
+            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>模拟短信接入</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setPolicyOpen(true)}
             className="lt-btn-secondary"
           >
@@ -675,28 +685,18 @@ export function InboxTriage() {
               setUploadError(null);
               setUploadOpen(true);
             }}
-            className="lt-btn-secondary"
+            className="lt-btn-primary"
           >
             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
             <span>手动上传文件</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setSimError(null);
-              setSimOpen(true);
-            }}
-            className="lt-btn-primary"
-          >
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>模拟短信接入</span>
           </button>
         </div>
       </div>
 
       {/* Status Filter Tabs & Search */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3">
         <MdSegmentedButton<InboxViewTab>
+          mode="tabs"
           value={viewTab}
           onChange={(nextTab) => {
             setViewTab(nextTab);
@@ -715,8 +715,8 @@ export function InboxTriage() {
           ]}
         />
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <div className="relative flex-1 sm:flex-initial">
             <Search
               aria-hidden="true"
               className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--md-sys-color-on-surface-variant)]"
@@ -727,7 +727,7 @@ export function InboxTriage() {
               onChange={(e) => setSearchKw(e.target.value)}
               placeholder="搜案号、文书名或短信内容..."
               aria-label="搜索收件箱"
-              className="lt-input pl-8 py-1.5 text-xs w-56"
+              className="lt-input pl-8 py-1.5 w-full sm:w-56"
             />
           </div>
 
@@ -777,7 +777,7 @@ export function InboxTriage() {
           </button>
         </div>
       ) : items.length === 0 ? (
-        <div className="lt-card p-12 text-center space-y-2 border-dashed">
+        <div className="lt-surface-tonal p-12 text-center space-y-2">
           <Inbox className="h-8 w-8 text-[var(--md-sys-color-on-surface-variant)] mx-auto" aria-hidden="true" />
           <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
             {viewTab === "needs_action" ? "当前没有待处理的短信或文书" : "当前分类下暂无记录"}
@@ -807,7 +807,7 @@ export function InboxTriage() {
                       }, 60);
                     }
                   }}
-                  className={`w-full text-left rounded-[var(--md-sys-shape-corner-lg)] border p-4 transition-all space-y-2 ${
+                  className={`w-full text-left rounded-[var(--md-sys-shape-corner-lg)] border p-4 transition-[border-color,background-color,box-shadow] space-y-2 ${
                     active
                       ? "border-[var(--md-sys-color-primary)] bg-primary-container/35 shadow-sm ring-1 ring-[var(--md-sys-color-primary)]"
                       : "border-border/80 bg-[var(--md-sys-color-surface-container-lowest)] hover:bg-[var(--md-sys-color-surface-container-low)]"
@@ -840,7 +840,9 @@ export function InboxTriage() {
                     {item.sms_content || (p.notes as string) || "手动上传文档"}
                   </p>
                   {item.triage_reason && (
-                    <p className="text-[11px] text-[#7a4b00] line-clamp-1">{item.triage_reason}</p>
+                    <p className="text-xs text-[var(--md-sys-color-on-warning-container)] line-clamp-1">
+                      {item.triage_reason}
+                    </p>
                   )}
                   <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
                     <span>接收：{item.owner_name}</span>
@@ -902,7 +904,7 @@ export function InboxTriage() {
 
               {selectedItem.triage_reason &&
                 (selectedItem.status === "pending" || selectedItem.status === "manual") && (
-                  <div className="rounded-[var(--md-sys-shape-corner-md)] border border-[#f6d48b] bg-[#fef1d6] px-3.5 py-2.5 text-xs text-[#7a4b00] flex items-start gap-2">
+                  <div className="lt-alert-warning text-xs flex items-start gap-2">
                     <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
                     <div>
                       <span className="font-semibold">人工处理原因：</span>
@@ -974,7 +976,7 @@ export function InboxTriage() {
                       <button
                         type="submit"
                         disabled={retryMut.isPending}
-                        className="lt-btn-danger py-1.5 px-3"
+                        className="lt-btn-accent py-1.5 px-3"
                       >
                         <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>{retryMut.isPending ? "取回中..." : "补充重试"}</span>
@@ -1105,7 +1107,7 @@ export function InboxTriage() {
                     <div className="space-y-2">
                       {ambiguousCases.length > 0 && (
                         <div className="space-y-1.5">
-                          <span className="block text-[11px] font-semibold text-[#7a4b00]">
+                          <span className="block text-xs font-semibold text-[var(--md-sys-color-on-warning-container)]">
                             检测到多个同委托人/同案号案件，请点击选择：
                           </span>
                           <div className="flex flex-wrap gap-1.5">
@@ -1471,7 +1473,7 @@ export function InboxTriage() {
                               </div>
                               <div>
                                 <label htmlFor="cf-hstart" className="block text-[11px] mb-1">
-                                  开始时间（北京时间）
+                                  开始时间
                                 </label>
                                 <input
                                   id="cf-hstart"
@@ -1483,7 +1485,7 @@ export function InboxTriage() {
                               </div>
                               <div>
                                 <label htmlFor="cf-hend" className="block text-[11px] mb-1">
-                                  结束时间（北京时间）
+                                  结束时间
                                 </label>
                                 <input
                                   id="cf-hend"
@@ -1636,7 +1638,7 @@ export function InboxTriage() {
               required
               value={simContent}
               onChange={(e) => setSimContent(e.target.value)}
-              className="lt-input font-mono text-xs"
+              className="lt-input"
             />
           </div>
 
@@ -1664,8 +1666,8 @@ export function InboxTriage() {
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={() => setSimOpen(false)} className="lt-btn-secondary">
+          <div className="flex justify-end gap-2 pt-3 border-t border-border/50">
+            <button type="button" onClick={() => setSimOpen(false)} className="lt-btn-text">
               取消
             </button>
             <button type="submit" disabled={simulateMut.isPending} className="lt-btn-primary">
@@ -1708,7 +1710,7 @@ export function InboxTriage() {
 
           <div>
             <label htmlFor="m-up-case" className="block text-xs font-semibold mb-1">
-              预关联案件（可选，留空自动按文件内案号匹配）
+              预关联案件（可选）
             </label>
             <MdSelect
               id="m-up-case"
@@ -1754,8 +1756,8 @@ export function InboxTriage() {
             label="识别出唯一案件且命中规则时直接自动归档"
           />
 
-          <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={() => setUploadOpen(false)} className="lt-btn-secondary">
+          <div className="flex justify-end gap-2 pt-3 border-t border-border/50">
+            <button type="button" onClick={() => setUploadOpen(false)} className="lt-btn-text">
               取消
             </button>
             <button
@@ -1763,7 +1765,7 @@ export function InboxTriage() {
               disabled={manualUploadMut.isPending || uploadFiles.length === 0}
               className="lt-btn-primary"
             >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{manualUploadMut.isPending ? "解析中..." : "上传进入分拣队列"}</span>
             </button>
           </div>
