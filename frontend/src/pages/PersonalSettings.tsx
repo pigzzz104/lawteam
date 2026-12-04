@@ -430,6 +430,7 @@ export function PersonalSettings() {
                       triggerLabel={`${channelMeta.shortLabel} 注意事项`}
                       title={channelMeta.notes.title}
                       items={channelMeta.notes.items}
+                      qrCode={channelMeta.notes.qrCode}
                     />
                   )}
                 </div>

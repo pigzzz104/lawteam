@@ -437,6 +437,7 @@ export function TeamAdmin() {
                     triggerLabel={`${NOTIFY_CHANNEL_META[notifyChannel].shortLabel} 注意事项`}
                     title={NOTIFY_CHANNEL_META[notifyChannel].notes.title}
                     items={NOTIFY_CHANNEL_META[notifyChannel].notes.items}
+                    qrCode={NOTIFY_CHANNEL_META[notifyChannel].notes.qrCode}
                   />
                 )}
               </div>

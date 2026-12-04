@@ -87,7 +87,7 @@ class User(SQLModel, table=True):
     )
     notify_target: Optional[str] = Field(
         default=None,
-        description="普通微信/Webhook目标凭据: WxPusher UID / PushPlus Token / Webhook URL",
+        description="普通微信/Webhook目标凭据: WxPusher SPT / PushPlus Token / Webhook URL",
     )
     phone_os: str = Field(default="ios", description="ios | android")
     phone_last4: Optional[str] = Field(default=None, description="手机号后4位，用于法院取件回填")

@@ -1,13 +1,25 @@
 import { useId } from "react";
 import { CircleHelp, X } from "lucide-react";
 
+interface MdHelpPopoverQrCode {
+  src: string;
+  alt: string;
+  caption: string;
+}
+
 interface MdHelpPopoverProps {
   triggerLabel: string;
   title: string;
   items: readonly string[];
+  qrCode?: MdHelpPopoverQrCode;
 }
 
-export function MdHelpPopover({ triggerLabel, title, items }: MdHelpPopoverProps) {
+export function MdHelpPopover({
+  triggerLabel,
+  title,
+  items,
+  qrCode,
+}: MdHelpPopoverProps) {
   const rawId = useId().replace(/:/g, "");
   const popoverId = `lt-help-popover-${rawId}`;
   const titleId = `lt-help-title-${rawId}`;
@@ -49,6 +61,20 @@ export function MdHelpPopover({ triggerLabel, title, items }: MdHelpPopoverProps
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>
+
+        {qrCode && (
+          <div className="mt-3 flex flex-col items-center gap-1.5 rounded-[var(--md-sys-shape-corner-sm)] border border-border/70 bg-[var(--md-sys-color-surface-container-low)] p-3">
+            <img
+              src={qrCode.src}
+              alt={qrCode.alt}
+              loading="lazy"
+              className="h-36 w-36 rounded-[var(--md-sys-shape-corner-xs)] border border-border/60 bg-white object-contain p-1"
+            />
+            <p className="text-center text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+              {qrCode.caption}
+            </p>
+          </div>
+        )}
 
         <ol className="mt-2.5 list-decimal space-y-1.5 pl-4 text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
           {items.map((item, idx) => (

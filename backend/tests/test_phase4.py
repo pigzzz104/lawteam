@@ -130,11 +130,10 @@ def test_multi_channel_wechat_and_wecom_dispatch(client: TestClient):
             wecom_agent_id="100001",
             wecom_secret="sec_abc",
             wecom_dry_run=False,
-            wxpusher_app_token="AT_APP_TOKEN",
         )
         mock_users = [
             User(id=1, username="u_wecom", full_name="企微律师", hashed_password="x", wecom_userid="zhang_wc", notify_channel="wecom"),
-            User(id=3, username="u_wxp", full_name="WxPusher律师", hashed_password="x", notify_channel="wxpusher", notify_target="UID_abc123"),
+            User(id=3, username="u_wxp", full_name="WxPusher律师", hashed_password="x", notify_channel="wxpusher", notify_target="SPT_abc123"),
             User(id=4, username="u_pp", full_name="PushPlus律师", hashed_password="x", notify_channel="pushplus", notify_target="pp_tok_888"),
             User(id=5, username="u_wh", full_name="Webhook律师", hashed_password="x", notify_channel="webhook", notify_target="https://hooks.example.com/notify"),
         ]
@@ -212,69 +211,68 @@ def test_multi_channel_wechat_and_wecom_dispatch(client: TestClient):
                 assert pp_html_fail.ok is False
                 assert pp_html_fail.error_msg and "code=None" in pp_html_fail.error_msg
 
-            # Verify WxPusher SPT simple-push, AT:UID standard push, per-UID error, and missing appToken
+            # Verify WxPusher SPT simple-push, rejection of non-SPT format, and error response handling
             wxp_calls: list[tuple[str, dict]] = []
 
             def wxp_spt_handler(request: httpx.Request) -> httpx.Response:
                 wxp_calls.append((str(request.url), json.loads(request.content.decode("utf-8"))))
                 return httpx.Response(200, json={"code": 1000, "msg": "处理成功", "data": "ok", "success": True})
 
-            spt_user = User(
-                id=31,
-                username="u_wxp_spt",
-                full_name="极简WxPusher律师",
-                hashed_password="x",
-                notify_channel="wxpusher",
-                notify_target="SPT_DEMO_TOKEN_123",
-            )
-            no_global_token_settings = Settings(wecom_dry_run=False, wxpusher_app_token="")
             with httpx.Client(transport=httpx.MockTransport(wxp_spt_handler)) as wxp_hc:
                 spt_res = dispatch_notification_to_users(
-                    users=[spt_user],
+                    users=[mock_users[1]],
                     title="极简推送测试",
                     markdown_body="正文内容",
                     textcard_url="https://lawteam.example.com/cases/2",
-                    settings=no_global_token_settings,
+                    settings=live_settings,
                     http_client=wxp_hc,
                 )
                 assert spt_res.ok is True
                 assert wxp_calls[0][0].endswith("/api/send/message/simple-push")
-                assert wxp_calls[0][1]["spt"] == "SPT_DEMO_TOKEN_123"
+                assert wxp_calls[0][1]["spt"] == "SPT_abc123"
                 assert wxp_calls[0][1]["contentType"] == 3
                 assert wxp_calls[0][1]["url"] == "https://lawteam.example.com/cases/2"
 
-            # Missing global appToken with bare UID should return clear guidance error
-            uid_only_res = dispatch_notification_to_users(
-                users=[mock_users[1]],
-                title="缺少appToken",
-                markdown_body="正文",
-                settings=no_global_token_settings,
+            # Legacy standard UID / AT:UID format must be rejected with SPT guidance
+            legacy_wxp_user = User(
+                id=32,
+                username="u_wxp_legacy",
+                full_name="旧格式律师",
+                hashed_password="x",
+                notify_channel="wxpusher",
+                notify_target="UID_abc123",
             )
-            assert uid_only_res.ok is False
-            assert uid_only_res.error_msg and "SPT_" in uid_only_res.error_msg
+            legacy_res = dispatch_notification_to_users(
+                users=[legacy_wxp_user],
+                title="非SPT校验",
+                markdown_body="正文",
+                settings=live_settings,
+            )
+            assert legacy_res.ok is False
+            assert legacy_res.error_msg and "SPT_" in legacy_res.error_msg
 
-            # Outer code=1000 with per-UID code=1002 failure must be caught
-            def wxp_uid_err_handler(request: httpx.Request) -> httpx.Response:
+            # Outer code=1000 with per-item failure must still be caught
+            def wxp_item_err_handler(request: httpx.Request) -> httpx.Response:
                 return httpx.Response(
                     200,
                     json={
                         "code": 1000,
                         "msg": "处理成功",
                         "success": True,
-                        "data": [{"uid": "UID_abc123", "code": 1002, "status": "uid不存在或未关注"}],
+                        "data": [{"code": 1002, "status": "spt无效或已失效"}],
                     },
                 )
 
-            with httpx.Client(transport=httpx.MockTransport(wxp_uid_err_handler)) as wxp_hc:
-                uid_err_res = dispatch_notification_to_users(
+            with httpx.Client(transport=httpx.MockTransport(wxp_item_err_handler)) as wxp_hc:
+                item_err_res = dispatch_notification_to_users(
                     users=[mock_users[1]],
-                    title="无效UID校验",
+                    title="无效SPT校验",
                     markdown_body="正文",
                     settings=live_settings,
                     http_client=wxp_hc,
                 )
-                assert uid_err_res.ok is False
-                assert uid_err_res.error_msg and "1002" in uid_err_res.error_msg
+                assert item_err_res.ok is False
+                assert item_err_res.error_msg and "1002" in item_err_res.error_msg
     finally:
         client.patch(
             "/api/auth/me",

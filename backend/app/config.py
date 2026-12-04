@@ -52,7 +52,6 @@ class Settings(BaseSettings):
     wecom_callback_token: str = ""
     wecom_encoding_aes_key: str = ""
     wecom_dry_run: bool = True
-    wxpusher_app_token: str = ""
     enable_reminder_scheduler: bool = True
     reminder_poll_interval_seconds: int = 60
 

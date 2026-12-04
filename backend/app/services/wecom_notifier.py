@@ -289,49 +289,29 @@ def _send_personal_channel(
 
     try:
         if channel == "wxpusher":
+            if not target.startswith("SPT_") or not _SAFE_TOKEN_RE.match(target):
+                raise RuntimeError(
+                    "WxPusher 仅支持极简推送令牌（以 SPT_ 开头），请点击提醒通道旁的问号图标扫码获取"
+                )
             wx_content = (
                 f"{title}\n\n{markdown_body}".strip() if title else markdown_body.strip()
             )
             wx_content = (wx_content or "LawTeam-OS 提醒")[:40000]
+            while len(wx_content.encode("utf-8")) > 60000:
+                wx_content = wx_content[: int(len(wx_content) * 0.85)]
             wx_summary = (title or "LawTeam-OS 提醒")[:100]
             wx_url_field: dict[str, Any] = {"url": url[:1000]} if url else {}
 
-            if target.startswith("SPT_"):
-                if not _SAFE_TOKEN_RE.match(target):
-                    raise RuntimeError("WxPusher SPT 格式不正确")
-                data = _post_json(
-                    "https://wxpusher.zjiecode.com/api/send/message/simple-push",
-                    {
-                        "content": wx_content,
-                        "summary": wx_summary,
-                        "contentType": 3,
-                        "spt": target,
-                        **wx_url_field,
-                    },
-                )
-            else:
-                if ":" in target:
-                    raw_token, raw_uid = target.split(":", 1)
-                    app_token, uid = raw_token.strip(), raw_uid.strip()
-                else:
-                    app_token, uid = settings.wxpusher_app_token.strip(), target
-                if not app_token:
-                    raise RuntimeError(
-                        "WxPusher 缺少 appToken：请直接填写 SPT_ 极简令牌，或使用 AT_xxx:UID_xxx 格式"
-                    )
-                if not _SAFE_TOKEN_RE.match(app_token) or not _SAFE_TOKEN_RE.match(uid):
-                    raise RuntimeError("WxPusher appToken 或 UID 格式不正确")
-                data = _post_json(
-                    "https://wxpusher.zjiecode.com/api/send/message",
-                    {
-                        "appToken": app_token,
-                        "content": wx_content,
-                        "summary": wx_summary,
-                        "contentType": 3,
-                        "uids": [uid],
-                        **wx_url_field,
-                    },
-                )
+            data = _post_json(
+                "https://wxpusher.zjiecode.com/api/send/message/simple-push",
+                {
+                    "content": wx_content,
+                    "summary": wx_summary,
+                    "contentType": 3,
+                    "spt": target,
+                    **wx_url_field,
+                },
+            )
 
             if not isinstance(data, dict) or data.get("code") != 1000 or data.get("success") is not True:
                 wx_code = data.get("code") if isinstance(data, dict) else None

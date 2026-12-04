@@ -574,7 +574,7 @@ dialog.lt-drawer:is([open]):where(:not([data-closing])) .lt-drawer-sheet {
 /* Native Popover help panel (MD3 surface + CSS Anchor Positioning with graceful centering fallback) */
 .lt-help-popover {
   inline-size: min(22rem, calc(100vw - 2rem));
-  max-block-size: min(70dvh, 26rem);
+  max-block-size: min(80dvh, 34rem);
   overflow-y: auto;
   padding: 0.875rem 1rem;
   border-radius: var(--md-sys-shape-corner-md);
