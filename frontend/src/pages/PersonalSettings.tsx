@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  AlertCircle,
   BellRing,
   Check,
   CheckCircle2,
@@ -389,7 +390,11 @@ export function PersonalSettings() {
           }`}
         >
           <p className="flex items-center gap-1.5 font-semibold">
-            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {testResult.ok ? (
+              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            ) : (
+              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            )}
             <span>
               {testResult.summary}
               {testResult.dry_run ? "（当前为试运行模拟模式，不向真实微信发消息）" : ""}

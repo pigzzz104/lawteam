@@ -19,7 +19,9 @@ if not (_base_url.database or "").endswith("_test"):
     os.environ["DATABASE_URL"] = _base_url.set(database="lawteam_test").render_as_string(
         hide_password=False
     )
-    get_settings.cache_clear()
+# Never send real external notifications during pytest runs even if local .env sets WECOM_DRY_RUN=false
+os.environ["WECOM_DRY_RUN"] = "true"
+get_settings.cache_clear()
 
 from app.database import engine  # noqa: E402
 from app.main import app  # noqa: E402

@@ -261,10 +261,15 @@ def send_test_push(
     """Send a test notification to the current user via their configured WeCom/WeChat channel."""
     req = payload or TestPushRequest()
     settings = get_settings()
+    sent_ts = datetime.now(settings.tz).strftime("%Y-%m-%d %H:%M:%S")
     res = dispatch_notification_to_users(
         users=[current_user],
         title=req.title,
-        markdown_body=f"- **接收人**：{current_user.full_name}（{current_user.username}）\n- **说明**：{req.message}",
+        markdown_body=(
+            f"- **接收人**：{current_user.full_name}（{current_user.username}）\n"
+            f"- **发送时间**：{sent_ts}\n"
+            f"- **说明**：{req.message}"
+        ),
         settings=settings,
     )
     return TestPushResponse(

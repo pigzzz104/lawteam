@@ -228,6 +228,15 @@ def _send_wecom_batch(
 
 _SAFE_TOKEN_RE = re.compile(r"^[A-Za-z0-9_.:-]{4,160}$")
 
+_PUSHPLUS_ERROR_HINTS: dict[int, str] = {
+    401: "请求未授权，请检查 PushPlus 开放接口配置",
+    403: "请求 IP 未在 PushPlus 白名单内",
+    888: "PushPlus 积分不足，请检查账户额度",
+    900: "PushPlus 账号请求超限或受限，请稍后再试",
+    903: "无效的 PushPlus Token，请核对个人令牌",
+    905: "PushPlus 账号尚未实名认证，请先在官网完成实名认证",
+}
+
 
 def _send_personal_channel(
     *,
@@ -301,18 +310,28 @@ def _send_personal_channel(
                 raise RuntimeError(f"WxPusher error: {data.get('msg') or data}")
         elif channel == "pushplus":
             if not _SAFE_TOKEN_RE.match(target):
-                raise RuntimeError("Invalid PushPlus token format")
+                raise RuntimeError("PushPlus Token 格式不正确")
+            pp_content = markdown_body.strip() or title.strip() or "LawTeam-OS 提醒"
+            if url and url not in pp_content:
+                pp_content = f"{pp_content}\n\n[查看详情]({url})"
             data = _post_json(
                 "https://www.pushplus.plus/send",
                 {
                     "token": target,
-                    "title": title[:100],
-                    "content": markdown_body,
+                    "title": (title or "LawTeam-OS 提醒")[:100],
+                    "content": pp_content[:20000],
                     "template": "markdown",
                 },
             )
-            if isinstance(data, dict) and data.get("code") not in (None, 200):
-                raise RuntimeError(f"PushPlus error: {data.get('msg') or data}")
+            code = data.get("code") if isinstance(data, dict) else None
+            if code != 200:
+                hint = _PUSHPLUS_ERROR_HINTS.get(code) if isinstance(code, int) else None
+                raw_msg = data.get("msg") if isinstance(data, dict) else None
+                detail = (
+                    " / ".join(p for p in (hint, str(raw_msg) if raw_msg else None) if p)
+                    or str(data)
+                )
+                raise RuntimeError(f"PushPlus 推送失败 (code={code}): {detail}")
         elif channel == "webhook":
             try:
                 safe_target = validate_webhook_url(target, settings=settings)

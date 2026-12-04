@@ -162,6 +162,55 @@ def test_multi_channel_wechat_and_wecom_dispatch(client: TestClient):
             assert res2.ok is True
             assert not any("gettoken" in url for url, _ in captured_calls)
             assert any("message/send" in url for url, _ in captured_calls)
+
+            # Verify PushPlus attaches link url and rejects non-200 or non-JSON responses
+            pp_user = mock_users[2]
+            pp_captured: list[dict] = []
+
+            def pp_ok_handler(request: httpx.Request) -> httpx.Response:
+                pp_captured.append(json.loads(request.content.decode("utf-8")))
+                return httpx.Response(200, json={"code": 200, "msg": "请求成功", "data": "seq_001"})
+
+            with httpx.Client(transport=httpx.MockTransport(pp_ok_handler)) as pp_hc:
+                pp_res = dispatch_notification_to_users(
+                    users=[pp_user],
+                    title="送达提醒",
+                    markdown_body="请及时查看开庭传票",
+                    textcard_url="https://lawteam.example.com/cases/1",
+                    settings=live_settings,
+                    http_client=pp_hc,
+                )
+                assert pp_res.ok is True
+                assert pp_captured[0]["template"] == "markdown"
+                assert "[查看详情](https://lawteam.example.com/cases/1)" in pp_captured[0]["content"]
+
+            def pp_err_handler(request: httpx.Request) -> httpx.Response:
+                return httpx.Response(200, json={"code": 903, "msg": "无效的用户令牌"})
+
+            with httpx.Client(transport=httpx.MockTransport(pp_err_handler)) as pp_hc:
+                pp_fail = dispatch_notification_to_users(
+                    users=[pp_user],
+                    title="失败校验",
+                    markdown_body="正文",
+                    settings=live_settings,
+                    http_client=pp_hc,
+                )
+                assert pp_fail.ok is False
+                assert pp_fail.error_msg and "903" in pp_fail.error_msg
+
+            def pp_html_handler(request: httpx.Request) -> httpx.Response:
+                return httpx.Response(200, text="<html>Bad Gateway</html>", headers={"content-type": "text/html"})
+
+            with httpx.Client(transport=httpx.MockTransport(pp_html_handler)) as pp_hc:
+                pp_html_fail = dispatch_notification_to_users(
+                    users=[pp_user],
+                    title="非JSON校验",
+                    markdown_body="正文",
+                    settings=live_settings,
+                    http_client=pp_hc,
+                )
+                assert pp_html_fail.ok is False
+                assert pp_html_fail.error_msg and "code=None" in pp_html_fail.error_msg
     finally:
         client.patch(
             "/api/auth/me",
