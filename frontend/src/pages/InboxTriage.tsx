@@ -948,10 +948,6 @@ export function InboxTriage() {
                 const parsedReason = typeof selectedPayload.summons_reason === "string" ? selectedPayload.summons_reason : "";
                 const parsedCause = typeof selectedPayload.cause_of_action === "string" ? selectedPayload.cause_of_action : "";
                 const parsedJudge = typeof selectedPayload.judge_name === "string" ? selectedPayload.judge_name : "";
-                const parsedClerk = typeof selectedPayload.clerk_name === "string" ? selectedPayload.clerk_name : "";
-                const staffText = [parsedJudge ? `法官 ${parsedJudge}` : "", parsedClerk ? `书记员 ${parsedClerk}` : ""]
-                  .filter(Boolean)
-                  .join(" / ");
                 const facts = [
                   parsedCaseNo ? { label: "案号", value: parsedCaseNo } : null,
                   parsedAgency ? { label: "办案机构", value: parsedAgency } : null,
@@ -959,7 +955,7 @@ export function InboxTriage() {
                   parsedHearingLoc ? { label: "开庭地点", value: parsedHearingLoc } : null,
                   parsedReason ? { label: "传唤事由", value: parsedReason } : null,
                   parsedCause ? { label: "案由", value: parsedCause } : null,
-                  staffText ? { label: "承办法官", value: staffText } : null,
+                  parsedJudge ? { label: "承办法官", value: parsedJudge } : null,
                 ].filter((x): x is { label: string; value: string } => x !== null);
                 if (facts.length === 0) return null;
                 return (

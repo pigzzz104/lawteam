@@ -136,12 +136,11 @@ def infer_procedure_subtype_from_case_number(
 def extract_judge_info_from_payload(
     payload: dict[str, Any] | None,
 ) -> tuple[Optional[str], Optional[str]]:
-    """Extract formatted judge/clerk name and phone from triage extracted_payload."""
+    """Extract judge/officer name and phone from triage extracted_payload."""
     if not isinstance(payload, dict):
         return None, None
 
     judge_name = str(payload.get("judge_name") or "").strip()
-    clerk_name = str(payload.get("clerk_name") or "").strip()
     judge_phone = str(payload.get("judge_phone") or "").strip()
 
     parsed_docs = payload.get("parsed_docs")
@@ -151,21 +150,10 @@ def extract_judge_info_from_payload(
                 continue
             if not judge_name and doc.get("judge_name"):
                 judge_name = str(doc["judge_name"]).strip()
-            if not clerk_name and doc.get("clerk_name"):
-                clerk_name = str(doc["clerk_name"]).strip()
             if not judge_phone and doc.get("judge_phone"):
                 judge_phone = str(doc["judge_phone"]).strip()
 
-    if judge_name and clerk_name:
-        formatted_name: Optional[str] = f"{judge_name}（书记员：{clerk_name}）"
-    elif judge_name:
-        formatted_name = judge_name
-    elif clerk_name:
-        formatted_name = f"书记员：{clerk_name}"
-    else:
-        formatted_name = None
-
-    return formatted_name, (judge_phone or None)
+    return (judge_name or None), (judge_phone or None)
 
 
 def auto_create_case_for_triage(

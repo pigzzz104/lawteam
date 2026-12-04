@@ -710,19 +710,21 @@ dialog.lt-drawer:is([open]):where(:not([data-closing])) .lt-drawer-sheet {
   background-color: rgb(24 61 122 / 0.02);
 }
 
-.fc .fc-event:focus::after,
-.fc .fc-event.fc-event-selected::after {
+.fc .fc-daygrid-event:focus::after,
+.fc .fc-timegrid-event:focus::after {
   background: transparent !important;
 }
 
-.fc-event-selected {
+.fc .fc-daygrid-event.fc-event-selected,
+.fc .fc-timegrid-event.fc-event-selected {
   box-shadow:
     0 0 0 2px var(--md-sys-color-primary),
-    0 2px 8px rgb(24 61 122 / 0.18) !important;
+    0 2px 8px rgb(24 61 122 / 0.16) !important;
   z-index: 4 !important;
 }
 
-.fc-event-deadline-urgent {
+.fc .fc-daygrid-event.fc-event-deadline-urgent,
+.fc .fc-timegrid-event.fc-event-deadline-urgent {
   box-shadow: inset 0 0 0 1px rgb(180 35 24 / 0.24);
 }
 
@@ -737,12 +739,36 @@ dialog.lt-drawer:is([open]):where(:not([data-closing])) .lt-drawer-sheet {
   text-decoration: line-through;
 }
 
+.fc .fc-list-table {
+  width: 100%;
+}
+
+.fc .fc-list-table td.fc-list-event-time,
+.fc .fc-list-table td.fc-list-event-graphic {
+  white-space: nowrap;
+  width: 1%;
+}
+
+.fc .fc-list-table td.fc-list-event-title {
+  width: auto;
+}
+
 .fc .fc-list-event {
   cursor: pointer;
 }
 
+.fc tr.fc-list-event::before,
+.fc tr.fc-list-event::after {
+  content: none !important;
+  display: none !important;
+}
+
 .fc .fc-list-event:hover td {
   background-color: var(--md-sys-color-surface-container-low);
+}
+
+.fc tr.fc-list-event.fc-event-selected td {
+  background-color: var(--md-sys-color-primary-container) !important;
 }
 
 .fc .fc-list-day-cushion {
@@ -752,12 +778,9 @@ dialog.lt-drawer:is([open]):where(:not([data-closing])) .lt-drawer-sheet {
   color: var(--md-sys-color-on-surface);
 }
 
-/* Native <details> progressive disclosure panels */
+/* Native <details> frameless hairline disclosure rows */
 .lt-disclosure {
-  border-radius: var(--md-sys-shape-corner-md);
-  border: 1px solid var(--md-sys-color-outline-variant);
-  background-color: var(--md-sys-color-surface-container-low);
-  overflow: hidden;
+  border-top: 1px solid rgb(221 226 234 / 0.8);
 }
 
 .lt-disclosure > summary {
@@ -766,13 +789,13 @@ dialog.lt-drawer:is([open]):where(:not([data-closing])) .lt-drawer-sheet {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.65rem 0.875rem;
+  padding: 0.75rem 0;
   cursor: pointer;
   user-select: none;
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--md-sys-color-on-surface);
-  transition: background-color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard);
+  transition: color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard);
 }
 
 .lt-disclosure > summary::-webkit-details-marker {
@@ -780,15 +803,12 @@ dialog.lt-drawer:is([open]):where(:not([data-closing])) .lt-drawer-sheet {
 }
 
 .lt-disclosure > summary:hover {
-  background-color: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-primary);
 }
 
 .lt-disclosure > summary .lt-disclosure-chevron {
+  color: var(--md-sys-color-on-surface-variant);
   transition: transform var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard);
-}
-
-.lt-disclosure[open] > summary {
-  border-bottom: 1px solid var(--md-sys-color-outline-variant);
 }
 
 .lt-disclosure[open] > summary .lt-disclosure-chevron {
@@ -796,8 +816,7 @@ dialog.lt-drawer:is([open]):where(:not([data-closing])) .lt-drawer-sheet {
 }
 
 .lt-disclosure-body {
-  padding: 0.875rem;
-  background-color: var(--md-sys-color-surface-container-lowest);
+  padding-bottom: 0.875rem;
 }
 
 @media (forced-colors: active) {

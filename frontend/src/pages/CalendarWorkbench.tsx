@@ -16,7 +16,6 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
-  Clock,
   Copy,
   ExternalLink,
   Link2,
@@ -130,7 +129,6 @@ export function CalendarWorkbench() {
   const [scope, setScope] = useState<"my" | "team">("my");
   const [icsScope, setIcsScope] = useState<"my" | "team">("my");
   const [categoryFilter, setCategoryFilter] = useState<CaseCategory | "">("");
-  const [sourceFilter, setSourceFilter] = useState<"all" | "deadline" | "schedule">("all");
   const [lawyerFilterId, setLawyerFilterId] = useState<number | null>(null);
   const [includeCompleted, setIncludeCompleted] = useState(false);
   const [includeTentative, setIncludeTentative] = useState(true);
@@ -262,41 +260,9 @@ export function CalendarWorkbench() {
 
   const filteredItems = useMemo(() => {
     const items = calendarQuery.data?.items ?? [];
-    return items.filter((item) => {
-      if (lawyerFilterId !== null && item.owner_id !== lawyerFilterId) return false;
-      if (sourceFilter === "deadline" && item.source_type !== "deadline") return false;
-      if (sourceFilter === "schedule" && item.source_type === "deadline") return false;
-      return true;
-    });
-  }, [calendarQuery.data?.items, lawyerFilterId, sourceFilter]);
-
-  const rangeMetrics = useMemo(() => {
-    let deadlineCount = 0;
-    let scheduleCount = 0;
-    const urgentDeadlines: CalendarEventItem[] = [];
-    const tentativeItems: CalendarEventItem[] = [];
-
-    for (const ev of filteredItems) {
-      if (ev.source_type === "triage_tentative") {
-        tentativeItems.push(ev);
-      } else if (ev.source_type === "deadline") {
-        deadlineCount += 1;
-        if (!ev.is_completed) {
-          const days = diffShanghaiDays(ev.due_date || ev.start);
-          if (days !== null && days <= 3) {
-            urgentDeadlines.push(ev);
-          }
-        }
-      } else {
-        scheduleCount += 1;
-      }
-    }
-
-    urgentDeadlines.sort((a, b) => (a.due_date || a.start).localeCompare(b.due_date || b.start));
-    tentativeItems.sort((a, b) => a.start.localeCompare(b.start));
-
-    return { deadlineCount, scheduleCount, urgentDeadlines, tentativeItems };
-  }, [filteredItems]);
+    if (lawyerFilterId === null) return items;
+    return items.filter((item) => item.owner_id === lawyerFilterId);
+  }, [calendarQuery.data?.items, lawyerFilterId]);
 
   const fcEvents = useMemo(
     () =>
@@ -359,43 +325,33 @@ export function CalendarWorkbench() {
     const dlCountdown = isDeadline ? getDeadlineCountdownMeta(ev.due_date || ev.start, ev.is_completed) : null;
 
     if (isList) {
+      const countdownToneClass =
+        dlCountdown?.tone === "overdue" || dlCountdown?.tone === "today"
+          ? "font-semibold text-[var(--md-sys-color-error)]"
+          : dlCountdown?.tone === "soon"
+            ? "font-semibold text-[var(--md-sys-color-on-warning-container)]"
+            : "text-[var(--md-sys-color-on-surface-variant)]";
+
       return (
-        <div className="min-w-0 space-y-1 py-0.5">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] leading-snug">
-            <span
-              className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
-                ev.is_tentative
-                  ? "bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]"
-                  : isDeadline
-                    ? "bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]"
-                    : "bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]"
-              }`}
-            >
-              {ev.is_tentative
-                ? "待确认"
-                : isDeadline
-                  ? "期限"
-                  : SCHEDULE_CATEGORY_LABELS[ev.category || ""] || "日程"}
-            </span>
+        <div className="min-w-0 space-y-0.5 py-0.5">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[13px] leading-snug">
             {parts.caseDisplayName && (
-              <span className="font-bold text-[var(--md-sys-color-on-surface)]">
+              <span className="font-semibold text-[var(--md-sys-color-on-surface)]">
                 {parts.caseDisplayName}
               </span>
             )}
-            <span className="font-semibold text-[var(--md-sys-color-primary)]">
+            <span className="font-medium text-[var(--md-sys-color-primary)]">
               {parts.eventLabel}
             </span>
-            {dlCountdown && !ev.is_completed && (
-              <span
-                className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10.5px] font-semibold tabular-nums ${dlCountdown.badgeClass}`}
-              >
-                {dlCountdown.label}
-              </span>
-            )}
             {parts.location && (
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--md-sys-color-on-surface)]">
+              <span className="inline-flex items-center gap-1 text-xs text-[var(--md-sys-color-on-surface)]">
                 <MapPin className="h-3 w-3 shrink-0 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
                 <span>{parts.location}</span>
+              </span>
+            )}
+            {dlCountdown && !ev.is_completed && (
+              <span className={`text-xs tabular-nums ${countdownToneClass}`}>
+                {dlCountdown.label}
               </span>
             )}
           </div>
@@ -405,58 +361,25 @@ export function CalendarWorkbench() {
               {parts.caseNumber && scope === "team" && ev.owner_name && (
                 <span aria-hidden="true" className="lt-vsep" />
               )}
-              {scope === "team" && ev.owner_name && (
-                <span className="inline-flex items-center gap-1">
-                  <span
-                    className="h-1.5 w-1.5 rounded-full"
-                    style={{ backgroundColor: normalizeBrandHex(ev.color) }}
-                  />
-                  <span>{ev.owner_name}</span>
-                </span>
-              )}
+              {scope === "team" && ev.owner_name && <span>{ev.owner_name}</span>}
             </div>
           )}
         </div>
       );
     }
 
-    const compactCountdown =
-      dlCountdown && !ev.is_completed && dlCountdown.days !== null && dlCountdown.days <= 3
-        ? dlCountdown.days < 0
-          ? `逾${Math.abs(dlCountdown.days)}天`
-          : dlCountdown.days === 0
-            ? "今日"
-            : `${dlCountdown.days}天`
-        : null;
-
     return (
       <div className="w-full min-w-0 space-y-0.5 overflow-hidden">
-        <div className="flex items-center gap-1 min-w-0">
-          {compactCountdown ? (
-            <span
-              className={`shrink-0 rounded px-1 py-0 text-[9.5px] font-bold leading-[1.35] tabular-nums ${
-                dlCountdown!.days! <= 0
-                  ? "bg-[#b42318] text-white"
-                  : "bg-[#a15807] text-white"
-              }`}
-            >
-              {compactCountdown}
-            </span>
-          ) : isDeadline ? (
-            <span className="shrink-0 rounded bg-black/[0.07] px-1 py-0 text-[9.5px] font-semibold leading-[1.35]">
-              期限
-            </span>
-          ) : arg.timeText ? (
+        <div className="flex items-baseline gap-1 min-w-0 truncate">
+          {arg.timeText && (
             <span className="shrink-0 text-[10px] font-semibold opacity-80 tabular-nums">
               {arg.timeText}
             </span>
-          ) : null}
-          <span className="min-w-0 truncate">
-            {parts.caseDisplayName && (
-              <span className="font-bold mr-1">{parts.caseDisplayName}</span>
-            )}
-            <span className="font-medium opacity-95">{parts.eventLabel}</span>
-          </span>
+          )}
+          {parts.caseDisplayName && (
+            <span className="shrink-0 font-bold">{parts.caseDisplayName}</span>
+          )}
+          <span className="min-w-0 truncate font-medium opacity-95">{parts.eventLabel}</span>
         </div>
         {parts.location && (
           <div className="flex items-center gap-1 min-w-0 text-[10.5px] opacity-85">
@@ -470,7 +393,7 @@ export function CalendarWorkbench() {
 
   const handleEventDidMount = (info: EventMountArg) => {
     const props = info.event.extendedProps as CalendarEventItem & { _accentHex?: string };
-    if (!props.is_tentative && props._accentHex) {
+    if (!info.el.classList.contains("fc-list-event") && !props.is_tentative && props._accentHex) {
       info.el.style.borderLeftColor = props._accentHex;
     }
     const parts = getCalendarDisplayParts(props);
@@ -487,19 +410,6 @@ export function CalendarWorkbench() {
       .filter(Boolean)
       .join(" · ");
     info.el.title = tooltip;
-  };
-
-  const focusEventInCalendar = (ev: CalendarEventItem) => {
-    setSelectedEvent(ev);
-    setActionMsg(null);
-    setErrorMsg(null);
-    setOverrideDate(ev.due_date || ev.start.slice(0, 10));
-    setOverrideReason("");
-    setPersonalAlertAt("");
-    const targetDate = (ev.due_date || ev.start).slice(0, 10);
-    if (/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
-      calendarRef.current?.getApi().gotoDate(targetDate);
-    }
   };
 
   const invalidateAllCalendar = () => {
@@ -908,18 +818,7 @@ export function CalendarWorkbench() {
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <MdSegmentedButton<"all" | "deadline" | "schedule">
-              value={sourceFilter}
-              onChange={setSourceFilter}
-              ariaLabel="事项类型筛选"
-              options={[
-                { value: "all", label: "全部" },
-                { value: "deadline", label: "期限" },
-                { value: "schedule", label: "日程" },
-              ]}
-            />
-            <span aria-hidden="true" className="hidden sm:inline-block lt-vsep h-4" />
+          <div className="flex flex-wrap items-center gap-4">
             <MdCheckbox
               checked={includeTentative}
               onChange={setIncludeTentative}
@@ -933,58 +832,26 @@ export function CalendarWorkbench() {
           </div>
         </div>
 
-        {(ownerPills.length > 0 || filteredItems.length > 0) && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-            {ownerPills.length > 0 ? (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setLawyerFilterId(null)}
-                  className={`lt-chip py-0.5 ${lawyerFilterId === null ? "lt-chip-active" : ""}`}
-                >
-                  全部成员
-                </button>
-                {ownerPills.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => setLawyerFilterId(lawyerFilterId === p.id ? null : p.id)}
-                    className={`lt-chip py-0.5 ${lawyerFilterId === p.id ? "lt-chip-active" : ""}`}
-                  >
-                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: p.color }} />
-                    <span>{p.name}</span>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <div />
-            )}
-
-            {filteredItems.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                <span>期限 {rangeMetrics.deadlineCount}</span>
-                <span aria-hidden="true" className="lt-vsep" />
-                <span>日程 {rangeMetrics.scheduleCount}</span>
-                {rangeMetrics.urgentDeadlines.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => focusEventInCalendar(rangeMetrics.urgentDeadlines[0])}
-                    className="inline-flex items-center gap-1 rounded-full border border-[#f3b8b3] bg-[var(--md-sys-color-error-container)] px-2.5 py-0.5 font-semibold text-[var(--md-sys-color-on-error-container)] transition-colors hover:bg-[#fbd9d6]"
-                  >
-                    <span>临期/逾期 {rangeMetrics.urgentDeadlines.length}</span>
-                  </button>
-                )}
-                {rangeMetrics.tentativeItems.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => focusEventInCalendar(rangeMetrics.tentativeItems[0])}
-                    className="inline-flex items-center gap-1 rounded-full border border-[var(--md-sys-color-warning-outline)] bg-[var(--md-sys-color-warning-container)] px-2.5 py-0.5 font-semibold text-[var(--md-sys-color-on-warning-container)] transition-colors hover:bg-[#fce9c3]"
-                  >
-                    <span>待确认 {rangeMetrics.tentativeItems.length}</span>
-                  </button>
-                )}
-              </div>
-            )}
+        {ownerPills.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            <button
+              type="button"
+              onClick={() => setLawyerFilterId(null)}
+              className={`lt-chip py-0.5 ${lawyerFilterId === null ? "lt-chip-active" : ""}`}
+            >
+              全部成员
+            </button>
+            {ownerPills.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setLawyerFilterId(lawyerFilterId === p.id ? null : p.id)}
+                className={`lt-chip py-0.5 ${lawyerFilterId === p.id ? "lt-chip-active" : ""}`}
+              >
+                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: p.color }} />
+                <span>{p.name}</span>
+              </button>
+            ))}
           </div>
         )}
       </search>
@@ -1053,7 +920,7 @@ export function CalendarWorkbench() {
 
               return (
                 <>
-                  <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start justify-between gap-2 border-b border-border/60 pb-3.5">
                     <div className="min-w-0 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <RiskBadge risk={selectedEvent.risk_level} />
@@ -1080,6 +947,12 @@ export function CalendarWorkbench() {
                           parts.eventLabel
                         )}
                       </h2>
+                      {parts.location && (
+                        <p className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--md-sys-color-primary)]">
+                          <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>{parts.location}</span>
+                        </p>
+                      )}
                       {parts.caseNumber && (
                         <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
                           {parts.caseNumber}
@@ -1097,48 +970,6 @@ export function CalendarWorkbench() {
                     </button>
                   </div>
 
-                  {/* Hero Date/Time & Countdown Card */}
-                  <div className="lt-surface-tonal p-3.5 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
-                        <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        <span>
-                          {isDeadline
-                            ? "到期日"
-                            : SCHEDULE_CATEGORY_LABELS[selectedEvent.category || ""] || "日程时间"}
-                        </span>
-                      </div>
-                      {dlCountdown ? (
-                        <span
-                          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold tabular-nums ${dlCountdown.badgeClass}`}
-                        >
-                          {dlCountdown.label}
-                        </span>
-                      ) : schedRelLabel ? (
-                        <span className="rounded-full bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)] px-2 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                          {schedRelLabel}
-                        </span>
-                      ) : null}
-                    </div>
-                    <p className="text-[15px] font-bold text-[var(--md-sys-color-on-surface)] tabular-nums">
-                      {selectedEvent.all_day
-                        ? selectedEvent.due_date || selectedEvent.start
-                        : formatShanghaiTimeRange(selectedEvent.start, selectedEvent.end)}
-                    </p>
-                    {selectedEvent.raw_due_date && selectedEvent.raw_due_date !== selectedEvent.start && (
-                      <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                        原到期日 {selectedEvent.raw_due_date}
-                        {selectedEvent.roll_reason ? ` · ${selectedEvent.roll_reason}` : ""}
-                      </p>
-                    )}
-                    {parts.location && (
-                      <p className="flex items-center gap-1.5 text-[13px] font-semibold text-[var(--md-sys-color-primary)] pt-0.5">
-                        <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        <span>{parts.location}</span>
-                      </p>
-                    )}
-                  </div>
-
                   {actionMsg && (
                     <div role="status" className="lt-alert-success">
                       {actionMsg}
@@ -1150,9 +981,79 @@ export function CalendarWorkbench() {
                     </div>
                   )}
 
+                  {/* Concise Metadata */}
+                  <dl className="space-y-2.5 text-[13px]">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <dt className="text-[var(--md-sys-color-on-surface-variant)] shrink-0">
+                        {isDeadline
+                          ? "到期日"
+                          : SCHEDULE_CATEGORY_LABELS[selectedEvent.category || ""] || "时间"}
+                      </dt>
+                      <dd className="text-right tabular-nums">
+                        <span className="font-semibold text-[var(--md-sys-color-on-surface)]">
+                          {selectedEvent.all_day
+                            ? selectedEvent.due_date || selectedEvent.start
+                            : formatShanghaiTimeRange(selectedEvent.start, selectedEvent.end)}
+                        </span>
+                        {dlCountdown && (
+                          <span
+                            className={`ml-2 text-xs font-semibold ${
+                              dlCountdown.tone === "overdue" || dlCountdown.tone === "today"
+                                ? "text-[var(--md-sys-color-error)]"
+                                : dlCountdown.tone === "soon"
+                                  ? "text-[var(--md-sys-color-on-warning-container)]"
+                                  : dlCountdown.tone === "completed"
+                                    ? "text-[var(--md-sys-color-tertiary)]"
+                                    : "text-[var(--md-sys-color-on-surface-variant)]"
+                            }`}
+                          >
+                            {dlCountdown.label}
+                          </span>
+                        )}
+                        {!dlCountdown && schedRelLabel && (
+                          <span className="ml-2 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                            {schedRelLabel}
+                          </span>
+                        )}
+                      </dd>
+                    </div>
+                    {selectedEvent.raw_due_date && selectedEvent.raw_due_date !== selectedEvent.start && (
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-[var(--md-sys-color-on-surface-variant)] shrink-0">顺延前原日</dt>
+                        <dd className="tabular-nums">{selectedEvent.raw_due_date}</dd>
+                      </div>
+                    )}
+                    {selectedEvent.holiday_roll_mode && (
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-[var(--md-sys-color-on-surface-variant)] shrink-0">顺延规则</dt>
+                        <dd className="text-right">{HOLIDAY_ROLL_LABELS[selectedEvent.holiday_roll_mode]}</dd>
+                      </div>
+                    )}
+                    {selectedEvent.roll_reason && (
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-[var(--md-sys-color-on-surface-variant)] shrink-0">顺延说明</dt>
+                        <dd className="text-right text-[var(--md-sys-color-on-surface)]">{selectedEvent.roll_reason}</dd>
+                      </div>
+                    )}
+                    {selectedEvent.legal_basis && (
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-[var(--md-sys-color-on-surface-variant)] shrink-0">法律依据</dt>
+                        <dd className="text-right text-[var(--md-sys-color-primary)] font-medium">
+                          {selectedEvent.legal_basis}
+                        </dd>
+                      </div>
+                    )}
+                    {selectedEvent.owner_name && (
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-[var(--md-sys-color-on-surface-variant)] shrink-0">负责人</dt>
+                        <dd className="text-right font-medium">{selectedEvent.owner_name}</dd>
+                      </div>
+                    )}
+                  </dl>
+
                   {/* Primary Action Row */}
                   {isDeadline && (
-                    <div className={`grid gap-2 ${selectedEvent.case_id ? "grid-cols-2" : "grid-cols-1"}`}>
+                    <div className={`grid gap-2 pt-1 ${selectedEvent.case_id ? "grid-cols-2" : "grid-cols-1"}`}>
                       <button
                         type="button"
                         disabled={updateDeadlineMut.isPending}
@@ -1186,7 +1087,7 @@ export function CalendarWorkbench() {
                   )}
 
                   {selectedEvent.source_type === "schedule" && (
-                    <div className="space-y-2">
+                    <div className="space-y-2 pt-1">
                       <div className={`grid gap-2 ${selectedEvent.case_id ? "grid-cols-2" : "grid-cols-1"}`}>
                         <button
                           type="button"
@@ -1222,7 +1123,7 @@ export function CalendarWorkbench() {
                   )}
 
                   {selectedEvent.source_type === "triage_tentative" && (
-                    <div className="space-y-2.5">
+                    <div className="space-y-2.5 pt-1">
                       <div className="flex flex-wrap items-center gap-2">
                         {selectedEvent.case_id && (
                           <button
@@ -1264,35 +1165,9 @@ export function CalendarWorkbench() {
                     </div>
                   )}
 
-                  {/* Concise Metadata */}
-                  {(selectedEvent.legal_basis || selectedEvent.holiday_roll_mode || selectedEvent.owner_name) && (
-                    <dl className="space-y-2 border-t border-border/60 pt-3.5 text-[13px]">
-                      {selectedEvent.legal_basis && (
-                        <div className="flex justify-between gap-3">
-                          <dt className="text-[var(--md-sys-color-on-surface-variant)] shrink-0">法律依据</dt>
-                          <dd className="text-right text-[var(--md-sys-color-primary)] font-medium">
-                            {selectedEvent.legal_basis}
-                          </dd>
-                        </div>
-                      )}
-                      {selectedEvent.holiday_roll_mode && (
-                        <div className="flex justify-between gap-3">
-                          <dt className="text-[var(--md-sys-color-on-surface-variant)] shrink-0">顺延规则</dt>
-                          <dd className="text-right">{HOLIDAY_ROLL_LABELS[selectedEvent.holiday_roll_mode]}</dd>
-                        </div>
-                      )}
-                      {selectedEvent.owner_name && (
-                        <div className="flex justify-between gap-3">
-                          <dt className="text-[var(--md-sys-color-on-surface-variant)] shrink-0">负责人</dt>
-                          <dd className="text-right font-medium">{selectedEvent.owner_name}</dd>
-                        </div>
-                      )}
-                    </dl>
-                  )}
-
-                  {/* Progressive Disclosure for Deadline Controls */}
+                  {/* Progressive Disclosure for Deadline Controls (frameless hairline rows) */}
                   {isDeadline && (
-                    <div className="space-y-2.5 border-t border-border/60 pt-3.5">
+                    <div>
                       <details className="lt-disclosure">
                         <summary>
                           <span>手动调整到期日</span>

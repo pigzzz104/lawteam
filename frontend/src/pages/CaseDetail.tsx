@@ -52,7 +52,6 @@ import {
   SERVICE_METHOD_OPTIONS,
   STANDARD_CASE_SUBFOLDERS,
   diffShanghaiDays,
-  formatMonthDayZh,
   formatShanghaiDateTime,
   formatShanghaiTimeRange,
   getCaseAuditActionLabel,
@@ -887,17 +886,17 @@ export function CaseDetail() {
           )}
         </div>
 
-        {/* Single Unified Stage Progress Stepper */}
+        {/* Single Unified Stage Progress Track (lightweight, non-competing with Tabs) */}
         {showStageStepper && (
           <nav
             aria-label="案件程序阶段进度"
-            className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]"
+            className="flex items-center gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none]"
           >
             {stepperStages.map((sg, idx) => {
               const isCurrent = sg === c.current_stage;
               const isPast = currentStageIndex >= 0 && idx < currentStageIndex;
               return (
-                <div key={sg} className="flex items-center gap-1.5 shrink-0">
+                <div key={sg} className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
                     disabled={updateCaseMut.isPending || isCurrent}
@@ -908,35 +907,55 @@ export function CaseDetail() {
                         ? `当前阶段 · 进入于 ${formatShanghaiDateTime(c.stage_entered_at)}`
                         : `切换至「${sg}」`
                     }
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs transition-colors ${
+                    className={`group inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs transition-colors ${
                       isCurrent
                         ? detail.stale_warning
-                          ? "border border-[var(--md-sys-color-warning-outline)] bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)] font-semibold shadow-sm"
-                          : "bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-semibold shadow-sm"
+                          ? "font-semibold text-[var(--md-sys-color-on-warning-container)]"
+                          : "font-semibold text-[var(--md-sys-color-primary)]"
                         : isPast
-                          ? "bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-medium hover:bg-[#cdddf8]"
-                          : "bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface-variant)] border border-[var(--md-sys-color-outline-variant)] hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-on-surface)]"
+                          ? "font-medium text-[var(--md-sys-color-on-surface)] hover:text-[var(--md-sys-color-primary)]"
+                          : "text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]"
                     }`}
                   >
-                    {isPast && <Check className="h-3 w-3 shrink-0" aria-hidden="true" />}
-                    {isCurrent && detail.stale_warning && (
-                      <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    )}
+                    <span
+                      aria-hidden="true"
+                      className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                        isCurrent
+                          ? detail.stale_warning
+                            ? "border-[var(--md-sys-color-warning-outline)] bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)]"
+                            : "border-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-primary)]"
+                          : isPast
+                            ? "border-[var(--md-sys-color-primary-container)] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-primary)]"
+                            : "border-[var(--md-sys-color-outline-variant)] bg-transparent group-hover:border-[var(--md-sys-color-outline)]"
+                      }`}
+                    >
+                      {isPast ? (
+                        <Check className="h-2.5 w-2.5" />
+                      ) : isCurrent ? (
+                        detail.stale_warning ? (
+                          <AlertTriangle className="h-2.5 w-2.5" />
+                        ) : (
+                          <span className="h-1.5 w-1.5 rounded-full bg-white" />
+                        )
+                      ) : null}
+                    </span>
                     <span>{sg}</span>
                     {isCurrent && (
                       <span
-                        className={`rounded-full px-1.5 py-0 text-[10.5px] font-medium tabular-nums ${
-                          detail.stale_warning ? "bg-black/10" : "bg-white/20"
+                        className={`text-[11px] font-medium tabular-nums ${
+                          detail.stale_warning
+                            ? "text-[var(--md-sys-color-on-warning-container)]"
+                            : "text-[var(--md-sys-color-on-surface-variant)]"
                         }`}
                       >
-                        {detail.stage_days_elapsed}天
+                        · {detail.stage_days_elapsed}天
                       </span>
                     )}
                   </button>
                   {idx < stepperStages.length - 1 && (
                     <span
                       aria-hidden="true"
-                      className={`h-[1.5px] w-3.5 rounded-full ${
+                      className={`h-px w-4 ${
                         isPast
                           ? "bg-[var(--md-sys-color-primary)]"
                           : "bg-[var(--md-sys-color-outline-variant)]"
@@ -1015,10 +1034,10 @@ export function CaseDetail() {
           </div>
         </dl>
 
-        {/* Next-Up Focus Strip */}
+        {/* Next-Up Focus Strip (frameless hairline bar) */}
         {(nextDeadline || nextSchedule) && (
           <div
-            className={`grid gap-3 border-t border-border/60 pt-3.5 ${
+            className={`grid gap-3 border-t border-border/60 pt-3 ${
               nextDeadline && nextSchedule ? "grid-cols-1 md:grid-cols-2" : "grid-cols-1"
             }`}
           >
@@ -1026,30 +1045,36 @@ export function CaseDetail() {
               <button
                 type="button"
                 onClick={() => setActiveTab("deadlines")}
-                className="lt-surface-tonal flex items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--md-sys-color-surface-container)]"
+                className="flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 -mx-2 text-left transition-colors hover:bg-[var(--md-sys-color-surface-container-low)]"
               >
-                <div className="min-w-0 flex items-center gap-2.5">
+                <div className="min-w-0 flex items-center gap-2 text-sm">
                   <Clock className="h-4 w-4 shrink-0 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                      <span>最近期限</span>
-                      {openDeadlines.length > 1 && (
-                        <span className="tabular-nums">· 共 {openDeadlines.length} 项待办</span>
-                      )}
-                    </div>
-                    <p className="truncate text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
-                      {nextDeadline.title}
-                    </p>
-                  </div>
+                  <span className="shrink-0 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                    最近期限
+                  </span>
+                  <span className="truncate font-semibold text-[var(--md-sys-color-on-surface)]">
+                    {nextDeadline.title}
+                  </span>
+                  {openDeadlines.length > 1 && (
+                    <span className="shrink-0 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                      +{openDeadlines.length - 1}
+                    </span>
+                  )}
                 </div>
-                <div className="shrink-0 flex flex-col items-end gap-0.5">
+                <div className="shrink-0 flex items-center gap-2 text-xs tabular-nums">
+                  <span className="text-[var(--md-sys-color-on-surface-variant)]">
+                    {nextDeadline.due_date}
+                  </span>
                   <span
-                    className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold tabular-nums ${nextDeadlineCountdown.badgeClass}`}
+                    className={`font-semibold ${
+                      nextDeadlineCountdown.tone === "overdue" || nextDeadlineCountdown.tone === "today"
+                        ? "text-[var(--md-sys-color-error)]"
+                        : nextDeadlineCountdown.tone === "soon"
+                          ? "text-[var(--md-sys-color-on-warning-container)]"
+                          : "text-[var(--md-sys-color-on-surface-variant)]"
+                    }`}
                   >
                     {nextDeadlineCountdown.label}
-                  </span>
-                  <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                    {nextDeadline.due_date}
                   </span>
                 </div>
               </button>
@@ -1059,28 +1084,28 @@ export function CaseDetail() {
               <button
                 type="button"
                 onClick={() => setActiveTab("schedules")}
-                className="lt-surface-tonal flex items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--md-sys-color-surface-container)]"
+                className="flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 -mx-2 text-left transition-colors hover:bg-[var(--md-sys-color-surface-container-low)]"
               >
-                <div className="min-w-0 flex items-center gap-2.5">
+                <div className="min-w-0 flex items-center gap-2 text-sm">
                   <CalendarClock className="h-4 w-4 shrink-0 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                      <span>{SCHEDULE_CATEGORY_LABELS[nextSchedule.category] || "近期日程"}</span>
-                      {openSchedules.length > 1 && (
-                        <span className="tabular-nums">· 共 {openSchedules.length} 场</span>
-                      )}
-                    </div>
-                    <p className="truncate text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
-                      {nextSchedule.title}
-                    </p>
-                  </div>
+                  <span className="shrink-0 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                    {SCHEDULE_CATEGORY_LABELS[nextSchedule.category] || "近期日程"}
+                  </span>
+                  <span className="truncate font-semibold text-[var(--md-sys-color-on-surface)]">
+                    {nextSchedule.title}
+                  </span>
+                  {openSchedules.length > 1 && (
+                    <span className="shrink-0 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                      +{openSchedules.length - 1}
+                    </span>
+                  )}
                 </div>
-                <div className="shrink-0 flex flex-col items-end gap-0.5 text-right">
-                  <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] tabular-nums">
+                <div className="shrink-0 flex items-center gap-2 text-xs tabular-nums">
+                  <span className="font-medium text-[var(--md-sys-color-on-surface)]">
                     {formatShanghaiTimeRange(nextSchedule.start_time, nextSchedule.end_time)}
                   </span>
                   {nextSchedule.location && (
-                    <span className="inline-flex items-center gap-1 text-[11px] text-[var(--md-sys-color-primary)] max-w-[180px] truncate">
+                    <span className="hidden sm:inline-flex items-center gap-1 text-[var(--md-sys-color-primary)] max-w-[180px] truncate">
                       <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
                       <span className="truncate">{nextSchedule.location}</span>
                     </span>
@@ -1353,75 +1378,57 @@ export function CaseDetail() {
               {openDeadlines.length > 0 && (
                 <div className="divide-y divide-border/60">
                   {openDeadlines.map((dl) => {
-                    const md = formatMonthDayZh(dl.due_date);
                     const cd = getDeadlineCountdownMeta(dl.due_date, false);
-                    const dateBoxTone =
+                    const countdownTextClass =
                       cd.tone === "overdue" || cd.tone === "today"
-                        ? "border-[#f3b8b3] bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]"
+                        ? "font-semibold text-[var(--md-sys-color-error)]"
                         : cd.tone === "soon"
-                          ? "border-[var(--md-sys-color-warning-outline)] bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)]"
-                          : "border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)]";
+                          ? "font-semibold text-[var(--md-sys-color-on-warning-container)]"
+                          : "text-[var(--md-sys-color-on-surface-variant)]";
                     return (
                       <div
                         key={dl.id}
                         className="flex flex-wrap items-center justify-between gap-4 py-4 first:pt-1 last:pb-0"
                       >
-                        <div className="flex items-start gap-3.5 min-w-0 flex-1">
-                          <div
-                            className={`flex w-14 shrink-0 flex-col items-center justify-center rounded-xl border py-1.5 text-center tabular-nums ${dateBoxTone}`}
-                            title={dl.due_date}
-                          >
-                            <span className="text-[10.5px] font-medium leading-tight opacity-85">
-                              {md.month}
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <RiskBadge risk={dl.risk_level} />
+                            <span className="font-semibold text-sm text-[var(--md-sys-color-on-surface)]">
+                              {dl.title}
                             </span>
-                            <span className="text-lg font-bold leading-tight">{md.day}</span>
-                            <span className="text-[10px] opacity-75">{md.weekday}</span>
-                          </div>
-
-                          <div className="min-w-0 space-y-1.5">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <RiskBadge risk={dl.risk_level} />
-                              <span className="font-semibold text-sm text-[var(--md-sys-color-on-surface)]">
-                                {dl.title}
+                            {dl.is_manual_override && (
+                              <span className="rounded-full bg-[var(--md-sys-color-warning-container)] px-2 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-warning-container)]">
+                                手动调整
                               </span>
-                              <span
-                                className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold tabular-nums ${cd.badgeClass}`}
-                              >
-                                {cd.label}
-                              </span>
-                              {dl.is_manual_override && (
-                                <span className="rounded-full bg-[var(--md-sys-color-warning-container)] px-2 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-warning-container)]">
-                                  手动调整
-                                </span>
-                              )}
-                            </div>
-                            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                              <strong className="text-[var(--md-sys-color-on-surface)]">{dl.due_date}</strong>
-                              <span aria-hidden="true" className="lt-vsep" />
-                              <span>
-                                起算 {dl.base_date}
-                                {dl.raw_due_date && dl.raw_due_date !== dl.due_date
-                                  ? `（原 ${dl.raw_due_date}）`
-                                  : ""}
-                              </span>
-                              <span aria-hidden="true" className="lt-vsep" />
-                              <span>{HOLIDAY_ROLL_LABELS[dl.holiday_roll_mode]}</span>
-                              <span aria-hidden="true" className="lt-vsep" />
-                              <span>
-                                {c.visibility === "private"
-                                  ? "仅本人"
-                                  : NOTIFY_TARGET_LABELS[dl.notify_target_type]}
-                                {dl.reminder_offsets_days.length > 0
-                                  ? ` · 提前 ${dl.reminder_offsets_days.join("/")} 天`
-                                  : ""}
-                              </span>
-                            </div>
-                            {(dl.roll_reason || dl.legal_basis || dl.override_reason) && (
-                              <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                                {[dl.legal_basis, dl.roll_reason, dl.override_reason].filter(Boolean).join("；")}
-                              </p>
                             )}
                           </div>
+                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                            <strong className="text-[var(--md-sys-color-on-surface)]">{dl.due_date}</strong>
+                            <span className={countdownTextClass}>{cd.label}</span>
+                            <span aria-hidden="true" className="lt-vsep" />
+                            <span>
+                              起算 {dl.base_date}
+                              {dl.raw_due_date && dl.raw_due_date !== dl.due_date
+                                ? `（原 ${dl.raw_due_date}）`
+                                : ""}
+                            </span>
+                            <span aria-hidden="true" className="lt-vsep" />
+                            <span>{HOLIDAY_ROLL_LABELS[dl.holiday_roll_mode]}</span>
+                            <span aria-hidden="true" className="lt-vsep" />
+                            <span>
+                              {c.visibility === "private"
+                                ? "仅本人"
+                                : NOTIFY_TARGET_LABELS[dl.notify_target_type]}
+                              {dl.reminder_offsets_days.length > 0
+                                ? ` · 提前 ${dl.reminder_offsets_days.join("/")} 天`
+                                : ""}
+                            </span>
+                          </div>
+                          {(dl.roll_reason || dl.legal_basis || dl.override_reason) && (
+                            <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                              {[dl.legal_basis, dl.roll_reason, dl.override_reason].filter(Boolean).join("；")}
+                            </p>
+                          )}
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
@@ -1622,7 +1629,6 @@ export function CaseDetail() {
                 {openSchedules.length > 0 && (
                   <div className="divide-y divide-border/60">
                     {openSchedules.map((s) => {
-                      const md = formatMonthDayZh(s.start_time);
                       const days = diffShanghaiDays(s.start_time);
                       const relText =
                         days === 0
@@ -1639,41 +1645,32 @@ export function CaseDetail() {
                           key={s.id}
                           className="flex flex-wrap items-center justify-between gap-3 py-3.5 first:pt-1 last:pb-0"
                         >
-                          <div className="flex items-start gap-3 min-w-0 flex-1">
-                            <div className="flex w-13 shrink-0 flex-col items-center justify-center rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] px-2 py-1.5 text-center tabular-nums">
-                              <span className="text-[10px] font-medium text-[var(--md-sys-color-on-surface-variant)]">
-                                {md.month}
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <CalendarClock className="h-4 w-4 shrink-0 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
+                              <span className="font-semibold text-sm text-[var(--md-sys-color-on-surface)]">
+                                {s.title}
                               </span>
-                              <span className="text-base font-bold leading-tight text-[var(--md-sys-color-on-surface)]">
-                                {md.day}
+                              <span className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                                {SCHEDULE_CATEGORY_LABELS[s.category] || s.category}
                               </span>
+                              {relText && (
+                                <span className="text-xs font-medium text-[var(--md-sys-color-primary)] tabular-nums">
+                                  {relText}
+                                </span>
+                              )}
                             </div>
-                            <div className="min-w-0 space-y-1">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="rounded-full bg-[var(--md-sys-color-secondary-container)] px-2 py-0.5 text-[11px] font-semibold text-[var(--md-sys-color-on-secondary-container)]">
-                                  {SCHEDULE_CATEGORY_LABELS[s.category] || s.category}
-                                </span>
-                                <span className="font-semibold text-sm text-[var(--md-sys-color-on-surface)]">
-                                  {s.title}
-                                </span>
-                                {relText && (
-                                  <span className="text-xs font-medium text-[var(--md-sys-color-primary)] tabular-nums">
-                                    {relText}
+                            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                              <span>{formatShanghaiTimeRange(s.start_time, s.end_time)}</span>
+                              {s.location ? (
+                                <>
+                                  <span aria-hidden="true" className="lt-vsep" />
+                                  <span className="inline-flex items-center gap-1 font-medium text-[var(--md-sys-color-on-surface)]">
+                                    <MapPin className="h-3 w-3 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
+                                    <span>{s.location}</span>
                                   </span>
-                                )}
-                              </div>
-                              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                                <span>{formatShanghaiTimeRange(s.start_time, s.end_time)}</span>
-                                {s.location ? (
-                                  <>
-                                    <span aria-hidden="true" className="lt-vsep" />
-                                    <span className="inline-flex items-center gap-1 font-medium text-[var(--md-sys-color-on-surface)]">
-                                      <MapPin className="h-3 w-3 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
-                                      <span>{s.location}</span>
-                                    </span>
-                                  </>
-                                ) : null}
-                              </div>
+                                </>
+                              ) : null}
                             </div>
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0">

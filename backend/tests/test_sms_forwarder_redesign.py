@@ -552,12 +552,12 @@ def test_spaced_court_summons_pdf_extracts_case_no_time_location_and_names() -> 
     j_name, j_phone = extract_judge_info_from_payload(
         {"judge_name": "庞建新", "clerk_name": "张庆", "judge_phone": "021-34254567"}
     )
-    assert j_name == "庞建新（书记员：张庆）"
+    assert j_name == "庞建新"
     assert j_phone == "021-34254567"
 
     j_from_docs, _ = extract_judge_info_from_payload(
         {"parsed_docs": [{"judge_name": "吕燕娜", "clerk_name": "杨莹"}]}
     )
-    assert j_from_docs == "吕燕娜（书记员：杨莹）"
+    assert j_from_docs == "吕燕娜"
 
 
