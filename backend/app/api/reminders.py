@@ -318,3 +318,31 @@ def add_personal_deadline_alert(
     session.commit()
     session.refresh(dl)
     return dl
+
+
+@router.post("/schedules/{schedule_id}/personal-alerts", response_model=ScheduleItem)
+def add_personal_schedule_alert(
+    schedule_id: int,
+    payload: PersonalAlertAddRequest,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> ScheduleItem:
+    """Add or update a personal custom alert timestamp on a schedule item for the current user."""
+    assert current_user.id is not None
+    sched = session.get(ScheduleItem, schedule_id)
+    if sched is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Schedule not found")
+    if sched.case_id is not None:
+        check_case_access(session.get(Case, sched.case_id), current_user, session)
+    elif sched.owner_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
+
+    fire_iso = payload.fire_at.isoformat()
+    alerts = [a for a in (sched.personal_custom_alerts or []) if isinstance(a, dict)]
+    if not any(a.get("user_id") == current_user.id and a.get("fire_at") == fire_iso for a in alerts):
+        alerts.append({"user_id": current_user.id, "fire_at": fire_iso})
+    sched.personal_custom_alerts = alerts
+    session.add(sched)
+    session.commit()
+    session.refresh(sched)
+    return sched

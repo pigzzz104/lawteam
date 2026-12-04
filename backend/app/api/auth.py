@@ -21,6 +21,12 @@ from app.core.security import (
 from app.core.url_safety import UnsafeUrlError
 from app.database import get_session
 from app.models.entities import SystemRole, User
+from app.services.reminder_rules import (
+    ReminderRuleItem,
+    normalize_reminder_rules,
+    rules_from_legacy_user_prefs,
+    split_rules_to_legacy_offsets,
+)
 from app.services.sms_parser import build_sms_forward_filter_regex
 from app.services.wecom_notifier import apply_user_notify_updates, get_user_notify_targets
 
@@ -54,6 +60,7 @@ class UserSelfRead(BaseModel):
     default_deadline_offsets_days: list[int]
     deadline_notify_time: str = "09:00"
     default_schedule_offsets_minutes: list[int]
+    default_reminder_rules: list[ReminderRuleItem] = []
     is_active: bool
     created_at: datetime
 
@@ -79,6 +86,7 @@ class UserSelfUpdate(BaseModel):
     default_deadline_offsets_days: Optional[list[int]] = None
     deadline_notify_time: Optional[str] = None
     default_schedule_offsets_minutes: Optional[list[int]] = None
+    default_reminder_rules: Optional[list[ReminderRuleItem]] = None
     rotate_sms_token: bool = False
     rotate_ics_token: bool = False
 
@@ -122,6 +130,18 @@ def serialize_user_self(user: User) -> UserSelfRead:
         default_deadline_offsets_days=list(user.default_deadline_offsets_days or []),
         deadline_notify_time=user.deadline_notify_time or "09:00",
         default_schedule_offsets_minutes=list(user.default_schedule_offsets_minutes or []),
+        default_reminder_rules=[
+            ReminderRuleItem(**r)
+            for r in (
+                user.default_reminder_rules
+                if user.default_reminder_rules
+                else rules_from_legacy_user_prefs(
+                    list(user.default_deadline_offsets_days or []),
+                    user.deadline_notify_time or "09:00",
+                    list(user.default_schedule_offsets_minutes or []),
+                )
+            )
+        ],
         is_active=user.is_active,
         created_at=user.created_at,
     )
@@ -190,34 +210,68 @@ def update_me(
         except (ValueError, UnsafeUrlError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    if (
-        "default_deadline_offsets_days" in updates
-        and updates["default_deadline_offsets_days"] is not None
-    ):
-        current_user.default_deadline_offsets_days = sorted(
-            {int(x) for x in updates["default_deadline_offsets_days"] if 0 <= int(x) <= 365},
-            reverse=True,
-        )
-    if "deadline_notify_time" in updates and updates["deadline_notify_time"] is not None:
-        raw_time = str(updates["deadline_notify_time"]).strip()
-        if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", raw_time):
-            raise HTTPException(
-                status_code=400,
-                detail="deadline_notify_time must be in HH:MM 24-hour format",
+    if "default_reminder_rules" in updates and updates["default_reminder_rules"] is not None:
+        try:
+            normalized_rules = normalize_reminder_rules(
+                updates["default_reminder_rules"],
+                allow_sub_day=True,
+                default_at_time=current_user.deadline_notify_time or "09:00",
             )
-        current_user.deadline_notify_time = raw_time
-    if (
-        "default_schedule_offsets_minutes" in updates
-        and updates["default_schedule_offsets_minutes"] is not None
-    ):
-        current_user.default_schedule_offsets_minutes = sorted(
-            {
-                int(x)
-                for x in updates["default_schedule_offsets_minutes"]
-                if 0 <= int(x) <= 43200
-            },
-            reverse=True,
-        )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        current_user.default_reminder_rules = normalized_rules
+        dl_days, first_at_time, sched_mins = split_rules_to_legacy_offsets(normalized_rules)
+        current_user.default_deadline_offsets_days = dl_days
+        if first_at_time:
+            current_user.deadline_notify_time = first_at_time
+        elif "deadline_notify_time" in updates and updates["deadline_notify_time"] is not None:
+            raw_time = str(updates["deadline_notify_time"]).strip()
+            if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", raw_time):
+                raise HTTPException(
+                    status_code=400,
+                    detail="deadline_notify_time must be in HH:MM 24-hour format",
+                )
+            current_user.deadline_notify_time = raw_time
+        current_user.default_schedule_offsets_minutes = sched_mins
+    else:
+        legacy_changed = False
+        if (
+            "default_deadline_offsets_days" in updates
+            and updates["default_deadline_offsets_days"] is not None
+        ):
+            current_user.default_deadline_offsets_days = sorted(
+                {int(x) for x in updates["default_deadline_offsets_days"] if 0 <= int(x) <= 365},
+                reverse=True,
+            )
+            legacy_changed = True
+        if "deadline_notify_time" in updates and updates["deadline_notify_time"] is not None:
+            raw_time = str(updates["deadline_notify_time"]).strip()
+            if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", raw_time):
+                raise HTTPException(
+                    status_code=400,
+                    detail="deadline_notify_time must be in HH:MM 24-hour format",
+                )
+            current_user.deadline_notify_time = raw_time
+            legacy_changed = True
+        if (
+            "default_schedule_offsets_minutes" in updates
+            and updates["default_schedule_offsets_minutes"] is not None
+        ):
+            current_user.default_schedule_offsets_minutes = sorted(
+                {
+                    int(x)
+                    for x in updates["default_schedule_offsets_minutes"]
+                    if 0 <= int(x) <= 43200
+                },
+                reverse=True,
+            )
+            legacy_changed = True
+        if legacy_changed:
+            current_user.default_reminder_rules = rules_from_legacy_user_prefs(
+                list(current_user.default_deadline_offsets_days or []),
+                current_user.deadline_notify_time or "09:00",
+                list(current_user.default_schedule_offsets_minutes or []),
+            )
     if "phone_os" in updates and updates["phone_os"] is not None:
         if updates["phone_os"] not in ("ios", "android"):
             raise HTTPException(status_code=400, detail="phone_os must be 'ios' or 'android'")

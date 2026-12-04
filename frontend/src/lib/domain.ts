@@ -8,6 +8,7 @@ import type {
   HolidayRollMode,
   NotifyChannel,
   NotifyTargetType,
+  ReminderRule,
   RiskLevel,
   SystemRole,
   TriageStatus,
@@ -153,6 +154,34 @@ export const RISK_LEVEL_DEADLINE_PRESETS: Record<
 };
 
 export const DEFAULT_SCHEDULE_OFFSETS_MINUTES: number[] = [1440, 120];
+
+export const DEFAULT_UNIFIED_REMINDER_RULES: ReminderRule[] = [
+  { unit: "day", value: 1, at_time: "09:00" },
+  { unit: "hour", value: 2, at_time: null },
+];
+
+export function formatReminderRuleLabel(rule: ReminderRule): string {
+  const at = rule.at_time ? ` ${rule.at_time}` : "";
+  if (rule.unit === "day") {
+    return rule.value <= 0 ? `当天${at}` : `提前 ${rule.value} 天${at}`;
+  }
+  if (rule.unit === "week") {
+    return rule.value <= 0 ? `当天${at}` : `提前 ${rule.value} 周${at}`;
+  }
+  if (rule.unit === "hour") {
+    return rule.value <= 0 ? "活动开始时" : `提前 ${rule.value} 小时`;
+  }
+  return rule.value <= 0 ? "活动开始时" : `提前 ${rule.value} 分钟`;
+}
+
+export function formatReminderRulesSummary(
+  rules: ReminderRule[],
+  exactCount = 0
+): string {
+  const parts = rules.map(formatReminderRuleLabel);
+  if (exactCount > 0) parts.push(`定点 ${exactCount} 条`);
+  return parts.length > 0 ? parts.join("、") : "不提醒";
+}
 
 export function formatDeadlineOffsetLabel(day: number, notifyTime?: string): string {
   if (day <= 0) {

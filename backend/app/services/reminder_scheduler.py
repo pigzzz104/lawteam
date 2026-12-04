@@ -28,40 +28,19 @@ from app.models.entities import (
     utcnow,
 )
 from app.core.constants import RISK_LEVEL_LABELS
+from app.services.reminder_rules import (
+    format_day_rule_label,
+    format_schedule_offset_label,
+    parse_notify_hhmm,
+    rule_total_days,
+    rule_total_minutes,
+)
 from app.services.wecom_notifier import dispatch_notification_to_users
 
 logger = logging.getLogger(__name__)
 SHANGHAI_TZ = ZoneInfo("Asia/Shanghai")
 DEFAULT_DEADLINE_NOTIFY_HOUR = 9
 MAX_DELIVERY_RETRIES = 3
-
-
-def _parse_notify_hhmm(raw: Optional[str]) -> tuple[int, int]:
-    """Parse HH:MM string into (hour, minute), falling back to 09:00."""
-    text = (raw or "").strip()
-    if len(text) == 5 and text[2] == ":":
-        hh_s, mm_s = text[:2], text[3:]
-        if hh_s.isdigit() and mm_s.isdigit():
-            hh, mm = int(hh_s), int(mm_s)
-            if 0 <= hh <= 23 and 0 <= mm <= 59:
-                return hh, mm
-    return DEFAULT_DEADLINE_NOTIFY_HOUR, 0
-
-
-def _format_schedule_offset_label(offset_min: int) -> str:
-    """Format schedule reminder offset in minutes accurately with days/hours/minutes."""
-    if offset_min <= 0:
-        return "开始时准点提醒"
-    days, rem = divmod(offset_min, 1440)
-    hours, mins = divmod(rem, 60)
-    parts: list[str] = []
-    if days:
-        parts.append(f"{days} 天")
-    if hours:
-        parts.append(f"{hours} 小时")
-    if mins:
-        parts.append(f"{mins} 分钟")
-    return "提前 " + " ".join(parts)
 
 
 @dataclass
@@ -384,18 +363,24 @@ def _evaluate_deadlines(
         active_recipient_ids = [uid for uid in recipient_ids if uid in users_by_id]
         base_url = settings.frontend_base_url.rstrip("/")
 
-        # 1) Rule-based day offsets (grouped by each recipient's preferred HH:MM notify time)
-        offsets = sorted({int(x) for x in (dl.reminder_offsets_days or [])}, reverse=True)
-        recipients_by_hhmm: dict[tuple[int, int], list[int]] = {}
-        for uid in active_recipient_ids:
-            hhmm = _parse_notify_hhmm(getattr(users_by_id[uid], "deadline_notify_time", None))
-            recipients_by_hhmm.setdefault(hhmm, []).append(uid)
-
-        for offset in offsets:
-            if days_remaining != offset:
-                continue
-            fire_date_sh = dl.due_date - timedelta(days=offset)
-            for (notify_h, notify_m), group_uids in recipients_by_hhmm.items():
+        # 1) Deadline day/week triggers (explicit reminder_rules take precedence over legacy reminder_offsets_days)
+        covered_day_triggers: dict[int, set[tuple[int, int, int]]] = {
+            uid: set() for uid in active_recipient_ids
+        }
+        explicit_dl_rules = [
+            r for r in (dl.reminder_rules or []) if isinstance(r, dict) and rule_total_days(r) is not None
+        ]
+        if explicit_dl_rules:
+            for rule in explicit_dl_rules:
+                total_days = rule_total_days(rule)
+                if total_days is None:
+                    continue
+                notify_h, notify_m = parse_notify_hhmm(rule.get("at_time"))
+                for uid in active_recipient_ids:
+                    covered_day_triggers[uid].add((total_days, notify_h, notify_m))
+                if days_remaining != total_days:
+                    continue
+                fire_date_sh = dl.due_date - timedelta(days=total_days)
                 trigger_sh = datetime.combine(
                     fire_date_sh,
                     time(hour=notify_h, minute=notify_m),
@@ -403,7 +388,6 @@ def _evaluate_deadlines(
                 )
                 if now_sh < trigger_sh:
                     continue
-
                 title = f"【LawTeam 期限提醒】{dl.title}"
                 case_no = f"（{case.case_number}）" if case.case_number else ""
                 remaining_text = "今天到期" if days_remaining == 0 else f"剩余 {days_remaining} 天"
@@ -421,10 +405,10 @@ def _evaluate_deadlines(
                 )
                 _deliver_with_idempotency(
                     session=session,
-                    idempotency_key=f"deadline:{dl.id}:offset:{offset}:{dl.due_date.isoformat()}{time_suffix}",
+                    idempotency_key=f"deadline:{dl.id}:offset:{total_days}:{dl.due_date.isoformat()}{time_suffix}",
                     source_type="deadline",
                     source_id=dl.id,
-                    recipient_ids=group_uids,
+                    recipient_ids=active_recipient_ids,
                     scheduled_at_utc=trigger_sh.astimezone(timezone.utc),
                     is_completed_skip=dl.is_completed,
                     title=title,
@@ -436,19 +420,92 @@ def _evaluate_deadlines(
                     textcard_url=f"{base_url}/cases/{dl.case_id}",
                     now_utc=now_utc,
                 )
+        else:
+            offsets = sorted({int(x) for x in (dl.reminder_offsets_days or [])}, reverse=True)
+            recipients_by_hhmm: dict[tuple[int, int], list[int]] = {}
+            for uid in active_recipient_ids:
+                hhmm = parse_notify_hhmm(getattr(users_by_id[uid], "deadline_notify_time", None))
+                recipients_by_hhmm.setdefault(hhmm, []).append(uid)
+                for offset in offsets:
+                    covered_day_triggers[uid].add((offset, hhmm[0], hhmm[1]))
 
-        # 1.5) Per-user default deadline offset preferences (beyond rule defaults)
-        rule_offset_set = set(offsets)
+            for offset in offsets:
+                if days_remaining != offset:
+                    continue
+                fire_date_sh = dl.due_date - timedelta(days=offset)
+                for (notify_h, notify_m), group_uids in recipients_by_hhmm.items():
+                    trigger_sh = datetime.combine(
+                        fire_date_sh,
+                        time(hour=notify_h, minute=notify_m),
+                        tzinfo=SHANGHAI_TZ,
+                    )
+                    if now_sh < trigger_sh:
+                        continue
+
+                    title = f"【LawTeam 期限提醒】{dl.title}"
+                    case_no = f"（{case.case_number}）" if case.case_number else ""
+                    remaining_text = "今天到期" if days_remaining == 0 else f"剩余 {days_remaining} 天"
+                    risk_label = RISK_LEVEL_LABELS.get(dl.risk_level, "重要")
+                    markdown_body = (
+                        f"- **案件**：{case.case_title}{case_no}\n"
+                        f"- **事项**：{dl.title}（{risk_label}）\n"
+                        f"- **到期日**：{dl.due_date.isoformat()}（{remaining_text}）\n"
+                        f"- **依据**：{dl.legal_basis or '自定义/程序规则'}"
+                    )
+                    time_suffix = (
+                        ""
+                        if (notify_h, notify_m) == (DEFAULT_DEADLINE_NOTIFY_HOUR, 0)
+                        else f":{notify_h:02d}{notify_m:02d}"
+                    )
+                    _deliver_with_idempotency(
+                        session=session,
+                        idempotency_key=f"deadline:{dl.id}:offset:{offset}:{dl.due_date.isoformat()}{time_suffix}",
+                        source_type="deadline",
+                        source_id=dl.id,
+                        recipient_ids=group_uids,
+                        scheduled_at_utc=trigger_sh.astimezone(timezone.utc),
+                        is_completed_skip=dl.is_completed,
+                        title=title,
+                        markdown_body=markdown_body,
+                        users_by_id=users_by_id,
+                        summary=summary,
+                        settings=settings,
+                        http_client=http_client,
+                        textcard_url=f"{base_url}/cases/{dl.case_id}",
+                        now_utc=now_utc,
+                    )
+
+        # 1.5) Per-user default day/week reminder preferences (beyond item's own rules)
         for uid in active_recipient_ids:
             user_pref = users_by_id.get(uid)
             if user_pref is None:
                 continue
-            pref_h, pref_m = _parse_notify_hhmm(getattr(user_pref, "deadline_notify_time", None))
-            extra_offsets = sorted(
-                {int(x) for x in (user_pref.default_deadline_offsets_days or [])} - rule_offset_set,
-                reverse=True,
-            )
-            for extra_offset in extra_offsets:
+            pref_rules: list[tuple[int, int, int]] = []
+            raw_pref_rules = [
+                r
+                for r in (getattr(user_pref, "default_reminder_rules", None) or [])
+                if isinstance(r, dict) and rule_total_days(r) is not None
+            ]
+            if raw_pref_rules:
+                for pr in raw_pref_rules:
+                    d_val = rule_total_days(pr)
+                    if d_val is None:
+                        continue
+                    ph, pm = parse_notify_hhmm(
+                        pr.get("at_time") or getattr(user_pref, "deadline_notify_time", None)
+                    )
+                    pref_rules.append((d_val, ph, pm))
+            else:
+                ph, pm = parse_notify_hhmm(getattr(user_pref, "deadline_notify_time", None))
+                for extra_offset in sorted(
+                    {int(x) for x in (user_pref.default_deadline_offsets_days or [])},
+                    reverse=True,
+                ):
+                    pref_rules.append((extra_offset, ph, pm))
+
+            for extra_offset, pref_h, pref_m in pref_rules:
+                if (extra_offset, pref_h, pref_m) in covered_day_triggers.get(uid, set()):
+                    continue
                 if days_remaining != extra_offset:
                     continue
                 fire_date_sh = dl.due_date - timedelta(days=extra_offset)
@@ -468,9 +525,14 @@ def _evaluate_deadlines(
                     f"- **事项**：{dl.title}\n"
                     f"- **到期日**：{dl.due_date.isoformat()}（{remaining_text}，个人默认提醒）"
                 )
+                time_suffix = (
+                    ""
+                    if (pref_h, pref_m) == (DEFAULT_DEADLINE_NOTIFY_HOUR, 0)
+                    else f":{pref_h:02d}{pref_m:02d}"
+                )
                 _deliver_with_idempotency(
                     session=session,
-                    idempotency_key=f"deadline_pref:{dl.id}:u{uid}:offset:{extra_offset}:{dl.due_date.isoformat()}",
+                    idempotency_key=f"deadline_pref:{dl.id}:u{uid}:offset:{extra_offset}:{dl.due_date.isoformat()}{time_suffix}",
                     source_type="deadline",
                     source_id=dl.id,
                     recipient_ids=[uid],
@@ -566,29 +628,72 @@ def _evaluate_schedules(
         start_utc = _db_to_utc(sched.start_time)
         start_sh = start_utc.astimezone(SHANGHAI_TZ)
 
-        offsets = sorted({int(m) for m in (sched.reminder_offsets_minutes or [])}, reverse=True)
-        passed_offsets = [
-            offset_min
-            for offset_min in offsets
-            if now_utc >= (start_utc - timedelta(minutes=offset_min))
-        ]
-        # Only fire the most urgent (smallest) passed offset to prevent burst notifications
-        if passed_offsets:
-            offset_min = passed_offsets[-1]
-            fire_utc = start_utc - timedelta(minutes=offset_min)
-            case_line = f"- **关联案件**：{case.case_title}\n" if case is not None else ""
-            lead_desc = _format_schedule_offset_label(offset_min)
+        base_url = settings.frontend_base_url.rstrip("/")
+        sched_url = f"{base_url}/cases/{sched.case_id}" if sched.case_id else f"{base_url}/calendar"
+        case_line = f"- **关联案件**：{case.case_title}\n" if case is not None else ""
+
+        # Build item-level trigger candidates: (fire_utc, idempotency_key, lead_desc, signature)
+        item_triggers: list[tuple[datetime, str, str, tuple[str, int, str]]] = []
+        explicit_sched_rules = [r for r in (sched.reminder_rules or []) if isinstance(r, dict)]
+        if explicit_sched_rules:
+            for rule in explicit_sched_rules:
+                d_val = rule_total_days(rule)
+                if d_val is not None:
+                    hh, mm = parse_notify_hhmm(rule.get("at_time"))
+                    at_str = f"{hh:02d}:{mm:02d}"
+                    fire_sh = datetime.combine(
+                        start_sh.date() - timedelta(days=d_val),
+                        time(hour=hh, minute=mm),
+                        tzinfo=SHANGHAI_TZ,
+                    )
+                    item_triggers.append(
+                        (
+                            fire_sh.astimezone(timezone.utc),
+                            f"schedule:{sched.id}:day:{d_val}:{hh:02d}{mm:02d}:{start_utc.isoformat()}",
+                            format_day_rule_label(d_val, at_str),
+                            ("day", d_val, at_str),
+                        )
+                    )
+                else:
+                    m_val = rule_total_minutes(rule)
+                    if m_val is None:
+                        continue
+                    item_triggers.append(
+                        (
+                            start_utc - timedelta(minutes=m_val),
+                            f"schedule:{sched.id}:min:{m_val}:{start_utc.isoformat()}",
+                            format_schedule_offset_label(m_val),
+                            ("min", m_val, ""),
+                        )
+                    )
+        else:
+            for offset_min in sorted({int(m) for m in (sched.reminder_offsets_minutes or [])}, reverse=True):
+                item_triggers.append(
+                    (
+                        start_utc - timedelta(minutes=offset_min),
+                        f"schedule:{sched.id}:min:{offset_min}:{start_utc.isoformat()}",
+                        format_schedule_offset_label(offset_min),
+                        ("min", offset_min, ""),
+                    )
+                )
+
+        covered_sigs = {sig for _, _, _, sig in item_triggers}
+        passed_item = sorted(
+            [t for t in item_triggers if now_utc >= t[0]],
+            key=lambda x: x[0],
+        )
+        # Only fire the most recent passed trigger to prevent burst notifications
+        if passed_item:
+            fire_utc, idem_key, lead_desc, _ = passed_item[-1]
             markdown_body = (
                 f"{case_line}"
                 f"- **日程类别**：{sched.category}\n"
                 f"- **开始时间**：{start_sh.strftime('%Y-%m-%d %H:%M')}（{lead_desc}）\n"
                 f"- **地点**：{sched.location or '待定'}"
             )
-            base_url = settings.frontend_base_url.rstrip("/")
-            sched_url = f"{base_url}/cases/{sched.case_id}" if sched.case_id else f"{base_url}/calendar"
             _deliver_with_idempotency(
                 session=session,
-                idempotency_key=f"schedule:{sched.id}:min:{offset_min}:{start_utc.isoformat()}",
+                idempotency_key=idem_key,
                 source_type="schedule",
                 source_id=sched.id,
                 recipient_ids=recipient_ids,
@@ -604,36 +709,79 @@ def _evaluate_schedules(
                 now_utc=now_utc,
             )
 
-        # Personal extra schedule reminder offsets beyond schedule defaults
-        sched_offset_set = set(offsets)
+        # Personal extra schedule reminder rules beyond item's own rules
         for uid in recipient_ids:
             user_pref = users_by_id.get(uid)
             if user_pref is None:
                 continue
-            extra_mins = sorted(
-                {int(m) for m in (user_pref.default_schedule_offsets_minutes or [])}
-                - sched_offset_set,
-                reverse=True,
-            )
-            passed_extra = [
-                m for m in extra_mins if now_utc >= (start_utc - timedelta(minutes=m))
+            pref_triggers: list[tuple[datetime, str, str]] = []
+            raw_pref_rules = [
+                r
+                for r in (getattr(user_pref, "default_reminder_rules", None) or [])
+                if isinstance(r, dict)
             ]
-            if not passed_extra:
-                continue
-            extra_min = passed_extra[-1]
-            lead_desc = _format_schedule_offset_label(extra_min)
-            case_line = f"- **关联案件**：{case.case_title}\n" if case is not None else ""
-            base_url = settings.frontend_base_url.rstrip("/")
-            sched_url = (
-                f"{base_url}/cases/{sched.case_id}" if sched.case_id else f"{base_url}/calendar"
+            if raw_pref_rules:
+                for pr in raw_pref_rules:
+                    d_val = rule_total_days(pr)
+                    if d_val is not None:
+                        hh, mm = parse_notify_hhmm(
+                            pr.get("at_time") or getattr(user_pref, "deadline_notify_time", None)
+                        )
+                        at_str = f"{hh:02d}:{mm:02d}"
+                        if ("day", d_val, at_str) in covered_sigs or ("min", d_val * 1440, "") in covered_sigs:
+                            continue
+                        fire_sh = datetime.combine(
+                            start_sh.date() - timedelta(days=d_val),
+                            time(hour=hh, minute=mm),
+                            tzinfo=SHANGHAI_TZ,
+                        )
+                        pref_triggers.append(
+                            (
+                                fire_sh.astimezone(timezone.utc),
+                                f"schedule_pref:{sched.id}:u{uid}:day:{d_val}:{hh:02d}{mm:02d}:{start_utc.isoformat()}",
+                                format_day_rule_label(d_val, at_str),
+                            )
+                        )
+                    else:
+                        m_val = rule_total_minutes(pr)
+                        if m_val is None or ("min", m_val, "") in covered_sigs:
+                            continue
+                        pref_triggers.append(
+                            (
+                                start_utc - timedelta(minutes=m_val),
+                                f"schedule_pref:{sched.id}:u{uid}:min:{m_val}:{start_utc.isoformat()}",
+                                format_schedule_offset_label(m_val),
+                            )
+                        )
+            else:
+                for m_val in sorted(
+                    {int(m) for m in (user_pref.default_schedule_offsets_minutes or [])},
+                    reverse=True,
+                ):
+                    if ("min", m_val, "") in covered_sigs:
+                        continue
+                    pref_triggers.append(
+                        (
+                            start_utc - timedelta(minutes=m_val),
+                            f"schedule_pref:{sched.id}:u{uid}:min:{m_val}:{start_utc.isoformat()}",
+                            format_schedule_offset_label(m_val),
+                        )
+                    )
+
+            passed_pref = sorted(
+                [t for t in pref_triggers if now_utc >= t[0]],
+                key=lambda x: x[0],
             )
+            if not passed_pref:
+                continue
+            fire_utc, idem_key, lead_desc = passed_pref[-1]
             _deliver_with_idempotency(
                 session=session,
-                idempotency_key=f"schedule_pref:{sched.id}:u{uid}:min:{extra_min}:{start_utc.isoformat()}",
+                idempotency_key=idem_key,
                 source_type="schedule",
                 source_id=sched.id,
                 recipient_ids=[uid],
-                scheduled_at_utc=start_utc - timedelta(minutes=extra_min),
+                scheduled_at_utc=fire_utc,
                 is_completed_skip=sched.is_completed,
                 title=f"【个人默认日程提醒】{sched.title}",
                 markdown_body=(
@@ -649,6 +797,65 @@ def _evaluate_schedules(
                 textcard_url=sched_url,
                 now_utc=now_utc,
             )
+
+        # Personal custom exact timestamp alerts on schedule
+        if sched.personal_custom_alerts:
+            member_uid_set = (
+                set(
+                    session.exec(
+                        select(CaseMember.user_id).where(CaseMember.case_id == sched.case_id)
+                    ).all()
+                )
+                if sched.case_id is not None
+                else set()
+            )
+            for alert in sched.personal_custom_alerts or []:
+                if not isinstance(alert, dict):
+                    continue
+                raw_uid = alert.get("user_id")
+                fire_utc = _parse_iso_datetime_utc(alert.get("fire_at"))
+                if not isinstance(raw_uid, int) or raw_uid not in users_by_id or fire_utc is None:
+                    continue
+                if case is None:
+                    if raw_uid != sched.owner_id:
+                        continue
+                elif case.visibility == CaseVisibility.PRIVATE:
+                    if raw_uid != case.owner_id:
+                        continue
+                else:
+                    target_user = users_by_id[raw_uid]
+                    if (
+                        raw_uid != sched.owner_id
+                        and raw_uid != case.owner_id
+                        and target_user.system_role != SystemRole.ADMIN
+                        and raw_uid not in member_uid_set
+                    ):
+                        continue
+                if now_utc < fire_utc:
+                    continue
+
+                _deliver_with_idempotency(
+                    session=session,
+                    idempotency_key=f"schedule_personal:{sched.id}:u{raw_uid}:{fire_utc.isoformat()}",
+                    source_type="schedule",
+                    source_id=sched.id,
+                    recipient_ids=[raw_uid],
+                    scheduled_at_utc=fire_utc,
+                    is_completed_skip=sched.is_completed,
+                    title=f"【个人日程闹钟】{sched.title}",
+                    markdown_body=(
+                        f"{case_line}"
+                        f"- **日程类别**：{sched.category}\n"
+                        f"- **开始时间**：{start_sh.strftime('%Y-%m-%d %H:%M')}\n"
+                        f"- **地点**：{sched.location or '待定'}"
+                    ),
+                    users_by_id=users_by_id,
+                    summary=summary,
+                    settings=settings,
+                    http_client=http_client,
+                    textcard_url=sched_url,
+                    now_utc=now_utc,
+                )
 
 
 def _build_triage_card_actions(

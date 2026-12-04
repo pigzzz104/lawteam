@@ -35,6 +35,13 @@ from app.models.entities import (
     utcnow,
 )
 from app.services.deadline_engine import calculate_due_date
+from app.services.reminder_rules import (
+    ReminderRuleItem,
+    normalize_reminder_rules,
+    rules_from_legacy_deadline_offsets,
+    rules_from_legacy_schedule_offsets,
+    split_rules_to_legacy_offsets,
+)
 
 SHANGHAI_TZ = ZoneInfo("Asia/Shanghai")
 CONFLICT_CATEGORIES = {"hearing", "detention_meet", "file_review", "meeting"}
@@ -101,6 +108,7 @@ class DeadlineCreate(BaseModel):
     notify_owner_id: Optional[int] = None
     custom_notify_user_ids: list[int] = PydanticField(default_factory=list)
     reminder_offsets_days: list[int] = PydanticField(default_factory=lambda: [7, 3, 1, 0])
+    reminder_rules: Optional[list[ReminderRuleItem]] = None
     personal_custom_alerts: list[PersonalAlertItem] = PydanticField(default_factory=list)
 
 
@@ -116,6 +124,7 @@ class DeadlineUpdate(BaseModel):
     notify_target_type: Optional[NotifyTargetType] = None
     custom_notify_user_ids: Optional[list[int]] = None
     reminder_offsets_days: Optional[list[int]] = None
+    reminder_rules: Optional[list[ReminderRuleItem]] = None
     personal_custom_alerts: Optional[list[PersonalAlertItem]] = None
 
 
@@ -132,6 +141,8 @@ class ScheduleCreate(BaseModel):
     reminder_offsets_minutes: list[int] = PydanticField(
         default_factory=lambda: [4320, 1440, 120]
     )
+    reminder_rules: Optional[list[ReminderRuleItem]] = None
+    personal_custom_alerts: list[PersonalAlertItem] = PydanticField(default_factory=list)
 
 
 class ScheduleUpdate(BaseModel):
@@ -145,6 +156,8 @@ class ScheduleUpdate(BaseModel):
     notify_target_type: Optional[NotifyTargetType] = None
     custom_notify_user_ids: Optional[list[int]] = None
     reminder_offsets_minutes: Optional[list[int]] = None
+    reminder_rules: Optional[list[ReminderRuleItem]] = None
+    personal_custom_alerts: Optional[list[PersonalAlertItem]] = None
     is_completed: Optional[bool] = None
 
 
@@ -181,6 +194,8 @@ class CalendarEventItem(BaseModel):
     custom_notify_user_ids: list[int] = PydanticField(default_factory=list)
     reminder_offsets_days: list[int] = PydanticField(default_factory=list)
     reminder_offsets_minutes: list[int] = PydanticField(default_factory=list)
+    reminder_rules: list[ReminderRuleItem] = PydanticField(default_factory=list)
+    personal_custom_alerts: list[PersonalAlertItem] = PydanticField(default_factory=list)
 
 
 class CalendarConflict(BaseModel):
@@ -468,6 +483,24 @@ def get_calendar_events(
                 notify_target_type=dl.notify_target_type,
                 custom_notify_user_ids=list(dl.custom_notify_user_ids or []),
                 reminder_offsets_days=list(dl.reminder_offsets_days or []),
+                reminder_rules=[
+                    ReminderRuleItem(**r)
+                    for r in (
+                        dl.reminder_rules
+                        if dl.reminder_rules
+                        else rules_from_legacy_deadline_offsets(
+                            list(dl.reminder_offsets_days or []),
+                            at_time=current_user.deadline_notify_time or "09:00",
+                        )
+                    )
+                ],
+                personal_custom_alerts=[
+                    PersonalAlertItem(user_id=int(a["user_id"]), fire_at=str(a["fire_at"]))
+                    for a in (dl.personal_custom_alerts or [])
+                    if isinstance(a, dict)
+                    and a.get("user_id") == current_user.id
+                    and a.get("fire_at")
+                ],
             )
         )
 
@@ -503,6 +536,23 @@ def get_calendar_events(
                 notify_target_type=sched.notify_target_type,
                 custom_notify_user_ids=list(sched.custom_notify_user_ids or []),
                 reminder_offsets_minutes=list(sched.reminder_offsets_minutes or []),
+                reminder_rules=[
+                    ReminderRuleItem(**r)
+                    for r in (
+                        sched.reminder_rules
+                        if sched.reminder_rules
+                        else rules_from_legacy_schedule_offsets(
+                            list(sched.reminder_offsets_minutes or []),
+                        )
+                    )
+                ],
+                personal_custom_alerts=[
+                    PersonalAlertItem(user_id=int(a["user_id"]), fire_at=str(a["fire_at"]))
+                    for a in (sched.personal_custom_alerts or [])
+                    if isinstance(a, dict)
+                    and a.get("user_id") == current_user.id
+                    and a.get("fire_at")
+                ],
             )
         )
 
@@ -764,6 +814,23 @@ def create_custom_deadline(
             )
         eff_notify_owner_id = candidate_uid
 
+    dl_rules: list[dict[str, Any]] = []
+    if payload.reminder_rules is not None:
+        try:
+            dl_rules = normalize_reminder_rules(
+                payload.reminder_rules,
+                allow_sub_day=False,
+                default_at_time=current_user.deadline_notify_time or "09:00",
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        dl_days, _, _ = split_rules_to_legacy_offsets(dl_rules)
+    else:
+        dl_days = sorted(
+            {int(x) for x in payload.reminder_offsets_days if 0 <= int(x) <= 365},
+            reverse=True,
+        )
+
     dl = Deadline(
         case_id=case.id,
         source_event_id=None,
@@ -788,10 +855,8 @@ def create_custom_deadline(
             if payload.notify_target_type == NotifyTargetType.CUSTOM_USERS
             else []
         ),
-        reminder_offsets_days=sorted(
-            {int(x) for x in payload.reminder_offsets_days if 0 <= int(x) <= 365},
-            reverse=True,
-        ),
+        reminder_offsets_days=dl_days,
+        reminder_rules=dl_rules,
         personal_custom_alerts=sanitized_alerts,
     )
     session.add(dl)
@@ -852,11 +917,23 @@ def update_deadline(
             if dl.notify_target_type == NotifyTargetType.CUSTOM_USERS
             else []
         )
-    if "reminder_offsets_days" in updates and updates["reminder_offsets_days"] is not None:
+    if "reminder_rules" in updates and updates["reminder_rules"] is not None:
+        try:
+            norm_dl_rules = normalize_reminder_rules(
+                updates["reminder_rules"],
+                allow_sub_day=False,
+                default_at_time=current_user.deadline_notify_time or "09:00",
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        dl.reminder_rules = norm_dl_rules
+        dl.reminder_offsets_days, _, _ = split_rules_to_legacy_offsets(norm_dl_rules)
+    elif "reminder_offsets_days" in updates and updates["reminder_offsets_days"] is not None:
         dl.reminder_offsets_days = sorted(
             {int(x) for x in updates["reminder_offsets_days"] if 0 <= int(x) <= 365},
             reverse=True,
         )
+        dl.reminder_rules = []
     if "personal_custom_alerts" in updates and updates["personal_custom_alerts"] is not None:
         other_alerts = [
             a
@@ -998,6 +1075,33 @@ def create_schedule(
             detail="end_time must be after start_time",
         )
 
+    sanitized_sched_alerts: list[dict[str, Any]] = []
+    for a in payload.personal_custom_alerts:
+        dumped = a.model_dump()
+        if dumped.get("user_id") != current_user.id and current_user.system_role != SystemRole.ADMIN:
+            raise HTTPException(
+                status_code=403,
+                detail="Cannot attach personal alerts for other users",
+            )
+        sanitized_sched_alerts.append(dumped)
+
+    sched_rules: list[dict[str, Any]] = []
+    if payload.reminder_rules is not None:
+        try:
+            sched_rules = normalize_reminder_rules(
+                payload.reminder_rules,
+                allow_sub_day=True,
+                default_at_time=current_user.deadline_notify_time or "09:00",
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        _, _, sched_mins = split_rules_to_legacy_offsets(sched_rules)
+    else:
+        sched_mins = sorted(
+            {int(x) for x in payload.reminder_offsets_minutes if 0 <= int(x) <= 43200},
+            reverse=True,
+        )
+
     sched = ScheduleItem(
         case_id=payload.case_id,
         owner_id=current_user.id,
@@ -1013,10 +1117,9 @@ def create_schedule(
             if payload.notify_target_type == NotifyTargetType.CUSTOM_USERS
             else []
         ),
-        reminder_offsets_minutes=sorted(
-            {int(x) for x in payload.reminder_offsets_minutes if 0 <= int(x) <= 43200},
-            reverse=True,
-        ),
+        reminder_offsets_minutes=sched_mins,
+        reminder_rules=sched_rules,
+        personal_custom_alerts=sanitized_sched_alerts,
         is_completed=False,
     )
     session.add(sched)
@@ -1104,11 +1207,35 @@ def update_schedule(
             if sched.notify_target_type == NotifyTargetType.CUSTOM_USERS
             else []
         )
-    if "reminder_offsets_minutes" in updates and updates["reminder_offsets_minutes"] is not None:
+    if "reminder_rules" in updates and updates["reminder_rules"] is not None:
+        try:
+            norm_sched_rules = normalize_reminder_rules(
+                updates["reminder_rules"],
+                allow_sub_day=True,
+                default_at_time=current_user.deadline_notify_time or "09:00",
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        sched.reminder_rules = norm_sched_rules
+        _, _, sched.reminder_offsets_minutes = split_rules_to_legacy_offsets(norm_sched_rules)
+    elif "reminder_offsets_minutes" in updates and updates["reminder_offsets_minutes"] is not None:
         sched.reminder_offsets_minutes = sorted(
             {int(x) for x in updates["reminder_offsets_minutes"] if 0 <= int(x) <= 43200},
             reverse=True,
         )
+        sched.reminder_rules = []
+    if "personal_custom_alerts" in updates and updates["personal_custom_alerts"] is not None:
+        other_alerts = [
+            a
+            for a in (sched.personal_custom_alerts or [])
+            if isinstance(a, dict) and a.get("user_id") != current_user.id
+        ]
+        own_alerts = [
+            a
+            for a in updates["personal_custom_alerts"]
+            if isinstance(a, dict) and a.get("user_id") == current_user.id and a.get("fire_at")
+        ]
+        sched.personal_custom_alerts = other_alerts + own_alerts
     if "is_completed" in updates and updates["is_completed"] is not None:
         sched.is_completed = bool(updates["is_completed"])
 

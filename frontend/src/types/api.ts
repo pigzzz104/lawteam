@@ -16,6 +16,13 @@ export type NotifyTargetType = "self" | "case_team" | "custom";
 export type TriageStatus = "pending" | "manual" | "confirmed" | "ignored";
 export type NotifyChannel = "wecom" | "wxpusher" | "pushplus" | "webhook";
 export type CourtAutoFetchMode = "confirm_before_sign" | "auto_non_judgment" | "auto_all";
+export type ReminderRuleUnit = "minute" | "hour" | "day" | "week";
+
+export interface ReminderRule {
+  unit: ReminderRuleUnit;
+  value: number;
+  at_time?: string | null;
+}
 
 export interface HealthResponse {
   status: string;
@@ -48,6 +55,7 @@ export interface UserSelfRead {
   default_deadline_offsets_days: number[];
   deadline_notify_time?: string;
   default_schedule_offsets_minutes: number[];
+  default_reminder_rules?: ReminderRule[];
   is_active: boolean;
   created_at: string;
 }
@@ -193,6 +201,7 @@ export interface Deadline {
   notify_owner_id: number | null;
   custom_notify_user_ids: number[];
   reminder_offsets_days: number[];
+  reminder_rules?: ReminderRule[];
   personal_custom_alerts: PersonalAlertItem[];
   created_at: string;
 }
@@ -210,6 +219,8 @@ export interface ScheduleItem {
   notify_target_type: NotifyTargetType;
   custom_notify_user_ids: number[];
   reminder_offsets_minutes: number[];
+  reminder_rules?: ReminderRule[];
+  personal_custom_alerts?: PersonalAlertItem[];
   is_completed: boolean;
   created_at: string;
 }
@@ -294,6 +305,8 @@ export interface CalendarEventItem {
   custom_notify_user_ids?: number[];
   reminder_offsets_days?: number[];
   reminder_offsets_minutes?: number[];
+  reminder_rules?: ReminderRule[];
+  personal_custom_alerts?: PersonalAlertItem[];
 }
 
 export interface CalendarConflict {

@@ -37,7 +37,7 @@ import {
   formatShanghaiDateTime,
   normalizeBrandHex,
 } from "@/lib/domain";
-import type { CourtAutoFetchMode, NotifyChannel, TestPushResponse } from "@/types/api";
+import type { CourtAutoFetchMode, NotifyChannel, ReminderRule, TestPushResponse } from "@/types/api";
 
 type SettingsTab = "channel" | "offsets" | "sms" | "deliveries";
 
@@ -126,15 +126,9 @@ export function PersonalSettings() {
   );
   const [calendarColor, setCalendarColor] = useState(normalizeBrandHex(user?.calendar_color));
 
-  // Tab 2: personal default reminder schedule & time
-  const [deadlineOffsets, setDeadlineOffsets] = useState<number[]>(
-    user?.default_deadline_offsets_days ?? []
-  );
-  const [deadlineNotifyTime, setDeadlineNotifyTime] = useState(
-    user?.deadline_notify_time || "09:00"
-  );
-  const [scheduleOffsets, setScheduleOffsets] = useState<number[]>(
-    user?.default_schedule_offsets_minutes ?? []
+  // Tab 2: unified default reminder rules (covers both all-day deadlines and timed schedules)
+  const [reminderRules, setReminderRules] = useState<ReminderRule[]>(
+    () => user?.default_reminder_rules ?? []
   );
 
   // Tab 3: SMS webhook setup
@@ -162,9 +156,7 @@ export function PersonalSettings() {
     setIdCardLast4(user.id_card_last4 || "");
     setCourtFetchMode(user.court_auto_fetch_mode || "confirm_before_sign");
     setCalendarColor(normalizeBrandHex(user.calendar_color));
-    setDeadlineOffsets(user.default_deadline_offsets_days ?? []);
-    setDeadlineNotifyTime(user.deadline_notify_time || "09:00");
-    setScheduleOffsets(user.default_schedule_offsets_minutes ?? []);
+    setReminderRules(user.default_reminder_rules ?? []);
   }, [user]);
 
   const savedTargets = extractChannelTargets(user);
@@ -249,9 +241,7 @@ export function PersonalSettings() {
   const saveOffsetsMut = useMutation({
     mutationFn: () =>
       authApi.updateMe({
-        default_deadline_offsets_days: deadlineOffsets,
-        deadline_notify_time: deadlineNotifyTime,
-        default_schedule_offsets_minutes: scheduleOffsets,
+        default_reminder_rules: reminderRules,
       }),
     onSuccess: async () => {
       await refreshUser();
@@ -570,42 +560,31 @@ export function PersonalSettings() {
         </form>
       )}
 
-      {/* Tab 2: 默认提醒时间 */}
+      {/* Tab 2: 默认提醒时间（统一管理全天法定期限与日程安排） */}
       {activeTab === "offsets" && (
         <section className="lt-card p-6 space-y-6">
           <div className="space-y-3">
             <div className="flex items-center gap-1.5">
               <h2 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
-                法定期限
+                默认提醒规则
               </h2>
               <MdHelpPopover
                 triggerLabel="默认提醒时间说明"
-                title="默认提醒与单条调整"
+                title="统一默认提醒说明"
                 items={[
-                  "此处配置新建期限或日程时的默认提醒规则，避免每次重复添加。",
-                  "每条提醒可在下拉框中选择常用节点，或选择「自定义...」输入任意分钟、小时、天或周。",
-                  "法定期限为全天事项，可直接在行内调整每日推送时刻；也可在日历中单独修改某条事项。",
+                  "法定期限视为全天日程，此处统一配置新建日程与期限时的默认提醒规则。",
+                  "按「天 / 周」设置的规则可独立指定每日推送钟点（如提前 1 天 09:00、当天 08:30），同时作用于全天法定期限与日程安排。",
+                  "按「分钟 / 小时」设置的规则按日程开始时间倒推，适用于有具体时间的日程；单条事项还支持直接指定具体日期和时间。",
                 ]}
               />
             </div>
 
             <ReminderOffsetsEditor
-              mode="days"
-              value={deadlineOffsets}
-              onChange={setDeadlineOffsets}
-              notifyTime={deadlineNotifyTime}
-              onNotifyTimeChange={setDeadlineNotifyTime}
-            />
-          </div>
-
-          <div className="space-y-3 border-t border-border/70 pt-5">
-            <h2 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
-              日程安排
-            </h2>
-            <ReminderOffsetsEditor
-              mode="minutes"
-              value={scheduleOffsets}
-              onChange={setScheduleOffsets}
+              rules={reminderRules}
+              onChangeRules={setReminderRules}
+              allowSubDay
+              defaultAtTime={user?.deadline_notify_time || "09:00"}
+              layout="inline"
             />
           </div>
 

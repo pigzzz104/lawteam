@@ -25,6 +25,7 @@ import type {
   NotifyTargetType,
   PersonalAlertItem,
   ReminderDelivery,
+  ReminderRule,
   ReminderSweepResponse,
   RiskLevel,
   RuleRecalculateResponse,
@@ -147,6 +148,7 @@ export const authApi = {
     default_deadline_offsets_days?: number[];
     deadline_notify_time?: string;
     default_schedule_offsets_minutes?: number[];
+    default_reminder_rules?: ReminderRule[];
   }) =>
     apiFetch<UserSelfRead>("/api/auth/me", {
       method: "PATCH",
@@ -444,6 +446,8 @@ export const calendarApi = {
     notify_owner_id?: number | null;
     custom_notify_user_ids?: number[];
     reminder_offsets_days?: number[];
+    reminder_rules?: ReminderRule[];
+    personal_custom_alerts?: PersonalAlertItem[];
   }) =>
     apiFetch<Deadline>("/api/deadlines", {
       method: "POST",
@@ -464,6 +468,7 @@ export const calendarApi = {
       notify_owner_id: number | null;
       custom_notify_user_ids: number[];
       reminder_offsets_days: number[];
+      reminder_rules: ReminderRule[];
       personal_custom_alerts: PersonalAlertItem[];
     }>
   ) =>
@@ -488,6 +493,8 @@ export const calendarApi = {
     notify_target_type?: NotifyTargetType;
     custom_notify_user_ids?: number[];
     reminder_offsets_minutes?: number[];
+    reminder_rules?: ReminderRule[];
+    personal_custom_alerts?: PersonalAlertItem[];
   }) =>
     apiFetch<ScheduleItem>("/api/schedules", {
       method: "POST",
@@ -506,6 +513,8 @@ export const calendarApi = {
       notify_target_type: NotifyTargetType;
       custom_notify_user_ids: number[];
       reminder_offsets_minutes: number[];
+      reminder_rules: ReminderRule[];
+      personal_custom_alerts: PersonalAlertItem[];
       is_completed: boolean;
     }>
   ) =>

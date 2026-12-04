@@ -125,6 +125,11 @@ class User(SQLModel, table=True):
         sa_column=Column(JSON, nullable=False),
         description="个人默认日程提前提醒分钟偏好",
     )
+    default_reminder_rules: List[Dict[str, Any]] = Field(
+        default_factory=list,
+        sa_column=Column(JSON, nullable=False),
+        description="统一默认提醒规则列表: [{unit: minute|hour|day|week, value, at_time?}]",
+    )
     is_active: bool = Field(default=True)
     created_at: datetime = Field(default_factory=utcnow, sa_column=_utc_column())
 
@@ -283,6 +288,11 @@ class Deadline(SQLModel, table=True):
         default_factory=lambda: [7, 3, 1, 0],
         sa_column=Column(JSON, nullable=False),
     )
+    reminder_rules: List[Dict[str, Any]] = Field(
+        default_factory=list,
+        sa_column=Column(JSON, nullable=False),
+        description="本条期限自定义提醒规则列表: [{unit: day|week, value, at_time}]",
+    )
     personal_custom_alerts: List[Dict[str, Any]] = Field(
         default_factory=list,
         sa_column=Column(JSON, nullable=False),
@@ -315,6 +325,16 @@ class ScheduleItem(SQLModel, table=True):
     reminder_offsets_minutes: List[int] = Field(
         default_factory=lambda: [4320, 1440, 120],
         sa_column=Column(JSON, nullable=False),
+    )
+    reminder_rules: List[Dict[str, Any]] = Field(
+        default_factory=list,
+        sa_column=Column(JSON, nullable=False),
+        description="本条日程自定义提醒规则列表: [{unit: minute|hour|day|week, value, at_time?}]",
+    )
+    personal_custom_alerts: List[Dict[str, Any]] = Field(
+        default_factory=list,
+        sa_column=Column(JSON, nullable=False),
+        description="按人追加的日程定点提醒时间戳: [{'user_id': int, 'fire_at': iso_str}]",
     )
     is_completed: bool = Field(default=False)
     created_at: datetime = Field(default_factory=utcnow, sa_column=_utc_column())

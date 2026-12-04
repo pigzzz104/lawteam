@@ -11,7 +11,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   Ban,
-  BellPlus,
   CalendarPlus,
   Check,
   CheckCircle2,
@@ -25,7 +24,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { authApi, calendarApi, casesApi, inboxApi, remindersApi, usersApi } from "@/api/client";
+import { authApi, calendarApi, casesApi, inboxApi, usersApi } from "@/api/client";
 import { ModalDialog } from "@/components/ModalDialog";
 import { PageHeader } from "@/components/PageHeader";
 import { CategoryBadge, RiskBadge } from "@/components/StatusBadges";
@@ -39,7 +38,7 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import {
   CASE_CATEGORY_META,
-  DEFAULT_SCHEDULE_OFFSETS_MINUTES,
+  DEFAULT_UNIFIED_REMINDER_RULES,
   HOLIDAY_ROLL_LABELS,
   NOTIFY_TARGET_LABELS,
   RISK_LEVEL_DEADLINE_PRESETS,
@@ -47,13 +46,14 @@ import {
   SCHEDULE_CATEGORY_LABELS,
   copyTextSafely,
   diffShanghaiDays,
-  formatScheduleOffsetsSummary,
+  formatReminderRulesSummary,
   formatShanghaiDateTime,
   formatShanghaiTimeRange,
   getDeadlineCountdownMeta,
   getScheduleCountdownMeta,
   getTonalColorTokens,
   normalizeBrandHex,
+  toShanghaiDateTimeLocal,
   toShanghaiIsoWithOffset,
   todayShanghaiIso,
 } from "@/lib/domain";
@@ -62,6 +62,7 @@ import type {
   CaseCategory,
   InboxTriageRead,
   NotifyTargetType,
+  ReminderRule,
   RiskLevel,
 } from "@/types/api";
 
@@ -154,7 +155,6 @@ export function CalendarWorkbench() {
   const [overrideDate, setOverrideDate] = useState("");
   const [overrideReason, setOverrideReason] = useState("");
   const [notifyTargetType, setNotifyTargetType] = useState<NotifyTargetType>("case_team");
-  const [personalAlertAt, setPersonalAlertAt] = useState("");
 
   const [newCaseId, setNewCaseId] = useState<string>("");
   const [newTitle, setNewTitle] = useState("");
@@ -164,23 +164,37 @@ export function CalendarWorkbench() {
   const [newLocation, setNewLocation] = useState("");
   const [newDueDate, setNewDueDate] = useState(todayShanghaiIso());
   const [newRiskLevel, setNewRiskLevel] = useState<RiskLevel>("normal");
-  const [newDlOffsets, setNewDlOffsets] = useState<number[]>(RISK_LEVEL_DEADLINE_PRESETS.high.offsets);
-  const [newSchedOffsets, setNewSchedOffsets] = useState<number[]>(DEFAULT_SCHEDULE_OFFSETS_MINUTES);
+  const [newDlRules, setNewDlRules] = useState<ReminderRule[]>(() =>
+    RISK_LEVEL_DEADLINE_PRESETS.high.offsets.map((d) => ({
+      unit: "day",
+      value: d,
+      at_time: "09:00",
+    }))
+  );
+  const [newSchedRules, setNewSchedRules] = useState<ReminderRule[]>(
+    DEFAULT_UNIFIED_REMINDER_RULES
+  );
+  const [newExactAlerts, setNewExactAlerts] = useState<string[]>([]);
   const [newLegalBasis, setNewLegalBasis] = useState("");
   const [newApplyRoll, setNewApplyRoll] = useState(true);
 
-  const defaultDeadlineOffsetsForRisk = (risk: RiskLevel): number[] => {
-    const userDefaults = user?.default_deadline_offsets_days;
-    return userDefaults && userDefaults.length > 0
-      ? [...userDefaults]
-      : [...RISK_LEVEL_DEADLINE_PRESETS[risk].offsets];
+  const defaultDeadlineRulesForRisk = (risk: RiskLevel): ReminderRule[] => {
+    const userDayRules = (user?.default_reminder_rules ?? []).filter(
+      (r) => r.unit === "day" || r.unit === "week"
+    );
+    if (userDayRules.length > 0) return userDayRules.map((r) => ({ ...r }));
+    const atTime = user?.deadline_notify_time || "09:00";
+    return RISK_LEVEL_DEADLINE_PRESETS[risk].offsets.map((d) => ({
+      unit: "day" as const,
+      value: d,
+      at_time: atTime,
+    }));
   };
 
-  const defaultScheduleOffsets = (): number[] => {
-    const userDefaults = user?.default_schedule_offsets_minutes;
-    return userDefaults && userDefaults.length > 0
-      ? [...userDefaults]
-      : [...DEFAULT_SCHEDULE_OFFSETS_MINUTES];
+  const defaultScheduleRules = (): ReminderRule[] => {
+    const userRules = user?.default_reminder_rules ?? [];
+    if (userRules.length > 0) return userRules.map((r) => ({ ...r }));
+    return DEFAULT_UNIFIED_REMINDER_RULES.map((r) => ({ ...r }));
   };
 
   const calendarQuery = useQuery({
@@ -542,23 +556,12 @@ export function CalendarWorkbench() {
           notify_target_type: updated.notify_target_type,
           custom_notify_user_ids: updated.custom_notify_user_ids,
           reminder_offsets_days: updated.reminder_offsets_days,
+          reminder_rules: updated.reminder_rules,
+          personal_custom_alerts: user
+            ? (updated.personal_custom_alerts ?? []).filter((a) => a.user_id === user.id)
+            : [],
         });
       }
-    },
-    onError: (err: Error) => {
-      setActionMsg(null);
-      setErrorMsg(err.message);
-    },
-  });
-
-  const addPersonalAlertMut = useMutation({
-    mutationFn: ({ deadlineId, fireAt }: { deadlineId: number; fireAt: string }) =>
-      remindersApi.addPersonalAlert(deadlineId, fireAt),
-    onSuccess: () => {
-      invalidateAllCalendar();
-      setPersonalAlertAt("");
-      setErrorMsg(null);
-      setActionMsg("已添加个人定点提醒时间");
     },
     onError: (err: Error) => {
       setActionMsg(null);
@@ -586,6 +589,10 @@ export function CalendarWorkbench() {
           notify_target_type: updated.notify_target_type,
           custom_notify_user_ids: updated.custom_notify_user_ids,
           reminder_offsets_minutes: updated.reminder_offsets_minutes,
+          reminder_rules: updated.reminder_rules,
+          personal_custom_alerts: user
+            ? (updated.personal_custom_alerts ?? []).filter((a) => a.user_id === user.id)
+            : [],
         });
       }
     },
@@ -613,6 +620,13 @@ export function CalendarWorkbench() {
 
   const createItemMut = useMutation({
     mutationFn: async () => {
+      const exactAlertPayload =
+        user && newExactAlerts.length > 0
+          ? newExactAlerts
+              .map((dt) => toShanghaiIsoWithOffset(dt))
+              .filter(Boolean)
+              .map((fire_at) => ({ user_id: user.id, fire_at }))
+          : [];
       if (createKind === "schedule") {
         const startIso = toShanghaiIsoWithOffset(newStartDt);
         const endIso = toShanghaiIsoWithOffset(newEndDt);
@@ -629,7 +643,8 @@ export function CalendarWorkbench() {
           end_time: endIso,
           location: newLocation.trim() || null,
           risk_level: newRiskLevel,
-          reminder_offsets_minutes: newSchedOffsets,
+          reminder_rules: newSchedRules,
+          personal_custom_alerts: exactAlertPayload,
         });
       }
       if (!newCaseId) {
@@ -644,7 +659,8 @@ export function CalendarWorkbench() {
         legal_basis: newLegalBasis.trim() || null,
         apply_holiday_roll: newApplyRoll,
         risk_level: newRiskLevel,
-        reminder_offsets_days: newDlOffsets,
+        reminder_rules: newDlRules,
+        personal_custom_alerts: exactAlertPayload,
         ...(isPrivateSelectedCase
           ? {
               notify_target_type: "self" as NotifyTargetType,
@@ -686,7 +702,6 @@ export function CalendarWorkbench() {
     setErrorMsg(null);
     setOverrideDate(ev.due_date || ev.start.slice(0, 10));
     setOverrideReason("");
-    setPersonalAlertAt("");
     if (window.innerWidth < 1280) {
       window.setTimeout(() => {
         detailAsideRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -716,8 +731,9 @@ export function CalendarWorkbench() {
     setNewLocation("");
     setNewDueDate(targetDate);
     setNewRiskLevel("normal");
-    setNewDlOffsets(defaultDeadlineOffsetsForRisk("high"));
-    setNewSchedOffsets(defaultScheduleOffsets());
+    setNewDlRules(defaultDeadlineRulesForRisk("high"));
+    setNewSchedRules(defaultScheduleRules());
+    setNewExactAlerts([]);
     setNewLegalBasis("");
     setNewApplyRoll(true);
     setCreateError(null);
@@ -748,9 +764,18 @@ export function CalendarWorkbench() {
   };
 
   const ownPersonalAlerts = useMemo(() => {
-    if (!activeDeadline || !user) return [];
-    return (activeDeadline.personal_custom_alerts ?? []).filter((a) => a.user_id === user.id);
-  }, [activeDeadline, user]);
+    if (!user) return [];
+    const list =
+      selectedEvent?.source_type === "deadline"
+        ? (activeDeadline?.personal_custom_alerts ?? selectedEvent.personal_custom_alerts ?? [])
+        : (selectedEvent?.personal_custom_alerts ?? []);
+    return list.filter((a) => a.user_id === user.id);
+  }, [activeDeadline, selectedEvent, user]);
+
+  const ownExactLocalTimes = useMemo(
+    () => ownPersonalAlerts.map((a) => toShanghaiDateTimeLocal(a.fire_at)).filter(Boolean),
+    [ownPersonalAlerts]
+  );
 
   const initialCalView =
     typeof window !== "undefined" && window.innerWidth < 768 ? "listMonth" : "dayGridMonth";
@@ -1130,8 +1155,9 @@ export function CalendarWorkbench() {
                             <span>提醒设置</span>
                             <span className="flex items-center gap-1.5 text-xs font-normal text-[var(--md-sys-color-on-surface-variant)]">
                               <span className="truncate max-w-[10.5rem]">
-                                {formatScheduleOffsetsSummary(
-                                  selectedEvent.reminder_offsets_minutes ?? []
+                                {formatReminderRulesSummary(
+                                  selectedEvent.reminder_rules ?? [],
+                                  ownExactLocalTimes.length
                                 )}
                               </span>
                               <ChevronDown className="h-4 w-4 shrink-0 lt-disclosure-chevron" aria-hidden="true" />
@@ -1141,27 +1167,42 @@ export function CalendarWorkbench() {
                             <div className="space-y-1.5">
                               <div className="flex items-center justify-between gap-2">
                                 <span className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                                  本条日程提前提醒
+                                  提醒时间
                                 </span>
                                 <Link
                                   to="/settings?tab=offsets"
                                   className="text-xs font-medium text-[var(--md-sys-color-primary)] hover:underline"
                                 >
-                                  全局默认 →
+                                  默认设置 →
                                 </Link>
                               </div>
                               <ReminderOffsetsEditor
-                                mode="minutes"
+                                rules={selectedEvent.reminder_rules ?? []}
+                                onChangeRules={(nextRules) =>
+                                  updateScheduleMut.mutate({
+                                    scheduleId: selectedEvent.record_id,
+                                    payload: { reminder_rules: nextRules },
+                                  })
+                                }
+                                exactAlerts={ownExactLocalTimes}
+                                onChangeExactAlerts={(nextLocals) => {
+                                  if (!user) return;
+                                  updateScheduleMut.mutate({
+                                    scheduleId: selectedEvent.record_id,
+                                    payload: {
+                                      personal_custom_alerts: nextLocals
+                                        .map((dt) => toShanghaiIsoWithOffset(dt))
+                                        .filter(Boolean)
+                                        .map((fire_at) => ({ user_id: user.id, fire_at })),
+                                    },
+                                  });
+                                }}
+                                allowSubDay
+                                defaultExactDateTime={toShanghaiDateTimeLocal(selectedEvent.start)}
+                                defaultAtTime={user?.deadline_notify_time || "09:00"}
                                 compact
                                 layout="stack"
                                 disabled={updateScheduleMut.isPending}
-                                value={selectedEvent.reminder_offsets_minutes ?? []}
-                                onChange={(next) =>
-                                  updateScheduleMut.mutate({
-                                    scheduleId: selectedEvent.record_id,
-                                    payload: { reminder_offsets_minutes: next },
-                                  })
-                                }
                               />
                             </div>
 
@@ -1397,97 +1438,52 @@ export function CalendarWorkbench() {
                           <div className="space-y-1.5 border-t border-border/60 pt-3">
                             <div className="flex items-center justify-between gap-2">
                               <span className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                                本条期限提前提醒
+                                提醒时间
                               </span>
                               <Link
                                 to="/settings?tab=offsets"
                                 className="text-xs font-medium text-[var(--md-sys-color-primary)] hover:underline"
                               >
-                                全局默认 →
+                                默认设置 →
                               </Link>
                             </div>
                             <ReminderOffsetsEditor
-                              mode="days"
+                              rules={
+                                activeDeadline?.reminder_rules && activeDeadline.reminder_rules.length > 0
+                                  ? activeDeadline.reminder_rules
+                                  : (selectedEvent.reminder_rules ?? [])
+                              }
+                              onChangeRules={(nextRules) =>
+                                updateDeadlineMut.mutate({
+                                  deadlineId: selectedEvent.record_id,
+                                  payload: { reminder_rules: nextRules },
+                                })
+                              }
+                              exactAlerts={ownExactLocalTimes}
+                              onChangeExactAlerts={(nextLocals) => {
+                                if (!user) return;
+                                updateDeadlineMut.mutate({
+                                  deadlineId: selectedEvent.record_id,
+                                  payload: {
+                                    personal_custom_alerts: nextLocals
+                                      .map((dt) => toShanghaiIsoWithOffset(dt))
+                                      .filter(Boolean)
+                                      .map((fire_at) => ({ user_id: user.id, fire_at })),
+                                  },
+                                });
+                              }}
+                              allowSubDay={false}
+                              defaultExactDateTime={
+                                selectedEvent.due_date
+                                  ? `${selectedEvent.due_date}T${user?.deadline_notify_time || "09:00"}`
+                                  : ""
+                              }
+                              defaultAtTime={user?.deadline_notify_time || "09:00"}
                               compact
                               layout="stack"
                               disabled={updateDeadlineMut.isPending}
-                              notifyTime={user?.deadline_notify_time || "09:00"}
-                              value={
-                                activeDeadline?.reminder_offsets_days ??
-                                selectedEvent.reminder_offsets_days ??
-                                []
-                              }
-                              onChange={(next) =>
-                                updateDeadlineMut.mutate({
-                                  deadlineId: selectedEvent.record_id,
-                                  payload: { reminder_offsets_days: next },
-                                })
-                              }
                             />
                           </div>
-
-                          <form
-                            onSubmit={(e) => {
-                              e.preventDefault();
-                              if (!personalAlertAt) return;
-                              addPersonalAlertMut.mutate({
-                                deadlineId: selectedEvent.record_id,
-                                fireAt: toShanghaiIsoWithOffset(personalAlertAt),
-                              });
-                            }}
-                            className="space-y-2 border-t border-border/60 pt-3"
-                          >
-                            <label htmlFor="personal-alert-dt" className="block text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                              个人定点提醒
-                            </label>
-                            <div className="flex gap-1.5">
-                              <input
-                                id="personal-alert-dt"
-                                type="datetime-local"
-                                value={personalAlertAt}
-                                onChange={(e) => setPersonalAlertAt(e.target.value)}
-                                className="lt-input flex-1 px-2.5 py-1.5"
-                              />
-                              <button
-                                type="submit"
-                                disabled={!personalAlertAt || addPersonalAlertMut.isPending}
-                                className="lt-btn-accent px-3 py-1.5 shrink-0"
-                              >
-                                <BellPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>添加</span>
-                              </button>
-                            </div>
-
-                            {ownPersonalAlerts.length > 0 && (
-                              <ul className="divide-y divide-border/50 pt-1">
-                                {ownPersonalAlerts.map((alert) => (
-                                  <li
-                                    key={alert.fire_at}
-                                    className="flex items-center justify-between gap-2 py-1.5 text-xs"
-                                  >
-                                    <span className="tabular-nums">{formatShanghaiDateTime(alert.fire_at)}</span>
-                                    <button
-                                      type="button"
-                                      aria-label="删除此个人提醒"
-                                      disabled={updateDeadlineMut.isPending}
-                                      onClick={() => {
-                                        const remaining = ownPersonalAlerts.filter(
-                                          (item) => item.fire_at !== alert.fire_at
-                                        );
-                                        updateDeadlineMut.mutate({
-                                          deadlineId: selectedEvent.record_id,
-                                          payload: { personal_custom_alerts: remaining },
-                                        });
-                                      }}
-                                      className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-error)]"
-                                    >
-                                      <X className="h-3 w-3" aria-hidden="true" />
-                                    </button>
-                                  </li>
-                                ))}
-                              </ul>
-                            )}
-                          </form>
                         </div>
                       </details>
                     </div>
@@ -1592,13 +1588,13 @@ export function CalendarWorkbench() {
               setCreateKind(next);
               if (next === "deadline") {
                 setNewRiskLevel("high");
-                setNewDlOffsets(defaultDeadlineOffsetsForRisk("high"));
+                setNewDlRules(defaultDeadlineRulesForRisk("high"));
                 if (!newCaseId && casesQuery.data?.[0]) {
                   setNewCaseId(String(casesQuery.data[0].id));
                 }
               } else {
                 setNewRiskLevel("normal");
-                setNewSchedOffsets(defaultScheduleOffsets());
+                setNewSchedRules(defaultScheduleRules());
               }
             }}
             ariaLabel="新建事项类型"
@@ -1639,7 +1635,7 @@ export function CalendarWorkbench() {
                 onChange={(nextRisk) => {
                   setNewRiskLevel(nextRisk);
                   if (createKind === "deadline") {
-                    setNewDlOffsets(defaultDeadlineOffsetsForRisk(nextRisk));
+                    setNewDlRules(defaultDeadlineRulesForRisk(nextRisk));
                   }
                 }}
                 fullWidth
@@ -1775,11 +1771,18 @@ export function CalendarWorkbench() {
               </Link>
             </div>
             <ReminderOffsetsEditor
-              mode={createKind === "schedule" ? "minutes" : "days"}
-              layout="grid"
-              notifyTime={user?.deadline_notify_time || "09:00"}
-              value={createKind === "schedule" ? newSchedOffsets : newDlOffsets}
-              onChange={createKind === "schedule" ? setNewSchedOffsets : setNewDlOffsets}
+              rules={createKind === "schedule" ? newSchedRules : newDlRules}
+              onChangeRules={createKind === "schedule" ? setNewSchedRules : setNewDlRules}
+              exactAlerts={newExactAlerts}
+              onChangeExactAlerts={setNewExactAlerts}
+              allowSubDay={createKind === "schedule"}
+              defaultExactDateTime={
+                createKind === "schedule"
+                  ? newStartDt
+                  : `${newDueDate}T${user?.deadline_notify_time || "09:00"}`
+              }
+              defaultAtTime={user?.deadline_notify_time || "09:00"}
+              layout="stack"
             />
           </div>
 

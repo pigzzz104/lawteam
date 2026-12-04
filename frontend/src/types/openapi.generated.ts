@@ -634,6 +634,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reminders/schedules/{schedule_id}/personal-alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Personal Schedule Alert
+         * @description Add or update a personal custom alert timestamp on a schedule item for the current user.
+         */
+        post: operations["add_personal_schedule_alert_api_reminders_schedules__schedule_id__personal_alerts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reminders/test-push": {
         parameters: {
             query?: never;
@@ -1181,6 +1201,8 @@ export interface components {
             owner_id?: number | null;
             /** Owner Name */
             owner_name?: string | null;
+            /** Personal Custom Alerts */
+            personal_custom_alerts?: components["schemas"]["PersonalAlertItem"][];
             /** Raw Due Date */
             raw_due_date?: string | null;
             /** Record Id */
@@ -1189,6 +1211,8 @@ export interface components {
             reminder_offsets_days?: number[];
             /** Reminder Offsets Minutes */
             reminder_offsets_minutes?: number[];
+            /** Reminder Rules */
+            reminder_rules?: components["schemas"]["ReminderRuleItem"][];
             /** @default normal */
             risk_level: components["schemas"]["RiskLevel"];
             /** Roll Reason */
@@ -1749,6 +1773,13 @@ export interface components {
             raw_due_date: string;
             /** Reminder Offsets Days */
             reminder_offsets_days?: number[];
+            /**
+             * Reminder Rules
+             * @description 本条期限自定义提醒规则列表: [{unit: day|week, value, at_time}]
+             */
+            reminder_rules?: {
+                [key: string]: unknown;
+            }[];
             /** @default critical */
             risk_level: components["schemas"]["RiskLevel"];
             /** Roll Reason */
@@ -1793,6 +1824,8 @@ export interface components {
             personal_custom_alerts?: components["schemas"]["PersonalAlertItem"][];
             /** Reminder Offsets Days */
             reminder_offsets_days?: number[];
+            /** Reminder Rules */
+            reminder_rules?: components["schemas"]["ReminderRuleItem"][] | null;
             /** @default high */
             risk_level: components["schemas"]["RiskLevel"];
             /** Title */
@@ -1947,6 +1980,8 @@ export interface components {
             personal_custom_alerts?: components["schemas"]["PersonalAlertItem"][] | null;
             /** Reminder Offsets Days */
             reminder_offsets_days?: number[] | null;
+            /** Reminder Rules */
+            reminder_rules?: components["schemas"]["ReminderRuleItem"][] | null;
             risk_level?: components["schemas"]["RiskLevel"] | null;
             /** Title */
             title?: string | null;
@@ -2190,6 +2225,18 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** ReminderRuleItem */
+        ReminderRuleItem: {
+            /** At Time */
+            at_time?: string | null;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "minute" | "hour" | "day" | "week";
+            /** Value */
+            value: number;
+        };
         /** ReminderSweepResponse */
         ReminderSweepResponse: {
             /** Already Processed Count */
@@ -2266,8 +2313,12 @@ export interface components {
             location?: string | null;
             /** @default case_team */
             notify_target_type: components["schemas"]["NotifyTargetType"];
+            /** Personal Custom Alerts */
+            personal_custom_alerts?: components["schemas"]["PersonalAlertItem"][];
             /** Reminder Offsets Minutes */
             reminder_offsets_minutes?: number[];
+            /** Reminder Rules */
+            reminder_rules?: components["schemas"]["ReminderRuleItem"][] | null;
             /** @default high */
             risk_level: components["schemas"]["RiskLevel"];
             /**
@@ -2316,8 +2367,22 @@ export interface components {
             notify_target_type: components["schemas"]["NotifyTargetType"];
             /** Owner Id */
             owner_id: number;
+            /**
+             * Personal Custom Alerts
+             * @description 按人追加的日程定点提醒时间戳: [{'user_id': int, 'fire_at': iso_str}]
+             */
+            personal_custom_alerts?: {
+                [key: string]: unknown;
+            }[];
             /** Reminder Offsets Minutes */
             reminder_offsets_minutes?: number[];
+            /**
+             * Reminder Rules
+             * @description 本条日程自定义提醒规则列表: [{unit: minute|hour|day|week, value, at_time?}]
+             */
+            reminder_rules?: {
+                [key: string]: unknown;
+            }[];
             /** @default high */
             risk_level: components["schemas"]["RiskLevel"];
             /**
@@ -2343,8 +2408,12 @@ export interface components {
             /** Location */
             location?: string | null;
             notify_target_type?: components["schemas"]["NotifyTargetType"] | null;
+            /** Personal Custom Alerts */
+            personal_custom_alerts?: components["schemas"]["PersonalAlertItem"][] | null;
             /** Reminder Offsets Minutes */
             reminder_offsets_minutes?: number[] | null;
+            /** Reminder Rules */
+            reminder_rules?: components["schemas"]["ReminderRuleItem"][] | null;
             risk_level?: components["schemas"]["RiskLevel"] | null;
             /** Start Time */
             start_time?: string | null;
@@ -2505,6 +2574,11 @@ export interface components {
             deadline_notify_time: string;
             /** Default Deadline Offsets Days */
             default_deadline_offsets_days: number[];
+            /**
+             * Default Reminder Rules
+             * @default []
+             */
+            default_reminder_rules: components["schemas"]["ReminderRuleItem"][];
             /** Default Schedule Offsets Minutes */
             default_schedule_offsets_minutes: number[];
             /** Full Name */
@@ -2553,6 +2627,8 @@ export interface components {
             deadline_notify_time?: string | null;
             /** Default Deadline Offsets Days */
             default_deadline_offsets_days?: number[] | null;
+            /** Default Reminder Rules */
+            default_reminder_rules?: components["schemas"]["ReminderRuleItem"][] | null;
             /** Default Schedule Offsets Minutes */
             default_schedule_offsets_minutes?: number[] | null;
             /** Full Name */
@@ -3837,6 +3913,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReminderSweepResponse"];
+                };
+            };
+        };
+    };
+    add_personal_schedule_alert_api_reminders_schedules__schedule_id__personal_alerts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                schedule_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonalAlertAddRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -742,3 +742,146 @@ def test_custom_deadline_notify_time_and_early_personal_schedule_offset(client: 
                 "default_schedule_offsets_minutes": orig_sched_offsets,
             },
         )
+
+
+def test_unified_reminder_rules_with_day_clock_and_schedule_exact_alerts(client: TestClient):
+    """Verify unified day+at_time rules on both deadlines and schedules, plus per-user schedule exact alerts."""
+    lawyer_headers = _login(client, "lead_lawyer")
+    assist_headers = _login(client, "legal_assistant")
+    me = client.get("/api/auth/me", headers=lawyer_headers).json()
+    assist = client.get("/api/auth/me", headers=assist_headers).json()
+    lead_id = me["id"]
+    assist_id = assist["id"]
+    orig_rules = list(me.get("default_reminder_rules") or [])
+    orig_time = me.get("deadline_notify_time", "09:00")
+
+    case_id = _create_team_case(
+        client,
+        lawyer_headers,
+        [
+            {"user_id": lead_id, "role_in_case": CaseMemberRole.LEAD.value},
+            {"user_id": assist_id, "role_in_case": CaseMemberRole.CO_COUNSEL.value},
+        ],
+    )
+    dl_ids: list[int] = []
+    sched_ids: list[int] = []
+    try:
+        # 1) Save unified default_reminder_rules mixing day+clock and sub-day minute rule
+        pref_resp = client.patch(
+            "/api/auth/me",
+            headers=lawyer_headers,
+            json={
+                "default_reminder_rules": [
+                    {"unit": "day", "value": 1, "at_time": "08:30"},
+                    {"unit": "minute", "value": 45},
+                ]
+            },
+        )
+        assert pref_resp.status_code == 200, pref_resp.text
+        assert len(pref_resp.json()["default_reminder_rules"]) == 2
+
+        # 2) Schedule on 2026-12-28 14:30 with day+clock rule (1 day before at 09:00) + exact alert (12-27 18:00)
+        r_sched = client.post(
+            "/api/schedules",
+            headers=lawyer_headers,
+            json={
+                "case_id": case_id,
+                "category": "hearing",
+                "title": "统一规则开庭测试",
+                "start_time": "2026-12-28T14:30:00+08:00",
+                "end_time": "2026-12-28T16:00:00+08:00",
+                "notify_target_type": NotifyTargetType.CASE_TEAM.value,
+                "reminder_rules": [
+                    {"unit": "day", "value": 1, "at_time": "09:00"},
+                    {"unit": "minute", "value": 30},
+                ],
+                "personal_custom_alerts": [
+                    {"user_id": lead_id, "fire_at": "2026-12-27T18:00:00+08:00"}
+                ],
+            },
+        )
+        assert r_sched.status_code == 201, r_sched.text
+        sched_id = r_sched.json()["id"]
+        sched_ids.append(sched_id)
+
+        # Assistant adds own exact alert via endpoint; lawyer updating own alerts must NOT overwrite assistant's alert
+        p_assist = client.post(
+            f"/api/reminders/schedules/{sched_id}/personal-alerts",
+            headers=assist_headers,
+            json={"fire_at": "2026-12-27T19:00:00+08:00"},
+        )
+        assert p_assist.status_code == 200, p_assist.text
+        assert len(p_assist.json()["personal_custom_alerts"]) == 2
+
+        p_lawyer_edit = client.patch(
+            f"/api/schedules/{sched_id}",
+            headers=lawyer_headers,
+            json={
+                "personal_custom_alerts": [
+                    {"user_id": lead_id, "fire_at": "2026-12-27T18:15:00+08:00"}
+                ]
+            },
+        )
+        assert p_lawyer_edit.status_code == 200, p_lawyer_edit.text
+        saved_alerts = p_lawyer_edit.json()["personal_custom_alerts"]
+        assert any(a["user_id"] == assist_id for a in saved_alerts)
+        assert any(a["user_id"] == lead_id and "18:15" in a["fire_at"] for a in saved_alerts)
+
+        # 3) Deadline with two different explicit clocks (1 day before at 18:00, due day at 08:30)
+        r_dl = client.post(
+            "/api/deadlines",
+            headers=lawyer_headers,
+            json={
+                "case_id": case_id,
+                "title": "双钟点期限测试",
+                "due_date": "2026-12-29",
+                "risk_level": RiskLevel.CRITICAL.value,
+                "notify_target_type": NotifyTargetType.SELF.value,
+                "reminder_rules": [
+                    {"unit": "day", "value": 1, "at_time": "18:00"},
+                    {"unit": "day", "value": 0, "at_time": "08:30"},
+                ],
+            },
+        )
+        assert r_dl.status_code == 201, r_dl.text
+        dl_id = r_dl.json()["id"]
+        dl_ids.append(dl_id)
+
+        with Session(engine) as session:
+            # At 2026-12-27 09:05: schedule's "1 day before at 09:00" fires (even though start is 14:30!)
+            s1 = evaluate_due_reminders(
+                session, now=datetime(2026, 12, 27, 9, 5, tzinfo=SHANGHAI_TZ)
+            )
+            assert any(k.startswith(f"schedule:{sched_id}:day:1:0900:") for k in s1.delivery_keys)
+            # And lawyer's personal default "1 day before at 08:30" also fires separately
+            assert any(k.startswith(f"schedule_pref:{sched_id}:u{lead_id}:day:1:0830:") for k in s1.delivery_keys)
+
+            # At 2026-12-27 18:20: lawyer's schedule exact alert (18:15) fires
+            s2 = evaluate_due_reminders(
+                session, now=datetime(2026, 12, 27, 18, 20, tzinfo=SHANGHAI_TZ)
+            )
+            assert any(k.startswith(f"schedule_personal:{sched_id}:u{lead_id}:") for k in s2.delivery_keys)
+
+            # At 2026-12-28 18:05: deadline's "1 day before at 18:00" fires
+            s3 = evaluate_due_reminders(
+                session, now=datetime(2026, 12, 28, 18, 5, tzinfo=SHANGHAI_TZ)
+            )
+            assert any(k.startswith(f"deadline:{dl_id}:offset:1:2026-12-29:1800") for k in s3.delivery_keys)
+
+            # At 2026-12-29 08:35: deadline's "due day at 08:30" fires
+            s4 = evaluate_due_reminders(
+                session, now=datetime(2026, 12, 29, 8, 35, tzinfo=SHANGHAI_TZ)
+            )
+            assert any(k.startswith(f"deadline:{dl_id}:offset:0:2026-12-29:0830") for k in s4.delivery_keys)
+    finally:
+        _cleanup_deliveries_for_sources("deadline", dl_ids)
+        _cleanup_deliveries_for_sources("schedule", sched_ids)
+        _cleanup_case(case_id)
+        client.patch(
+            "/api/auth/me",
+            headers=lawyer_headers,
+            json={
+                "default_reminder_rules": orig_rules,
+                "deadline_notify_time": orig_time,
+            },
+        )

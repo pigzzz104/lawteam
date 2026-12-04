@@ -43,7 +43,7 @@ import {
   CASE_MEMBER_ROLE_LABELS,
   CRIME_TYPE_OPTIONS,
   CUSTODY_STATUS_OPTIONS,
-  DEFAULT_SCHEDULE_OFFSETS_MINUTES,
+  DEFAULT_UNIFIED_REMINDER_RULES,
   EVENT_TYPE_PRESETS,
   HOLIDAY_ROLL_LABELS,
   NOTIFY_TARGET_LABELS,
@@ -69,6 +69,7 @@ import type {
   CaseVisibility,
   Deadline,
   NotifyTargetType,
+  ReminderRule,
   RiskLevel,
 } from "@/types/api";
 
@@ -110,6 +111,8 @@ const AUDIT_FIELD_LABELS: Record<string, string> = {
   risk_level: "重要程度",
   notify_target_type: "通知范围",
   reminder_offsets_days: "提前提醒天数",
+  reminder_rules: "提醒规则",
+  personal_custom_alerts: "指定时间提醒",
   category: "日程类型",
   start_time: "开始时间",
   end_time: "结束时间",
@@ -262,7 +265,14 @@ export function CaseDetail() {
   const [dlDate, setDlDate] = useState(todayShanghaiIso());
   const [dlBasis, setDlBasis] = useState("");
   const [dlRisk, setDlRisk] = useState<RiskLevel>("high");
-  const [dlOffsets, setDlOffsets] = useState<number[]>(RISK_LEVEL_DEADLINE_PRESETS.high.offsets);
+  const [dlRules, setDlRules] = useState<ReminderRule[]>(() =>
+    RISK_LEVEL_DEADLINE_PRESETS.high.offsets.map((d) => ({
+      unit: "day",
+      value: d,
+      at_time: "09:00",
+    }))
+  );
+  const [dlExactAlerts, setDlExactAlerts] = useState<string[]>([]);
   const [dlApplyRoll, setDlApplyRoll] = useState(true);
   const [dlNotifyTarget, setDlNotifyTarget] = useState<NotifyTargetType>("case_team");
   const [dlNotifyOwnerId, setDlNotifyOwnerId] = useState<string>("");
@@ -549,7 +559,14 @@ export function CaseDetail() {
             : null,
         custom_notify_user_ids:
           !isPrivateCase && dlNotifyTarget === "custom" ? dlCustomNotifyIds : [],
-        reminder_offsets_days: dlOffsets,
+        reminder_rules: dlRules,
+        personal_custom_alerts:
+          user && dlExactAlerts.length > 0
+            ? dlExactAlerts.map((dt) => ({
+                user_id: user.id,
+                fire_at: toShanghaiIsoWithOffset(dt),
+              }))
+            : [],
       });
     },
     onSuccess: () => {
@@ -558,6 +575,7 @@ export function CaseDetail() {
       setDlModalError(null);
       setDlTitle("");
       setDlBasis("");
+      setDlExactAlerts([]);
       setErrorMsg(null);
       setFeedback("已新增自定义期限");
     },
@@ -580,10 +598,10 @@ export function CaseDetail() {
         start_time: startIso,
         end_time: endIso,
         location: schedLoc.trim() || null,
-        reminder_offsets_minutes:
-          user?.default_schedule_offsets_minutes && user.default_schedule_offsets_minutes.length > 0
-            ? user.default_schedule_offsets_minutes
-            : DEFAULT_SCHEDULE_OFFSETS_MINUTES,
+        reminder_rules:
+          user?.default_reminder_rules && user.default_reminder_rules.length > 0
+            ? user.default_reminder_rules
+            : DEFAULT_UNIFIED_REMINDER_RULES,
       });
     },
     onSuccess: () => {
@@ -1391,11 +1409,20 @@ export function CaseDetail() {
               onClick={() => {
                 setDlModalError(null);
                 setDlRisk("high");
-                const defaultDl =
-                  user?.default_deadline_offsets_days && user.default_deadline_offsets_days.length > 0
-                    ? [...user.default_deadline_offsets_days]
-                    : [...RISK_LEVEL_DEADLINE_PRESETS.high.offsets];
-                setDlOffsets(defaultDl);
+                const defaultTime = user?.deadline_notify_time || "09:00";
+                const userDayRules = (user?.default_reminder_rules ?? []).filter(
+                  (r) => r.unit === "day" || r.unit === "week"
+                );
+                setDlRules(
+                  userDayRules.length > 0
+                    ? userDayRules.map((r) => ({ ...r, at_time: r.at_time || defaultTime }))
+                    : RISK_LEVEL_DEADLINE_PRESETS.high.offsets.map((d) => ({
+                        unit: "day",
+                        value: d,
+                        at_time: defaultTime,
+                      }))
+                );
+                setDlExactAlerts([]);
                 setDlNotifyTarget(c.visibility === "private" ? "self" : "case_team");
                 setDlNotifyOwnerId(
                   c.visibility === "private" ? String(c.owner_id) : user ? String(user.id) : ""
@@ -2360,11 +2387,18 @@ export function CaseDetail() {
                 value={dlRisk}
                 onChange={(nextRisk) => {
                   setDlRisk(nextRisk);
-                  const userDef = user?.default_deadline_offsets_days;
-                  setDlOffsets(
-                    userDef && userDef.length > 0
-                      ? [...userDef]
-                      : [...RISK_LEVEL_DEADLINE_PRESETS[nextRisk].offsets]
+                  const defaultTime = user?.deadline_notify_time || "09:00";
+                  const userDayRules = (user?.default_reminder_rules ?? []).filter(
+                    (r) => r.unit === "day" || r.unit === "week"
+                  );
+                  setDlRules(
+                    userDayRules.length > 0
+                      ? userDayRules.map((r) => ({ ...r, at_time: r.at_time || defaultTime }))
+                      : RISK_LEVEL_DEADLINE_PRESETS[nextRisk].offsets.map((d) => ({
+                          unit: "day",
+                          value: d,
+                          at_time: defaultTime,
+                        }))
                   );
                 }}
                 fullWidth
@@ -2386,11 +2420,14 @@ export function CaseDetail() {
               </Link>
             </div>
             <ReminderOffsetsEditor
-              mode="days"
-              layout="grid"
-              notifyTime={user?.deadline_notify_time || "09:00"}
-              value={dlOffsets}
-              onChange={setDlOffsets}
+              rules={dlRules}
+              onChangeRules={setDlRules}
+              exactAlerts={dlExactAlerts}
+              onChangeExactAlerts={setDlExactAlerts}
+              allowSubDay={false}
+              defaultExactDateTime={`${dlDate}T${user?.deadline_notify_time || "09:00"}`}
+              defaultAtTime={user?.deadline_notify_time || "09:00"}
+              layout="stack"
             />
           </div>
 
