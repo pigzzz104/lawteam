@@ -196,7 +196,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
 
   const renderSidebarInner = (compact: boolean, isMobile: boolean) => (
-    <div className="flex h-full flex-col overflow-hidden bg-[#f8f9fc]/82 backdrop-blur-xl text-[var(--md-sys-color-on-surface)]">
+    <div
+      className={`flex h-full flex-col overflow-hidden backdrop-blur-xl text-[var(--md-sys-color-on-surface)] ${
+        isMobile
+          ? "bg-[#f8f9fc]/95 shadow-[8px_0_32px_rgb(15_23_42/0.16)]"
+          : "bg-[#f8f9fc]/85"
+      }`}
+    >
       {/* Brand Header aligned to exact h-16 (64px) with PageHeader */}
       <div
         className={`flex h-16 shrink-0 items-center ${
@@ -339,7 +345,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between bg-[#f8f9fc]/82 backdrop-blur-xl shadow-[0_2px_14px_rgb(15_23_42/0.05),0_1px_3px_rgb(15_23_42/0.025)] px-3 lg:hidden">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between bg-[#f8f9fc]/90 backdrop-blur-xl shadow-[0_2px_14px_rgb(15_23_42/0.05),0_1px_3px_rgb(15_23_42/0.025)] px-3 lg:hidden">
           <button
             type="button"
             aria-expanded={mobileNavOpen}
