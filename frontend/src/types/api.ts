@@ -1,6 +1,6 @@
 export type SystemRole = "admin" | "lawyer" | "assistant";
 export type CaseVisibility = "private" | "team";
-export type CaseMemberRole = "lead" | "co" | "supervisor";
+export type CaseMemberRole = "lead" | "co";
 export type CaseCategory =
   | "civil"
   | "criminal"
@@ -12,7 +12,7 @@ export type CaseCategory =
 
 export type HolidayRollMode = "roll_workday" | "no_roll_custody" | "calendar_exact";
 export type RiskLevel = "critical" | "high" | "normal" | "low";
-export type NotifyTargetType = "self" | "case_team" | "by_role" | "custom";
+export type NotifyTargetType = "self" | "case_team" | "custom";
 export type TriageStatus = "pending" | "manual" | "confirmed" | "ignored";
 export type NotifyChannel = "wecom" | "serverchan" | "wxpusher" | "pushplus" | "webhook";
 export type CourtAutoFetchMode = "confirm_before_sign" | "auto_non_judgment" | "auto_all";
@@ -178,7 +178,6 @@ export interface Deadline {
   notify_target_type: NotifyTargetType;
   notify_owner_id: number | null;
   custom_notify_user_ids: number[];
-  escalate_to_supervisor: boolean;
   reminder_offsets_days: number[];
   personal_custom_alerts: PersonalAlertItem[];
   created_at: string;

@@ -655,7 +655,7 @@ export function CaseList() {
                                   )}
                                 </span>
                                 <div className="flex items-center gap-1.5">
-                                  {(["lead", "co", "supervisor"] as CaseMemberRole[]).map((r) => (
+                                  {(["lead", "co"] as CaseMemberRole[]).map((r) => (
                                     <button
                                       key={r}
                                       type="button"

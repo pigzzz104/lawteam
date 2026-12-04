@@ -155,7 +155,7 @@ export function TeamAdmin() {
         <PageHeader title="团队成员" />
         <div className="lt-page-body">
           <div role="alert" className="lt-alert-error">
-            仅合伙人/管理员可以访问团队成员与调度管理。
+            仅管理员可以访问团队成员与调度管理。
           </div>
         </div>
       </div>
@@ -402,7 +402,7 @@ export function TeamAdmin() {
                 value={systemRole}
                 onChange={(e) => setSystemRole(e.target.value as SystemRole)}
               >
-                <option value="admin">合伙人/管理员</option>
+                <option value="admin">管理员</option>
                 <option value="lawyer">执业律师</option>
                 <option value="assistant">律师助理</option>
               </MdSelect>

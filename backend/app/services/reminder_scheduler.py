@@ -81,7 +81,6 @@ def _load_case_members_by_role(session: Session, case_id: int) -> dict[CaseMembe
     grouped: dict[CaseMemberRole, list[int]] = {
         CaseMemberRole.LEAD: [],
         CaseMemberRole.CO_COUNSEL: [],
-        CaseMemberRole.SUPERVISOR: [],
     }
     rows = session.exec(select(CaseMember).where(CaseMember.case_id == case_id)).all()
     for row in rows:
@@ -93,21 +92,18 @@ def resolve_deadline_recipients(
     session: Session,
     case: Case,
     deadline: Deadline,
-    days_remaining: int,
-) -> tuple[list[int], bool]:
-    """Resolve recipient user IDs and whether supervisor escalation triggered."""
+) -> list[int]:
+    """Resolve recipient user IDs for a deadline."""
     if case.visibility == CaseVisibility.PRIVATE:
-        return [case.owner_id], False
+        return [case.owner_id]
 
     members_by_role = _load_case_members_by_role(session, deadline.case_id)
     lead_and_cocounsel = set(members_by_role[CaseMemberRole.LEAD]) | set(
         members_by_role[CaseMemberRole.CO_COUNSEL]
     )
-    supervisors = set(members_by_role[CaseMemberRole.SUPERVISOR])
 
     target_type = deadline.notify_target_type
     recipient_ids: set[int] = set()
-    escalated = False
 
     if target_type == NotifyTargetType.SELF:
         recipient_ids.add(deadline.notify_owner_id or deadline.override_by or case.owner_id)
@@ -115,20 +111,12 @@ def resolve_deadline_recipients(
         recipient_ids.update(deadline.custom_notify_user_ids or [])
         if not recipient_ids:
             recipient_ids.add(case.owner_id)
-    elif target_type in (NotifyTargetType.CASE_TEAM, NotifyTargetType.BY_ROLE):
+    elif target_type == NotifyTargetType.CASE_TEAM:
         recipient_ids.update(lead_and_cocounsel)
         if not recipient_ids:
             recipient_ids.add(case.owner_id)
-        if (
-            not deadline.is_completed
-            and deadline.escalate_to_supervisor
-            and days_remaining <= 1
-            and supervisors
-        ):
-            recipient_ids.update(supervisors)
-            escalated = True
 
-    return sorted(recipient_ids), escalated
+    return sorted(recipient_ids)
 
 
 def resolve_schedule_recipients(
@@ -364,7 +352,7 @@ def _evaluate_deadlines(
         if case is None or case.is_archived:
             continue
         days_remaining = (dl.due_date - today_sh).days
-        recipient_ids, escalated = resolve_deadline_recipients(session, case, dl, days_remaining)
+        recipient_ids = resolve_deadline_recipients(session, case, dl)
         active_recipient_ids = [uid for uid in recipient_ids if uid in users_by_id]
         base_url = settings.frontend_base_url.rstrip("/")
 
@@ -382,8 +370,7 @@ def _evaluate_deadlines(
             if now_sh < trigger_sh:
                 continue
 
-            prefix = "【⚠️督办合伙人升级预警】" if escalated else "【LawTeam 期限提醒】"
-            title = f"{prefix}{dl.title}"
+            title = f"【LawTeam 期限提醒】{dl.title}"
             case_no = f"（{case.case_number}）" if case.case_number else ""
             remaining_text = "今天到期" if days_remaining == 0 else f"剩余 {days_remaining} 天"
             risk_label = RISK_LEVEL_LABELS.get(dl.risk_level, "重要")
@@ -393,8 +380,6 @@ def _evaluate_deadlines(
                 f"- **到期日**：{dl.due_date.isoformat()}（{remaining_text}）\n"
                 f"- **依据**：{dl.legal_basis or '自定义/程序规则'}"
             )
-            if escalated:
-                markdown_body += "\n- **升级说明**：该期限临期 ≤ 1 天尚未标记完成，已自动抄送督办合伙人。"
 
             _deliver_with_idempotency(
                 session=session,

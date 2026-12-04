@@ -225,10 +225,18 @@ def test_case_visibility_rbac_and_file_bridge(client: TestClient, isolated_cases
             json=[
                 {"user_id": by_name["lead_lawyer"], "role_in_case": "lead"},
                 {"user_id": by_name["legal_assistant"], "role_in_case": "co"},
-                {"user_id": by_name["partner_admin"], "role_in_case": "supervisor"},
             ],
         )
         assert assign.status_code == 200
+        # Retired supervisor role must be rejected
+        bad_assign = client.put(
+            f"/api/cases/{team_id}/members",
+            headers=lawyer_headers,
+            json=[
+                {"user_id": by_name["partner_admin"], "role_in_case": "supervisor"},
+            ],
+        )
+        assert bad_assign.status_code == 422
         assert client.get(f"/api/cases/{team_id}", headers=assistant_headers).status_code == 200
 
         # Upload & collision-safe download inside subfolder

@@ -26,7 +26,7 @@ def _login(client: TestClient, username: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {resp.json()['access_token']}"}
 
 
-def test_ics_has_vtimezone_dtstamp_and_by_role_conflict_detection() -> None:
+def test_ics_has_vtimezone_dtstamp_and_case_team_conflict_detection() -> None:
     created_cases: list[int] = []
     created_schedules: list[int] = []
 
@@ -59,7 +59,7 @@ def test_ics_has_vtimezone_dtstamp_and_by_role_conflict_detection() -> None:
         start_t = datetime(2099, 10, 15, 2, 0, tzinfo=timezone.utc)
         end_t = start_t + timedelta(hours=2)
 
-        # Schedule A owned by lead (SELF), Schedule B owned by admin with BY_ROLE -> both involve lead!
+        # Schedule A owned by lead (SELF), Schedule B owned by admin with CASE_TEAM -> both involve lead!
         s_a = ScheduleItem(
             case_id=case.id,
             owner_id=lead.id,
@@ -73,10 +73,10 @@ def test_ics_has_vtimezone_dtstamp_and_by_role_conflict_detection() -> None:
             case_id=case.id,
             owner_id=admin.id,
             category="hearing",
-            title="M5 团队按角色开庭B",
+            title="M5 团队办案组开庭B",
             start_time=start_t + timedelta(minutes=30),
             end_time=end_t + timedelta(minutes=30),
-            notify_target_type=NotifyTargetType.BY_ROLE,
+            notify_target_type=NotifyTargetType.CASE_TEAM,
         )
         session.add(s_a)
         session.add(s_b)

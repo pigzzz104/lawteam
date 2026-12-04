@@ -428,7 +428,6 @@ export const calendarApi = {
     notify_target_type?: NotifyTargetType;
     notify_owner_id?: number | null;
     custom_notify_user_ids?: number[];
-    escalate_to_supervisor?: boolean;
     reminder_offsets_days?: number[];
   }) =>
     apiFetch<Deadline>("/api/deadlines", {
@@ -449,7 +448,6 @@ export const calendarApi = {
       notify_target_type: NotifyTargetType;
       notify_owner_id: number | null;
       custom_notify_user_ids: number[];
-      escalate_to_supervisor: boolean;
       reminder_offsets_days: number[];
       personal_custom_alerts: PersonalAlertItem[];
     }>

@@ -100,7 +100,6 @@ class DeadlineCreate(BaseModel):
     notify_target_type: NotifyTargetType = NotifyTargetType.CASE_TEAM
     notify_owner_id: Optional[int] = None
     custom_notify_user_ids: list[int] = PydanticField(default_factory=list)
-    escalate_to_supervisor: Optional[bool] = None
     reminder_offsets_days: list[int] = PydanticField(default_factory=lambda: [7, 3, 1, 0])
     personal_custom_alerts: list[PersonalAlertItem] = PydanticField(default_factory=list)
 
@@ -116,7 +115,6 @@ class DeadlineUpdate(BaseModel):
     is_completed: Optional[bool] = None
     notify_target_type: Optional[NotifyTargetType] = None
     custom_notify_user_ids: Optional[list[int]] = None
-    escalate_to_supervisor: Optional[bool] = None
     reminder_offsets_days: Optional[list[int]] = None
     personal_custom_alerts: Optional[list[PersonalAlertItem]] = None
 
@@ -241,7 +239,7 @@ def _schedule_lawyers(
 ) -> set[int]:
     uids: set[int] = {sched.owner_id}
     if (
-        sched.notify_target_type in (NotifyTargetType.CASE_TEAM, NotifyTargetType.BY_ROLE)
+        sched.notify_target_type == NotifyTargetType.CASE_TEAM
         and sched.case_id in case_participants
     ):
         uids |= case_participants[sched.case_id]
@@ -756,14 +754,6 @@ def create_custom_deadline(
             )
         eff_notify_owner_id = candidate_uid
 
-    eff_escalate = (
-        payload.escalate_to_supervisor
-        if payload.escalate_to_supervisor is not None
-        else (payload.risk_level == RiskLevel.CRITICAL)
-    )
-    if case.visibility == CaseVisibility.PRIVATE:
-        eff_escalate = False
-
     dl = Deadline(
         case_id=case.id,
         source_event_id=None,
@@ -788,7 +778,6 @@ def create_custom_deadline(
             if payload.notify_target_type == NotifyTargetType.CUSTOM_USERS
             else []
         ),
-        escalate_to_supervisor=eff_escalate,
         reminder_offsets_days=payload.reminder_offsets_days,
         personal_custom_alerts=sanitized_alerts,
     )
@@ -850,8 +839,6 @@ def update_deadline(
             if dl.notify_target_type == NotifyTargetType.CUSTOM_USERS
             else []
         )
-    if "escalate_to_supervisor" in updates and updates["escalate_to_supervisor"] is not None:
-        dl.escalate_to_supervisor = updates["escalate_to_supervisor"]
     if "reminder_offsets_days" in updates and updates["reminder_offsets_days"] is not None:
         dl.reminder_offsets_days = updates["reminder_offsets_days"]
     if "personal_custom_alerts" in updates and updates["personal_custom_alerts"] is not None:

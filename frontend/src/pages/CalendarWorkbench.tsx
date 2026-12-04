@@ -4,7 +4,7 @@ import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import listPlugin from "@fullcalendar/list";
-import interactionPlugin from "@fullcalendar/interaction";
+import interactionPlugin, { type DateClickArg } from "@fullcalendar/interaction";
 import zhCnLocale from "@fullcalendar/core/locales/zh-cn";
 import type { DatesSetArg, EventClickArg, EventContentArg, EventMountArg } from "@fullcalendar/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -15,6 +15,8 @@ import {
   CalendarPlus,
   Check,
   CheckCircle2,
+  ChevronDown,
+  Clock,
   Copy,
   ExternalLink,
   Link2,
@@ -43,7 +45,10 @@ import {
   RISK_LEVEL_OPTIONS,
   SCHEDULE_CATEGORY_LABELS,
   copyTextSafely,
+  diffShanghaiDays,
   formatShanghaiDateTime,
+  formatShanghaiTimeRange,
+  getDeadlineCountdownMeta,
   getTonalColorTokens,
   normalizeBrandHex,
   toShanghaiIsoWithOffset,
@@ -125,6 +130,7 @@ export function CalendarWorkbench() {
   const [scope, setScope] = useState<"my" | "team">("my");
   const [icsScope, setIcsScope] = useState<"my" | "team">("my");
   const [categoryFilter, setCategoryFilter] = useState<CaseCategory | "">("");
+  const [sourceFilter, setSourceFilter] = useState<"all" | "deadline" | "schedule">("all");
   const [lawyerFilterId, setLawyerFilterId] = useState<number | null>(null);
   const [includeCompleted, setIncludeCompleted] = useState(false);
   const [includeTentative, setIncludeTentative] = useState(true);
@@ -146,7 +152,6 @@ export function CalendarWorkbench() {
   const [overrideDate, setOverrideDate] = useState("");
   const [overrideReason, setOverrideReason] = useState("");
   const [notifyTargetType, setNotifyTargetType] = useState<NotifyTargetType>("case_team");
-  const [escalateSupervisor, setEscalateSupervisor] = useState(true);
   const [personalAlertAt, setPersonalAlertAt] = useState("");
 
   const [newCaseId, setNewCaseId] = useState<string>("");
@@ -158,7 +163,6 @@ export function CalendarWorkbench() {
   const [newDueDate, setNewDueDate] = useState(todayShanghaiIso());
   const [newRiskLevel, setNewRiskLevel] = useState<RiskLevel>("normal");
   const [newDlOffsets, setNewDlOffsets] = useState<number[]>(RISK_LEVEL_DEADLINE_PRESETS.high.offsets);
-  const [newDlEscalate, setNewDlEscalate] = useState<boolean>(RISK_LEVEL_DEADLINE_PRESETS.high.escalate);
   const [newLegalBasis, setNewLegalBasis] = useState("");
   const [newApplyRoll, setNewApplyRoll] = useState(true);
 
@@ -223,9 +227,19 @@ export function CalendarWorkbench() {
   useEffect(() => {
     if (!activeDeadline) return;
     setNotifyTargetType(activeDeadline.notify_target_type);
-    setEscalateSupervisor(activeDeadline.escalate_to_supervisor);
     setOverrideDate(activeDeadline.due_date);
   }, [activeDeadline]);
+
+  useEffect(() => {
+    if (!selectedEvent) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !createModalOpen && !icsModalOpen && !deleteScheduleTarget) {
+        setSelectedEvent(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedEvent, createModalOpen, icsModalOpen, deleteScheduleTarget]);
 
   const ownerPills = useMemo(() => {
     if (scope !== "team") return [];
@@ -248,9 +262,41 @@ export function CalendarWorkbench() {
 
   const filteredItems = useMemo(() => {
     const items = calendarQuery.data?.items ?? [];
-    if (lawyerFilterId === null) return items;
-    return items.filter((item) => item.owner_id === lawyerFilterId);
-  }, [calendarQuery.data?.items, lawyerFilterId]);
+    return items.filter((item) => {
+      if (lawyerFilterId !== null && item.owner_id !== lawyerFilterId) return false;
+      if (sourceFilter === "deadline" && item.source_type !== "deadline") return false;
+      if (sourceFilter === "schedule" && item.source_type === "deadline") return false;
+      return true;
+    });
+  }, [calendarQuery.data?.items, lawyerFilterId, sourceFilter]);
+
+  const rangeMetrics = useMemo(() => {
+    let deadlineCount = 0;
+    let scheduleCount = 0;
+    const urgentDeadlines: CalendarEventItem[] = [];
+    const tentativeItems: CalendarEventItem[] = [];
+
+    for (const ev of filteredItems) {
+      if (ev.source_type === "triage_tentative") {
+        tentativeItems.push(ev);
+      } else if (ev.source_type === "deadline") {
+        deadlineCount += 1;
+        if (!ev.is_completed) {
+          const days = diffShanghaiDays(ev.due_date || ev.start);
+          if (days !== null && days <= 3) {
+            urgentDeadlines.push(ev);
+          }
+        }
+      } else {
+        scheduleCount += 1;
+      }
+    }
+
+    urgentDeadlines.sort((a, b) => (a.due_date || a.start).localeCompare(b.due_date || b.start));
+    tentativeItems.sort((a, b) => a.start.localeCompare(b.start));
+
+    return { deadlineCount, scheduleCount, urgentDeadlines, tentativeItems };
+  }, [filteredItems]);
 
   const fcEvents = useMemo(
     () =>
@@ -260,34 +306,77 @@ export function CalendarWorkbench() {
         const compactTitle = parts.caseDisplayName
           ? `${parts.caseDisplayName} ${parts.eventLabel}`
           : parts.eventLabel;
+        const isSelected = selectedEvent?.id === ev.id;
+        const deadlineDays =
+          ev.source_type === "deadline" && !ev.is_completed
+            ? diffShanghaiDays(ev.due_date || ev.start)
+            : null;
+        const isUrgentDeadline = deadlineDays !== null && deadlineDays <= 0;
+
+        const bgColor = ev.is_tentative
+          ? "#f8f9fb"
+          : isUrgentDeadline
+            ? "#fdf0ef"
+            : tone.softBg;
+        const borderColor = ev.is_tentative
+          ? "#9ca3af"
+          : isUrgentDeadline
+            ? "#f3c7c3"
+            : tone.border;
+        const textColor = ev.is_tentative
+          ? "#374151"
+          : isUrgentDeadline
+            ? "#7a1811"
+            : tone.ink;
+        const accentHex = isUrgentDeadline ? "#b42318" : tone.accent;
+
         return {
           id: ev.id,
           title: compactTitle,
           start: ev.start,
           end: ev.end,
           allDay: ev.all_day,
-          backgroundColor: ev.is_tentative ? "#f8f9fb" : tone.softBg,
-          borderColor: ev.is_tentative ? "#9ca3af" : tone.border,
-          textColor: ev.is_tentative ? "#374151" : tone.ink,
+          backgroundColor: bgColor,
+          borderColor,
+          textColor,
           classNames: [
             ev.is_tentative ? "fc-event-tentative" : "",
             ev.is_completed ? "fc-event-completed" : "",
+            isUrgentDeadline ? "fc-event-deadline-urgent" : "",
+            isSelected ? "fc-event-selected" : "",
           ].filter(Boolean),
-          extendedProps: { ...ev, _accentHex: tone.accent },
+          extendedProps: { ...ev, _accentHex: accentHex },
         };
       }),
-    [filteredItems]
+    [filteredItems, selectedEvent?.id]
   );
 
   const renderCalendarEventContent = (arg: EventContentArg) => {
     const ev = arg.event.extendedProps as CalendarEventItem;
     const parts = getCalendarDisplayParts(ev);
     const isList = arg.view.type.startsWith("list");
+    const isDeadline = ev.source_type === "deadline";
+    const dlCountdown = isDeadline ? getDeadlineCountdownMeta(ev.due_date || ev.start, ev.is_completed) : null;
 
     if (isList) {
       return (
-        <div className="min-w-0 space-y-0.5 py-0.5">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] leading-snug">
+        <div className="min-w-0 space-y-1 py-0.5">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] leading-snug">
+            <span
+              className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
+                ev.is_tentative
+                  ? "bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]"
+                  : isDeadline
+                    ? "bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]"
+                    : "bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]"
+              }`}
+            >
+              {ev.is_tentative
+                ? "待确认"
+                : isDeadline
+                  ? "期限"
+                  : SCHEDULE_CATEGORY_LABELS[ev.category || ""] || "日程"}
+            </span>
             {parts.caseDisplayName && (
               <span className="font-bold text-[var(--md-sys-color-on-surface)]">
                 {parts.caseDisplayName}
@@ -296,6 +385,13 @@ export function CalendarWorkbench() {
             <span className="font-semibold text-[var(--md-sys-color-primary)]">
               {parts.eventLabel}
             </span>
+            {dlCountdown && !ev.is_completed && (
+              <span
+                className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10.5px] font-semibold tabular-nums ${dlCountdown.badgeClass}`}
+              >
+                {dlCountdown.label}
+              </span>
+            )}
             {parts.location && (
               <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--md-sys-color-on-surface)]">
                 <MapPin className="h-3 w-3 shrink-0 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
@@ -303,27 +399,64 @@ export function CalendarWorkbench() {
               </span>
             )}
           </div>
-          {parts.caseNumber && (
-            <div className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-              {parts.caseNumber}
+          {(parts.caseNumber || (scope === "team" && ev.owner_name)) && (
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+              {parts.caseNumber && <span className="tabular-nums">{parts.caseNumber}</span>}
+              {parts.caseNumber && scope === "team" && ev.owner_name && (
+                <span aria-hidden="true" className="lt-vsep" />
+              )}
+              {scope === "team" && ev.owner_name && (
+                <span className="inline-flex items-center gap-1">
+                  <span
+                    className="h-1.5 w-1.5 rounded-full"
+                    style={{ backgroundColor: normalizeBrandHex(ev.color) }}
+                  />
+                  <span>{ev.owner_name}</span>
+                </span>
+              )}
             </div>
           )}
         </div>
       );
     }
 
+    const compactCountdown =
+      dlCountdown && !ev.is_completed && dlCountdown.days !== null && dlCountdown.days <= 3
+        ? dlCountdown.days < 0
+          ? `逾${Math.abs(dlCountdown.days)}天`
+          : dlCountdown.days === 0
+            ? "今日"
+            : `${dlCountdown.days}天`
+        : null;
+
     return (
       <div className="w-full min-w-0 space-y-0.5 overflow-hidden">
-        <div className="flex items-baseline gap-1 min-w-0 truncate">
-          {arg.timeText && (
+        <div className="flex items-center gap-1 min-w-0">
+          {compactCountdown ? (
+            <span
+              className={`shrink-0 rounded px-1 py-0 text-[9.5px] font-bold leading-[1.35] tabular-nums ${
+                dlCountdown!.days! <= 0
+                  ? "bg-[#b42318] text-white"
+                  : "bg-[#a15807] text-white"
+              }`}
+            >
+              {compactCountdown}
+            </span>
+          ) : isDeadline ? (
+            <span className="shrink-0 rounded bg-black/[0.07] px-1 py-0 text-[9.5px] font-semibold leading-[1.35]">
+              期限
+            </span>
+          ) : arg.timeText ? (
             <span className="shrink-0 text-[10px] font-semibold opacity-80 tabular-nums">
               {arg.timeText}
             </span>
-          )}
-          {parts.caseDisplayName && (
-            <span className="shrink-0 font-bold">{parts.caseDisplayName}</span>
-          )}
-          <span className="min-w-0 truncate font-medium opacity-95">{parts.eventLabel}</span>
+          ) : null}
+          <span className="min-w-0 truncate">
+            {parts.caseDisplayName && (
+              <span className="font-bold mr-1">{parts.caseDisplayName}</span>
+            )}
+            <span className="font-medium opacity-95">{parts.eventLabel}</span>
+          </span>
         </div>
         {parts.location && (
           <div className="flex items-center gap-1 min-w-0 text-[10.5px] opacity-85">
@@ -339,6 +472,33 @@ export function CalendarWorkbench() {
     const props = info.event.extendedProps as CalendarEventItem & { _accentHex?: string };
     if (!props.is_tentative && props._accentHex) {
       info.el.style.borderLeftColor = props._accentHex;
+    }
+    const parts = getCalendarDisplayParts(props);
+    const timePart = props.all_day
+      ? props.due_date || props.start.slice(0, 10)
+      : formatShanghaiTimeRange(props.start, props.end);
+    const tooltip = [
+      parts.caseDisplayName,
+      parts.eventLabel,
+      timePart,
+      parts.location ? `地点：${parts.location}` : "",
+      parts.caseNumber,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    info.el.title = tooltip;
+  };
+
+  const focusEventInCalendar = (ev: CalendarEventItem) => {
+    setSelectedEvent(ev);
+    setActionMsg(null);
+    setErrorMsg(null);
+    setOverrideDate(ev.due_date || ev.start.slice(0, 10));
+    setOverrideReason("");
+    setPersonalAlertAt("");
+    const targetDate = (ev.due_date || ev.start).slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
+      calendarRef.current?.getApi().gotoDate(targetDate);
     }
   };
 
@@ -552,7 +712,6 @@ export function CalendarWorkbench() {
               notify_owner_id: selectedCaseObj.owner_id,
             }
           : {}),
-        escalate_to_supervisor: isPrivateSelectedCase ? false : newDlEscalate,
       });
     },
     onSuccess: () => {
@@ -602,22 +761,33 @@ export function CalendarWorkbench() {
     setVisibleRange((prev) => (prev?.start === start && prev?.end === end ? prev : { start, end }));
   };
 
-  const openCreateModal = () => {
+  const openCreateModal = (presetDate?: string, presetStartTime?: string) => {
+    const targetDate = presetDate || todayShanghaiIso();
+    const startClock = presetStartTime || "09:30";
+    const [sh, sm] = startClock.split(":").map(Number);
+    const endHour = Math.min(23, (Number.isFinite(sh) ? sh : 9) + 1);
+    const endClock = `${String(endHour).padStart(2, "0")}:${String(Number.isFinite(sm) ? sm : 30).padStart(2, "0")}`;
+
     setCreateKind("schedule");
     setNewCaseId(casesQuery.data?.[0] ? String(casesQuery.data[0].id) : "");
     setNewTitle("");
     setNewSchedCat("hearing");
-    setNewStartDt(`${todayShanghaiIso()}T09:30`);
-    setNewEndDt(`${todayShanghaiIso()}T11:00`);
+    setNewStartDt(`${targetDate}T${startClock}`);
+    setNewEndDt(`${targetDate}T${endClock}`);
     setNewLocation("");
-    setNewDueDate(todayShanghaiIso());
+    setNewDueDate(targetDate);
     setNewRiskLevel("normal");
     setNewDlOffsets(RISK_LEVEL_DEADLINE_PRESETS.high.offsets);
-    setNewDlEscalate(RISK_LEVEL_DEADLINE_PRESETS.high.escalate);
     setNewLegalBasis("");
     setNewApplyRoll(true);
     setCreateError(null);
     setCreateModalOpen(true);
+  };
+
+  const handleDateClick = (arg: DateClickArg) => {
+    const datePart = arg.dateStr.slice(0, 10);
+    const timeMatch = !arg.allDay ? arg.dateStr.match(/T(\d{2}:\d{2})/) : null;
+    openCreateModal(datePart, timeMatch ? timeMatch[1] : undefined);
   };
 
   const icsUrl = user
@@ -677,7 +847,7 @@ export function CalendarWorkbench() {
               <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>日历订阅</span>
             </button>
-            <button type="button" onClick={openCreateModal} className="lt-btn-primary">
+            <button type="button" onClick={() => openCreateModal()} className="lt-btn-primary">
               <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>新建日程</span>
             </button>
@@ -738,7 +908,18 @@ export function CalendarWorkbench() {
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <MdSegmentedButton<"all" | "deadline" | "schedule">
+              value={sourceFilter}
+              onChange={setSourceFilter}
+              ariaLabel="事项类型筛选"
+              options={[
+                { value: "all", label: "全部" },
+                { value: "deadline", label: "期限" },
+                { value: "schedule", label: "日程" },
+              ]}
+            />
+            <span aria-hidden="true" className="hidden sm:inline-block lt-vsep h-4" />
             <MdCheckbox
               checked={includeTentative}
               onChange={setIncludeTentative}
@@ -752,26 +933,58 @@ export function CalendarWorkbench() {
           </div>
         </div>
 
-        {ownerPills.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 pt-1">
-            <button
-              type="button"
-              onClick={() => setLawyerFilterId(null)}
-              className={`lt-chip py-0.5 ${lawyerFilterId === null ? "lt-chip-active" : ""}`}
-            >
-              全部成员
-            </button>
-            {ownerPills.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => setLawyerFilterId(lawyerFilterId === p.id ? null : p.id)}
-                className={`lt-chip py-0.5 ${lawyerFilterId === p.id ? "lt-chip-active" : ""}`}
-              >
-                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: p.color }} />
-                <span>{p.name}</span>
-              </button>
-            ))}
+        {(ownerPills.length > 0 || filteredItems.length > 0) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+            {ownerPills.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setLawyerFilterId(null)}
+                  className={`lt-chip py-0.5 ${lawyerFilterId === null ? "lt-chip-active" : ""}`}
+                >
+                  全部成员
+                </button>
+                {ownerPills.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setLawyerFilterId(lawyerFilterId === p.id ? null : p.id)}
+                    className={`lt-chip py-0.5 ${lawyerFilterId === p.id ? "lt-chip-active" : ""}`}
+                  >
+                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: p.color }} />
+                    <span>{p.name}</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div />
+            )}
+
+            {filteredItems.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                <span>期限 {rangeMetrics.deadlineCount}</span>
+                <span aria-hidden="true" className="lt-vsep" />
+                <span>日程 {rangeMetrics.scheduleCount}</span>
+                {rangeMetrics.urgentDeadlines.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => focusEventInCalendar(rangeMetrics.urgentDeadlines[0])}
+                    className="inline-flex items-center gap-1 rounded-full border border-[#f3b8b3] bg-[var(--md-sys-color-error-container)] px-2.5 py-0.5 font-semibold text-[var(--md-sys-color-on-error-container)] transition-colors hover:bg-[#fbd9d6]"
+                  >
+                    <span>临期/逾期 {rangeMetrics.urgentDeadlines.length}</span>
+                  </button>
+                )}
+                {rangeMetrics.tentativeItems.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => focusEventInCalendar(rangeMetrics.tentativeItems[0])}
+                    className="inline-flex items-center gap-1 rounded-full border border-[var(--md-sys-color-warning-outline)] bg-[var(--md-sys-color-warning-container)] px-2.5 py-0.5 font-semibold text-[var(--md-sys-color-on-warning-container)] transition-colors hover:bg-[#fce9c3]"
+                  >
+                    <span>待确认 {rangeMetrics.tentativeItems.length}</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         )}
       </search>
@@ -808,6 +1021,7 @@ export function CalendarWorkbench() {
               eventContent={renderCalendarEventContent}
               eventDidMount={handleEventDidMount}
               eventClick={handleEventClick}
+              dateClick={handleDateClick}
               height="auto"
               dayMaxEvents={4}
             />
@@ -817,29 +1031,45 @@ export function CalendarWorkbench() {
         {selectedEvent && (
           <aside
             ref={detailAsideRef}
-            className="xl:col-span-4 lt-card p-5 space-y-4 xl:sticky xl:top-6"
+            className="xl:col-span-4 lt-card p-5 space-y-4 xl:sticky xl:top-20"
           >
-            <div className="flex items-start justify-between gap-2 border-b border-border/60 pb-3">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <RiskBadge risk={selectedEvent.risk_level} />
-                  {selectedEvent.case_category && <CategoryBadge category={selectedEvent.case_category} />}
-                  {selectedEvent.is_tentative && (
-                    <span className="rounded-full bg-[var(--md-sys-color-surface-container-high)] px-2 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
-                      待确认
-                    </span>
-                  )}
-                  {selectedEvent.is_manual_override && (
-                    <span className="rounded-full bg-[var(--md-sys-color-warning-container)] px-2 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-warning-container)]">
-                      人工覆写
-                    </span>
-                  )}
-                </div>
-                {(() => {
-                  const parts = getCalendarDisplayParts(selectedEvent);
-                  return (
-                    <>
-                      <h2 className="text-base font-bold text-[var(--md-sys-color-on-surface)] leading-snug">
+            {(() => {
+              const parts = getCalendarDisplayParts(selectedEvent);
+              const isDeadline = selectedEvent.source_type === "deadline";
+              const dlCountdown = isDeadline
+                ? getDeadlineCountdownMeta(selectedEvent.due_date || selectedEvent.start, selectedEvent.is_completed)
+                : null;
+              const schedDays = !isDeadline ? diffShanghaiDays(selectedEvent.start) : null;
+              const schedRelLabel =
+                schedDays === null
+                  ? null
+                  : schedDays === 0
+                    ? "今天"
+                    : schedDays === 1
+                      ? "明天"
+                      : schedDays > 1
+                        ? `${schedDays} 天后`
+                        : `${Math.abs(schedDays)} 天前`;
+
+              return (
+                <>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <RiskBadge risk={selectedEvent.risk_level} />
+                        {selectedEvent.case_category && <CategoryBadge category={selectedEvent.case_category} />}
+                        {selectedEvent.is_tentative && (
+                          <span className="rounded-full bg-[var(--md-sys-color-surface-container-high)] px-2 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                            待确认
+                          </span>
+                        )}
+                        {selectedEvent.is_manual_override && (
+                          <span className="rounded-full bg-[var(--md-sys-color-warning-container)] px-2 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-warning-container)]">
+                            人工覆写
+                          </span>
+                        )}
+                      </div>
+                      <h2 className="text-base font-bold text-[var(--md-sys-color-on-surface)] leading-snug break-words">
                         {parts.caseDisplayName ? (
                           <>
                             <span>{parts.caseDisplayName}</span>
@@ -850,385 +1080,434 @@ export function CalendarWorkbench() {
                           parts.eventLabel
                         )}
                       </h2>
-                      {parts.location && (
-                        <p className="flex items-center gap-1.5 text-[13px] font-semibold text-[var(--md-sys-color-primary)]">
-                          <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                          <span>{parts.location}</span>
-                        </p>
-                      )}
                       {parts.caseNumber && (
-                        <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                        <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
                           {parts.caseNumber}
                         </p>
                       )}
-                    </>
-                  );
-                })()}
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedEvent(null)}
-                className="lt-btn-text min-h-8 px-2.5 text-xs shrink-0"
-              >
-                收起
-              </button>
-            </div>
-
-            {actionMsg && (
-              <div role="status" className="lt-alert-success">
-                {actionMsg}
-              </div>
-            )}
-            {errorMsg && (
-              <div role="alert" className="lt-alert-error">
-                {errorMsg}
-              </div>
-            )}
-
-            <dl className="space-y-2.5 text-[13px]">
-              <div className="flex justify-between gap-3">
-                <dt className="text-[var(--md-sys-color-on-surface-variant)] shrink-0">到期 / 时间</dt>
-                <dd className="font-semibold text-right text-[var(--md-sys-color-on-surface)] tabular-nums">
-                  {selectedEvent.all_day
-                    ? selectedEvent.start
-                    : `${formatShanghaiDateTime(selectedEvent.start)} ~ ${formatShanghaiDateTime(
-                        selectedEvent.end
-                      )}`}
-                </dd>
-              </div>
-              {selectedEvent.raw_due_date && selectedEvent.raw_due_date !== selectedEvent.start && (
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[var(--md-sys-color-on-surface-variant)] shrink-0">顺延前原日</dt>
-                  <dd className="tabular-nums">{selectedEvent.raw_due_date}</dd>
-                </div>
-              )}
-              {selectedEvent.holiday_roll_mode && (
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[var(--md-sys-color-on-surface-variant)] shrink-0">顺延规则</dt>
-                  <dd className="text-right">{HOLIDAY_ROLL_LABELS[selectedEvent.holiday_roll_mode]}</dd>
-                </div>
-              )}
-              {selectedEvent.roll_reason && (
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[var(--md-sys-color-on-surface-variant)] shrink-0">顺延说明</dt>
-                  <dd className="text-right text-[var(--md-sys-color-on-surface)]">{selectedEvent.roll_reason}</dd>
-                </div>
-              )}
-              {selectedEvent.legal_basis && (
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[var(--md-sys-color-on-surface-variant)] shrink-0">法律依据</dt>
-                  <dd className="text-right text-[var(--md-sys-color-primary)] font-medium">
-                    {selectedEvent.legal_basis}
-                  </dd>
-                </div>
-              )}
-              {selectedEvent.owner_name && (
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[var(--md-sys-color-on-surface-variant)] shrink-0">负责人</dt>
-                  <dd className="text-right">{selectedEvent.owner_name}</dd>
-                </div>
-              )}
-            </dl>
-
-            {selectedEvent.case_id && (
-              <Link to={`/cases/${selectedEvent.case_id}`} className="lt-btn-secondary w-full">
-                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>打开案件详情</span>
-              </Link>
-            )}
-
-            {selectedEvent.source_type === "triage_tentative" && (
-              <div className="space-y-2.5 border-t border-border/70 pt-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  {selectedEvent.case_id && (
+                    </div>
                     <button
                       type="button"
-                      disabled={quickConfirmTriageMut.isPending}
-                      onClick={() => quickConfirmTriageMut.mutate(selectedEvent)}
-                      className="lt-btn-primary py-1.5 px-3"
+                      onClick={() => setSelectedEvent(null)}
+                      aria-label="收起详情"
+                      title="收起详情 (Esc)"
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-on-surface)]"
                     >
-                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{quickConfirmTriageMut.isPending ? "确认中..." : "一键确认入案"}</span>
+                      <X className="h-4 w-4" aria-hidden="true" />
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    disabled={quickIgnoreTriageMut.isPending}
-                    onClick={() => quickIgnoreTriageMut.mutate(selectedEvent.record_id)}
-                    className="lt-btn-secondary py-1.5 px-3"
-                  >
-                    <Ban className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>忽略</span>
-                  </button>
-                </div>
-                <Link
-                  to={`/inbox?id=${selectedEvent.record_id}`}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-[var(--md-sys-color-primary)] hover:underline"
-                >
-                  前往收件箱核对 →
-                </Link>
-              </div>
-            )}
-
-            {selectedEvent.source_type === "deadline" && (
-              <div className="space-y-5 border-t border-border/70 pt-4">
-                <button
-                  type="button"
-                  disabled={updateDeadlineMut.isPending}
-                  onClick={() =>
-                    updateDeadlineMut.mutate({
-                      deadlineId: selectedEvent.record_id,
-                      payload: { is_completed: !selectedEvent.is_completed },
-                    })
-                  }
-                  className={selectedEvent.is_completed ? "lt-btn-secondary w-full" : "lt-btn-primary w-full"}
-                >
-                  {selectedEvent.is_completed ? (
-                    <>
-                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>重新打开</span>
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>标记办结</span>
-                    </>
-                  )}
-                </button>
-
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    updateDeadlineMut.mutate({
-                      deadlineId: selectedEvent.record_id,
-                      payload: {
-                        due_date: overrideDate,
-                        override_reason: overrideReason.trim() || "日历侧边栏手动调整到期日",
-                        is_manual_override: true,
-                      },
-                    });
-                  }}
-                  className="space-y-2.5 border-t border-border/70 pt-4"
-                >
-                  <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">手动调整到期日</p>
-                  <div>
-                    <label htmlFor="override-due-date" className="block text-xs text-[var(--md-sys-color-on-surface-variant)] mb-1">
-                      新到期日
-                    </label>
-                    <input
-                      id="override-due-date"
-                      type="date"
-                      required
-                      value={overrideDate}
-                      onChange={(e) => setOverrideDate(e.target.value)}
-                      className="lt-input py-1.5"
-                    />
                   </div>
-                  <div>
-                    <label htmlFor="override-reason" className="block text-xs text-[var(--md-sys-color-on-surface-variant)] mb-1">
-                      调整原因
-                    </label>
-                    <input
-                      id="override-reason"
-                      type="text"
-                      value={overrideReason}
-                      onChange={(e) => setOverrideReason(e.target.value)}
-                      className="lt-input py-1.5"
-                    />
-                  </div>
-                  <button type="submit" disabled={updateDeadlineMut.isPending} className="lt-btn-accent w-full">
-                    保存手动调整
-                  </button>
-                </form>
 
-                <div className="space-y-3 border-t border-border/70 pt-4">
-                  <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">提醒设置</p>
-                  {isPrivateDeadlineCase ? (
-                    <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                      接收范围：<strong className="text-[var(--md-sys-color-on-surface)]">仅本人（私密案件）</strong>
+                  {/* Hero Date/Time & Countdown Card */}
+                  <div className="lt-surface-tonal p-3.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                        <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>
+                          {isDeadline
+                            ? "到期日"
+                            : SCHEDULE_CATEGORY_LABELS[selectedEvent.category || ""] || "日程时间"}
+                        </span>
+                      </div>
+                      {dlCountdown ? (
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold tabular-nums ${dlCountdown.badgeClass}`}
+                        >
+                          {dlCountdown.label}
+                        </span>
+                      ) : schedRelLabel ? (
+                        <span className="rounded-full bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)] px-2 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                          {schedRelLabel}
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="text-[15px] font-bold text-[var(--md-sys-color-on-surface)] tabular-nums">
+                      {selectedEvent.all_day
+                        ? selectedEvent.due_date || selectedEvent.start
+                        : formatShanghaiTimeRange(selectedEvent.start, selectedEvent.end)}
                     </p>
-                  ) : (
-                    <div>
-                      <label htmlFor="dl-notify-type" className="block text-xs text-[var(--md-sys-color-on-surface-variant)] mb-1">
-                        接收范围
-                      </label>
-                      <MdSelect
-                        id="dl-notify-type"
-                        value={activeDeadline?.notify_target_type ?? notifyTargetType}
-                        onChange={(e) => {
-                          const val = e.target.value as NotifyTargetType;
-                          setNotifyTargetType(val);
+                    {selectedEvent.raw_due_date && selectedEvent.raw_due_date !== selectedEvent.start && (
+                      <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                        原到期日 {selectedEvent.raw_due_date}
+                        {selectedEvent.roll_reason ? ` · ${selectedEvent.roll_reason}` : ""}
+                      </p>
+                    )}
+                    {parts.location && (
+                      <p className="flex items-center gap-1.5 text-[13px] font-semibold text-[var(--md-sys-color-primary)] pt-0.5">
+                        <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>{parts.location}</span>
+                      </p>
+                    )}
+                  </div>
+
+                  {actionMsg && (
+                    <div role="status" className="lt-alert-success">
+                      {actionMsg}
+                    </div>
+                  )}
+                  {errorMsg && (
+                    <div role="alert" className="lt-alert-error">
+                      {errorMsg}
+                    </div>
+                  )}
+
+                  {/* Primary Action Row */}
+                  {isDeadline && (
+                    <div className={`grid gap-2 ${selectedEvent.case_id ? "grid-cols-2" : "grid-cols-1"}`}>
+                      <button
+                        type="button"
+                        disabled={updateDeadlineMut.isPending}
+                        onClick={() =>
                           updateDeadlineMut.mutate({
                             deadlineId: selectedEvent.record_id,
-                            payload: { notify_target_type: val },
-                          });
-                        }}
-                        className="py-1.5"
+                            payload: { is_completed: !selectedEvent.is_completed },
+                          })
+                        }
+                        className={selectedEvent.is_completed ? "lt-btn-secondary w-full" : "lt-btn-primary w-full"}
                       >
-                        {(Object.keys(NOTIFY_TARGET_LABELS) as NotifyTargetType[]).map((k) => (
-                          <option key={k} value={k}>
-                            {NOTIFY_TARGET_LABELS[k]}
-                          </option>
-                        ))}
-                      </MdSelect>
-
-                      {(activeDeadline?.notify_target_type ?? notifyTargetType) === "custom" &&
-                        activeUsers.length > 0 && (
-                          <div className="pt-2 flex flex-wrap gap-1.5">
-                            {activeUsers.map((u) => {
-                              const currentCustomIds = activeDeadline?.custom_notify_user_ids ?? [];
-                              const checked = currentCustomIds.includes(u.id);
-                              return (
-                                <button
-                                  key={u.id}
-                                  type="button"
-                                  disabled={updateDeadlineMut.isPending}
-                                  onClick={() => {
-                                    const nextIds = checked
-                                      ? currentCustomIds.filter((id) => id !== u.id)
-                                      : [...currentCustomIds, u.id];
-                                    updateDeadlineMut.mutate({
-                                      deadlineId: selectedEvent.record_id,
-                                      payload: {
-                                        notify_target_type: "custom",
-                                        custom_notify_user_ids: nextIds,
-                                      },
-                                    });
-                                  }}
-                                  className={`lt-chip py-0.5 ${checked ? "lt-chip-active" : ""}`}
-                                >
-                                  {u.full_name}
-                                </button>
-                              );
-                            })}
-                          </div>
+                        {selectedEvent.is_completed ? (
+                          <>
+                            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>重新打开</span>
+                          </>
+                        ) : (
+                          <>
+                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>标记办结</span>
+                          </>
                         )}
+                      </button>
+                      {selectedEvent.case_id && (
+                        <Link to={`/cases/${selectedEvent.case_id}`} className="lt-btn-secondary w-full">
+                          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>案件详情</span>
+                        </Link>
+                      )}
                     </div>
                   )}
 
-                  <div className="space-y-1.5">
-                    <span className="block text-xs text-[var(--md-sys-color-on-surface-variant)]">重要程度</span>
-                    <MdSegmentedButton<RiskLevel>
-                      value={activeDeadline?.risk_level ?? selectedEvent.risk_level}
-                      onChange={(nextRisk) => {
-                        updateDeadlineMut.mutate({
-                          deadlineId: selectedEvent.record_id,
-                          payload: { risk_level: nextRisk },
-                        });
-                      }}
-                      fullWidth
-                      ariaLabel="调整期限重要程度"
-                      options={RISK_LEVEL_OPTIONS}
-                    />
-                  </div>
-
-                  {!isPrivateDeadlineCase && (
-                    <MdCheckbox
-                      checked={activeDeadline?.escalate_to_supervisor ?? escalateSupervisor}
-                      onChange={(checked) => {
-                        setEscalateSupervisor(checked);
-                        updateDeadlineMut.mutate({
-                          deadlineId: selectedEvent.record_id,
-                          payload: { escalate_to_supervisor: checked },
-                        });
-                      }}
-                      label={<span className="text-[13px]">临期 1 天抄送督办合伙人</span>}
-                    />
-                  )}
-
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (!personalAlertAt) return;
-                      addPersonalAlertMut.mutate({
-                        deadlineId: selectedEvent.record_id,
-                        fireAt: toShanghaiIsoWithOffset(personalAlertAt),
-                      });
-                    }}
-                    className="space-y-2 border-t border-border/60 pt-3"
-                  >
-                    <label htmlFor="personal-alert-dt" className="block text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                      个人定点提醒
-                    </label>
-                    <div className="flex gap-1.5">
-                      <input
-                        id="personal-alert-dt"
-                        type="datetime-local"
-                        value={personalAlertAt}
-                        onChange={(e) => setPersonalAlertAt(e.target.value)}
-                        className="lt-input flex-1 px-2.5 py-1.5"
-                      />
+                  {selectedEvent.source_type === "schedule" && (
+                    <div className="space-y-2">
+                      <div className={`grid gap-2 ${selectedEvent.case_id ? "grid-cols-2" : "grid-cols-1"}`}>
+                        <button
+                          type="button"
+                          disabled={updateScheduleMut.isPending}
+                          onClick={() =>
+                            updateScheduleMut.mutate({
+                              scheduleId: selectedEvent.record_id,
+                              payload: { is_completed: !selectedEvent.is_completed },
+                            })
+                          }
+                          className={selectedEvent.is_completed ? "lt-btn-secondary w-full" : "lt-btn-primary w-full"}
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>{selectedEvent.is_completed ? "重新打开" : "标记完成"}</span>
+                        </button>
+                        {selectedEvent.case_id && (
+                          <Link to={`/cases/${selectedEvent.case_id}`} className="lt-btn-secondary w-full">
+                            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>案件详情</span>
+                          </Link>
+                        )}
+                      </div>
                       <button
-                        type="submit"
-                        disabled={!personalAlertAt || addPersonalAlertMut.isPending}
-                        className="lt-btn-accent px-3 py-1.5 shrink-0"
+                        type="button"
+                        disabled={deleteScheduleMut.isPending}
+                        onClick={() => setDeleteScheduleTarget(selectedEvent)}
+                        className="lt-btn-danger w-full"
                       >
-                        <BellPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>添加</span>
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>删除此日程</span>
                       </button>
                     </div>
+                  )}
 
-                    {ownPersonalAlerts.length > 0 && (
-                      <ul className="divide-y divide-border/50 pt-1">
-                        {ownPersonalAlerts.map((alert) => (
-                          <li
-                            key={alert.fire_at}
-                            className="flex items-center justify-between gap-2 py-1.5 text-xs"
+                  {selectedEvent.source_type === "triage_tentative" && (
+                    <div className="space-y-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {selectedEvent.case_id && (
+                          <button
+                            type="button"
+                            disabled={quickConfirmTriageMut.isPending}
+                            onClick={() => quickConfirmTriageMut.mutate(selectedEvent)}
+                            className="lt-btn-primary flex-1"
                           >
-                            <span className="tabular-nums">{formatShanghaiDateTime(alert.fire_at)}</span>
-                            <button
-                              type="button"
-                              aria-label="删除此个人提醒"
-                              disabled={updateDeadlineMut.isPending}
-                              onClick={() => {
-                                const remaining = ownPersonalAlerts.filter(
-                                  (item) => item.fire_at !== alert.fire_at
-                                );
+                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>{quickConfirmTriageMut.isPending ? "确认中..." : "一键确认入案"}</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={quickIgnoreTriageMut.isPending}
+                          onClick={() => quickIgnoreTriageMut.mutate(selectedEvent.record_id)}
+                          className="lt-btn-secondary"
+                        >
+                          <Ban className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>忽略</span>
+                        </button>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <Link
+                          to={`/inbox?id=${selectedEvent.record_id}`}
+                          className="font-medium text-[var(--md-sys-color-primary)] hover:underline"
+                        >
+                          前往收件箱核对 →
+                        </Link>
+                        {selectedEvent.case_id && (
+                          <Link
+                            to={`/cases/${selectedEvent.case_id}`}
+                            className="font-medium text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]"
+                          >
+                            打开案件详情
+                          </Link>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Concise Metadata */}
+                  {(selectedEvent.legal_basis || selectedEvent.holiday_roll_mode || selectedEvent.owner_name) && (
+                    <dl className="space-y-2 border-t border-border/60 pt-3.5 text-[13px]">
+                      {selectedEvent.legal_basis && (
+                        <div className="flex justify-between gap-3">
+                          <dt className="text-[var(--md-sys-color-on-surface-variant)] shrink-0">法律依据</dt>
+                          <dd className="text-right text-[var(--md-sys-color-primary)] font-medium">
+                            {selectedEvent.legal_basis}
+                          </dd>
+                        </div>
+                      )}
+                      {selectedEvent.holiday_roll_mode && (
+                        <div className="flex justify-between gap-3">
+                          <dt className="text-[var(--md-sys-color-on-surface-variant)] shrink-0">顺延规则</dt>
+                          <dd className="text-right">{HOLIDAY_ROLL_LABELS[selectedEvent.holiday_roll_mode]}</dd>
+                        </div>
+                      )}
+                      {selectedEvent.owner_name && (
+                        <div className="flex justify-between gap-3">
+                          <dt className="text-[var(--md-sys-color-on-surface-variant)] shrink-0">负责人</dt>
+                          <dd className="text-right font-medium">{selectedEvent.owner_name}</dd>
+                        </div>
+                      )}
+                    </dl>
+                  )}
+
+                  {/* Progressive Disclosure for Deadline Controls */}
+                  {isDeadline && (
+                    <div className="space-y-2.5 border-t border-border/60 pt-3.5">
+                      <details className="lt-disclosure">
+                        <summary>
+                          <span>手动调整到期日</span>
+                          <span className="flex items-center gap-1.5 text-xs font-normal text-[var(--md-sys-color-on-surface-variant)]">
+                            <span>{selectedEvent.is_manual_override ? "已锁定" : "按规则"}</span>
+                            <ChevronDown className="h-4 w-4 lt-disclosure-chevron" aria-hidden="true" />
+                          </span>
+                        </summary>
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            updateDeadlineMut.mutate({
+                              deadlineId: selectedEvent.record_id,
+                              payload: {
+                                due_date: overrideDate,
+                                override_reason: overrideReason.trim() || "日历侧边栏手动调整到期日",
+                                is_manual_override: true,
+                              },
+                            });
+                          }}
+                          className="lt-disclosure-body space-y-2.5"
+                        >
+                          <div>
+                            <label htmlFor="override-due-date" className="block text-xs text-[var(--md-sys-color-on-surface-variant)] mb-1">
+                              新到期日
+                            </label>
+                            <input
+                              id="override-due-date"
+                              type="date"
+                              required
+                              value={overrideDate}
+                              onChange={(e) => setOverrideDate(e.target.value)}
+                              className="lt-input py-1.5"
+                            />
+                          </div>
+                          <div>
+                            <label htmlFor="override-reason" className="block text-xs text-[var(--md-sys-color-on-surface-variant)] mb-1">
+                              调整原因
+                            </label>
+                            <input
+                              id="override-reason"
+                              type="text"
+                              value={overrideReason}
+                              onChange={(e) => setOverrideReason(e.target.value)}
+                              className="lt-input py-1.5"
+                            />
+                          </div>
+                          <button type="submit" disabled={updateDeadlineMut.isPending} className="lt-btn-accent w-full">
+                            保存手动调整
+                          </button>
+                        </form>
+                      </details>
+
+                      <details className="lt-disclosure">
+                        <summary>
+                          <span>提醒设置</span>
+                          <span className="flex items-center gap-1.5 text-xs font-normal text-[var(--md-sys-color-on-surface-variant)]">
+                            <span>
+                              {isPrivateDeadlineCase
+                                ? "仅本人"
+                                : NOTIFY_TARGET_LABELS[activeDeadline?.notify_target_type ?? notifyTargetType]}
+                              {ownPersonalAlerts.length > 0 ? ` · 定点 ${ownPersonalAlerts.length}` : ""}
+                            </span>
+                            <ChevronDown className="h-4 w-4 lt-disclosure-chevron" aria-hidden="true" />
+                          </span>
+                        </summary>
+                        <div className="lt-disclosure-body space-y-3">
+                          {isPrivateDeadlineCase ? (
+                            <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                              接收范围：<strong className="text-[var(--md-sys-color-on-surface)]">仅本人（私密案件）</strong>
+                            </p>
+                          ) : (
+                            <div>
+                              <label htmlFor="dl-notify-type" className="block text-xs text-[var(--md-sys-color-on-surface-variant)] mb-1">
+                                接收范围
+                              </label>
+                              <MdSelect
+                                id="dl-notify-type"
+                                value={activeDeadline?.notify_target_type ?? notifyTargetType}
+                                onChange={(e) => {
+                                  const val = e.target.value as NotifyTargetType;
+                                  setNotifyTargetType(val);
+                                  updateDeadlineMut.mutate({
+                                    deadlineId: selectedEvent.record_id,
+                                    payload: { notify_target_type: val },
+                                  });
+                                }}
+                                className="py-1.5"
+                              >
+                                {(Object.keys(NOTIFY_TARGET_LABELS) as NotifyTargetType[]).map((k) => (
+                                  <option key={k} value={k}>
+                                    {NOTIFY_TARGET_LABELS[k]}
+                                  </option>
+                                ))}
+                              </MdSelect>
+
+                              {(activeDeadline?.notify_target_type ?? notifyTargetType) === "custom" &&
+                                activeUsers.length > 0 && (
+                                  <div className="pt-2 flex flex-wrap gap-1.5">
+                                    {activeUsers.map((u) => {
+                                      const currentCustomIds = activeDeadline?.custom_notify_user_ids ?? [];
+                                      const checked = currentCustomIds.includes(u.id);
+                                      return (
+                                        <button
+                                          key={u.id}
+                                          type="button"
+                                          disabled={updateDeadlineMut.isPending}
+                                          onClick={() => {
+                                            const nextIds = checked
+                                              ? currentCustomIds.filter((id) => id !== u.id)
+                                              : [...currentCustomIds, u.id];
+                                            updateDeadlineMut.mutate({
+                                              deadlineId: selectedEvent.record_id,
+                                              payload: {
+                                                notify_target_type: "custom",
+                                                custom_notify_user_ids: nextIds,
+                                              },
+                                            });
+                                          }}
+                                          className={`lt-chip py-0.5 ${checked ? "lt-chip-active" : ""}`}
+                                        >
+                                          {u.full_name}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                            </div>
+                          )}
+
+                          <div className="space-y-1.5">
+                            <span className="block text-xs text-[var(--md-sys-color-on-surface-variant)]">重要程度</span>
+                            <MdSegmentedButton<RiskLevel>
+                              value={activeDeadline?.risk_level ?? selectedEvent.risk_level}
+                              onChange={(nextRisk) => {
                                 updateDeadlineMut.mutate({
                                   deadlineId: selectedEvent.record_id,
-                                  payload: { personal_custom_alerts: remaining },
+                                  payload: { risk_level: nextRisk },
                                 });
                               }}
-                              className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-error)]"
-                            >
-                              <X className="h-3 w-3" aria-hidden="true" />
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </form>
-                </div>
-              </div>
-            )}
+                              fullWidth
+                              ariaLabel="调整期限重要程度"
+                              options={RISK_LEVEL_OPTIONS}
+                            />
+                          </div>
 
-            {selectedEvent.source_type === "schedule" && (
-              <div className="flex flex-col gap-2 border-t border-border/60 pt-3">
-                <button
-                  type="button"
-                  disabled={updateScheduleMut.isPending}
-                  onClick={() =>
-                    updateScheduleMut.mutate({
-                      scheduleId: selectedEvent.record_id,
-                      payload: { is_completed: !selectedEvent.is_completed },
-                    })
-                  }
-                  className={selectedEvent.is_completed ? "lt-btn-secondary w-full" : "lt-btn-primary w-full"}
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{selectedEvent.is_completed ? "重新打开日程" : "标记已完成"}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={deleteScheduleMut.isPending}
-                  onClick={() => setDeleteScheduleTarget(selectedEvent)}
-                  className="lt-btn-danger w-full"
-                >
-                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>删除此日程</span>
-                </button>
-              </div>
-            )}
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              if (!personalAlertAt) return;
+                              addPersonalAlertMut.mutate({
+                                deadlineId: selectedEvent.record_id,
+                                fireAt: toShanghaiIsoWithOffset(personalAlertAt),
+                              });
+                            }}
+                            className="space-y-2 border-t border-border/60 pt-3"
+                          >
+                            <label htmlFor="personal-alert-dt" className="block text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                              个人定点提醒
+                            </label>
+                            <div className="flex gap-1.5">
+                              <input
+                                id="personal-alert-dt"
+                                type="datetime-local"
+                                value={personalAlertAt}
+                                onChange={(e) => setPersonalAlertAt(e.target.value)}
+                                className="lt-input flex-1 px-2.5 py-1.5"
+                              />
+                              <button
+                                type="submit"
+                                disabled={!personalAlertAt || addPersonalAlertMut.isPending}
+                                className="lt-btn-accent px-3 py-1.5 shrink-0"
+                              >
+                                <BellPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>添加</span>
+                              </button>
+                            </div>
+
+                            {ownPersonalAlerts.length > 0 && (
+                              <ul className="divide-y divide-border/50 pt-1">
+                                {ownPersonalAlerts.map((alert) => (
+                                  <li
+                                    key={alert.fire_at}
+                                    className="flex items-center justify-between gap-2 py-1.5 text-xs"
+                                  >
+                                    <span className="tabular-nums">{formatShanghaiDateTime(alert.fire_at)}</span>
+                                    <button
+                                      type="button"
+                                      aria-label="删除此个人提醒"
+                                      disabled={updateDeadlineMut.isPending}
+                                      onClick={() => {
+                                        const remaining = ownPersonalAlerts.filter(
+                                          (item) => item.fire_at !== alert.fire_at
+                                        );
+                                        updateDeadlineMut.mutate({
+                                          deadlineId: selectedEvent.record_id,
+                                          payload: { personal_custom_alerts: remaining },
+                                        });
+                                      }}
+                                      className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-error)]"
+                                    >
+                                      <X className="h-3 w-3" aria-hidden="true" />
+                                    </button>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </form>
+                        </div>
+                      </details>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </aside>
         )}
       </div>
@@ -1327,7 +1606,6 @@ export function CalendarWorkbench() {
               if (next === "deadline") {
                 setNewRiskLevel("high");
                 setNewDlOffsets(RISK_LEVEL_DEADLINE_PRESETS.high.offsets);
-                setNewDlEscalate(RISK_LEVEL_DEADLINE_PRESETS.high.escalate);
                 if (!newCaseId && casesQuery.data?.[0]) {
                   setNewCaseId(String(casesQuery.data[0].id));
                 }
@@ -1375,7 +1653,6 @@ export function CalendarWorkbench() {
                   if (createKind === "deadline") {
                     const preset = RISK_LEVEL_DEADLINE_PRESETS[nextRisk];
                     setNewDlOffsets(preset.offsets);
-                    setNewDlEscalate(preset.escalate);
                   }
                 }}
                 fullWidth
@@ -1513,19 +1790,12 @@ export function CalendarWorkbench() {
                   })}
                 </div>
               </div>
-              <div className="flex flex-col gap-2.5 pt-0.5">
+              <div className="pt-0.5">
                 <MdCheckbox
                   checked={newApplyRoll}
                   onChange={setNewApplyRoll}
                   label="遇节假日顺延至工作日"
                 />
-                {(casesQuery.data ?? []).find((c) => String(c.id) === newCaseId)?.visibility !== "private" && (
-                  <MdCheckbox
-                    checked={newDlEscalate}
-                    onChange={setNewDlEscalate}
-                    label="临期 1 天抄送督办合伙人"
-                  />
-                )}
               </div>
             </div>
           )}

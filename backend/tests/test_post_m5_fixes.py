@@ -526,7 +526,7 @@ def test_priority_redesign_custom_deadline_escalation_ics_and_authority_specifia
                 "client_name": "优先权测试客户",
                 "members": [
                     {"user_id": lead_id, "role_in_case": "lead"},
-                    {"user_id": admin_id, "role_in_case": "supervisor"},
+                    {"user_id": admin_id, "role_in_case": "co"},
                 ],
             },
         )
@@ -534,7 +534,7 @@ def test_priority_redesign_custom_deadline_escalation_ics_and_authority_specifia
         cid = c_resp.json()["case"]["id"]
         case_ids.append(cid)
 
-        # 1) Custom HIGH deadline with explicit escalate_to_supervisor=True and SELF notify_owner_id=assist_id
+        # 1) Custom HIGH deadline for CASE_TEAM and SELF notify_owner_id=assist_id
         dl_high = client.post(
             "/api/deadlines",
             headers=lawyer_headers,
@@ -544,13 +544,12 @@ def test_priority_redesign_custom_deadline_escalation_ics_and_authority_specifia
                 "due_date": "2026-12-20",
                 "risk_level": "high",
                 "notify_target_type": "case_team",
-                "escalate_to_supervisor": True,
                 "reminder_offsets_days": [1],
             },
         )
         assert dl_high.status_code == 201, dl_high.text
         dl_high_id = dl_high.json()["id"]
-        assert dl_high.json()["escalate_to_supervisor"] is True
+        assert "escalate_to_supervisor" not in dl_high.json()
 
         dl_self = client.post(
             "/api/deadlines",
@@ -567,9 +566,8 @@ def test_priority_redesign_custom_deadline_escalation_ics_and_authority_specifia
         )
         assert dl_self.status_code == 201, dl_self.text
         assert dl_self.json()["notify_owner_id"] == assist_id
-        assert dl_self.json()["escalate_to_supervisor"] is False
 
-        # Trigger reminder sweep at T-1 for dl_high: HIGH deadline with escalate_to_supervisor=True MUST escalate!
+        # Trigger reminder sweep at T-1 for dl_high: CASE_TEAM notifies case members (lead + co)
         captured_bodies: list[str] = []
         orig_dispatch = reminder_scheduler.dispatch_notification_to_users
 
@@ -647,7 +645,6 @@ def test_priority_redesign_custom_deadline_escalation_ics_and_authority_specifia
             derived = derive_deadlines_for_event(session, case_obj, ev)
             matched_dl = next(d for d in derived if d.rule_code == rule.rule_code)
             assert matched_dl.raw_due_date == date(2026, 12, 8)
-            assert matched_dl.escalate_to_supervisor is False
             session.commit()
     finally:
         _cleanup(case_ids=case_ids, rule_ids=rule_ids)

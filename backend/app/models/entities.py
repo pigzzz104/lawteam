@@ -20,7 +20,7 @@ def _utc_column(nullable: bool = False, index: bool = False) -> Column:
 
 # --- Enums ---
 class SystemRole(str, Enum):
-    ADMIN = "admin"          # 合伙人/团队管理员：全局可见、管理成员与规则表
+    ADMIN = "admin"          # 团队管理员：全局可见、管理成员与规则表
     LAWYER = "lawyer"        # 执业律师：管理自有私密案件及参与的团队案件
     ASSISTANT = "assistant"  # 律师助理/行政：处理分拣收件箱、协办团队案件
 
@@ -33,7 +33,6 @@ class CaseVisibility(str, Enum):
 class CaseMemberRole(str, Enum):
     LEAD = "lead"            # 主办律师
     CO_COUNSEL = "co"        # 协办律师/助理
-    SUPERVISOR = "supervisor"  # 督办合伙人（接收紧急期限临期未办结升级预警）
 
 
 class CaseCategory(str, Enum):
@@ -62,7 +61,6 @@ class RiskLevel(str, Enum):
 class NotifyTargetType(str, Enum):
     SELF = "self"            # 仅提醒设置人自己
     CASE_TEAM = "case_team"  # 提醒该案件全体办案组成员 (LEAD + CO_COUNSEL)
-    BY_ROLE = "by_role"      # 按案件角色提醒（支持向 SUPERVISOR 升级抄送）
     CUSTOM_USERS = "custom"  # 指定用户名单提醒
 
 
@@ -271,9 +269,6 @@ class Deadline(SQLModel, table=True):
     )
     custom_notify_user_ids: List[int] = Field(
         default_factory=list, sa_column=Column(JSON, nullable=False)
-    )
-    escalate_to_supervisor: bool = Field(
-        default=True, description="临期1天未完成是否自动抄送督办合伙人"
     )
     reminder_offsets_days: List[int] = Field(
         default_factory=lambda: [7, 3, 1, 0],

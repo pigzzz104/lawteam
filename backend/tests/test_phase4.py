@@ -165,8 +165,8 @@ def test_multi_channel_wechat_and_wecom_dispatch(client: TestClient):
         )
 
 
-def test_notify_target_modes_and_supervisor_escalation_and_idempotency(client: TestClient):
-    """Test SELF, CUSTOM_USERS, BY_ROLE, <=1 day CRITICAL SUPERVISOR escalation, and idempotency."""
+def test_notify_target_modes_and_idempotency(client: TestClient):
+    """Test SELF, CUSTOM_USERS, CASE_TEAM notification targeting and idempotency."""
     lawyer_headers = _login(client, "lead_lawyer")
     users = {u["username"]: u["id"] for u in client.get("/api/users", headers=lawyer_headers).json()}
     lead_id = users["lead_lawyer"]
@@ -191,14 +191,13 @@ def test_notify_target_modes_and_supervisor_escalation_and_idempotency(client: T
         [
             {"user_id": lead_id, "role_in_case": CaseMemberRole.LEAD.value},
             {"user_id": assist_id, "role_in_case": CaseMemberRole.CO_COUNSEL.value},
-            {"user_id": admin_id, "role_in_case": CaseMemberRole.SUPERVISOR.value},
         ],
     )
     due = date(2026, 12, 20)
     dl_ids: list[int] = []
     try:
-        # 1) BY_ROLE deadline with offsets [3, 1] and escalate_to_supervisor=True
-        r_role = client.post(
+        # 1) CASE_TEAM deadline with offsets [3, 1]
+        r_team = client.post(
             "/api/deadlines",
             headers=lawyer_headers,
             json={
@@ -206,14 +205,13 @@ def test_notify_target_modes_and_supervisor_escalation_and_idempotency(client: T
                 "title": "上诉期届满",
                 "due_date": due.isoformat(),
                 "risk_level": RiskLevel.CRITICAL.value,
-                "notify_target_type": NotifyTargetType.BY_ROLE.value,
-                "escalate_to_supervisor": True,
+                "notify_target_type": NotifyTargetType.CASE_TEAM.value,
                 "reminder_offsets_days": [3, 1],
             },
         )
-        assert r_role.status_code == 201, r_role.text
-        dl_role_id = r_role.json()["id"]
-        dl_ids.append(dl_role_id)
+        assert r_team.status_code == 201, r_team.text
+        dl_team_id = r_team.json()["id"]
+        dl_ids.append(dl_team_id)
 
         # 2) SELF deadline (offset 3)
         r_self = client.post(
@@ -225,7 +223,6 @@ def test_notify_target_modes_and_supervisor_escalation_and_idempotency(client: T
                 "due_date": due.isoformat(),
                 "risk_level": RiskLevel.LOW.value,
                 "notify_target_type": NotifyTargetType.SELF.value,
-                "escalate_to_supervisor": False,
                 "reminder_offsets_days": [3],
             },
         )
@@ -244,7 +241,6 @@ def test_notify_target_modes_and_supervisor_escalation_and_idempotency(client: T
                 "risk_level": RiskLevel.HIGH.value,
                 "notify_target_type": NotifyTargetType.CUSTOM_USERS.value,
                 "custom_notify_user_ids": [assist_id],
-                "escalate_to_supervisor": False,
                 "reminder_offsets_days": [3],
             },
         )
@@ -252,7 +248,7 @@ def test_notify_target_modes_and_supervisor_escalation_and_idempotency(client: T
         dl_custom_id = r_custom.json()["id"]
         dl_ids.append(dl_custom_id)
 
-        # Sweep at T-3 09:05 Shanghai: BY_ROLE should NOT include supervisor yet
+        # Sweep at T-3 09:05 Shanghai: CASE_TEAM delivers to case team only
         t_minus_3 = datetime(2026, 12, 17, 9, 5, tzinfo=SHANGHAI_TZ)
         with Session(engine) as session:
             s1 = evaluate_due_reminders(session, now=t_minus_3)
@@ -263,14 +259,14 @@ def test_notify_target_modes_and_supervisor_escalation_and_idempotency(client: T
             assert s1_repeat.sent_count == 0
             assert s1_repeat.already_processed_count >= 3
 
-            deliv_role_3 = session.exec(
+            deliv_team_3 = session.exec(
                 select(ReminderDelivery).where(
-                    ReminderDelivery.idempotency_key == f"deadline:{dl_role_id}:offset:3:{due.isoformat()}"
+                    ReminderDelivery.idempotency_key == f"deadline:{dl_team_id}:offset:3:{due.isoformat()}"
                 )
             ).first()
-            assert deliv_role_3 is not None
-            assert set(deliv_role_3.recipient_user_ids) == {lead_id, assist_id}
-            assert admin_id not in deliv_role_3.recipient_user_ids
+            assert deliv_team_3 is not None
+            assert set(deliv_team_3.recipient_user_ids) == {lead_id, assist_id}
+            assert admin_id not in deliv_team_3.recipient_user_ids
 
             deliv_self_3 = session.exec(
                 select(ReminderDelivery).where(
@@ -288,18 +284,18 @@ def test_notify_target_modes_and_supervisor_escalation_and_idempotency(client: T
             assert deliv_custom_3 is not None
             assert deliv_custom_3.recipient_user_ids == [assist_id]
 
-        # Sweep at T-1 09:05 Shanghai: CRITICAL BY_ROLE <= 1 day MUST escalate to SUPERVISOR!
+        # Sweep at T-1 09:05 Shanghai: CASE_TEAM still notifies case team without supervisor escalation
         t_minus_1 = datetime(2026, 12, 19, 9, 5, tzinfo=SHANGHAI_TZ)
         with Session(engine) as session:
             s2 = evaluate_due_reminders(session, now=t_minus_1)
             assert s2.sent_count == 1
-            deliv_role_1 = session.exec(
+            deliv_team_1 = session.exec(
                 select(ReminderDelivery).where(
-                    ReminderDelivery.idempotency_key == f"deadline:{dl_role_id}:offset:1:{due.isoformat()}"
+                    ReminderDelivery.idempotency_key == f"deadline:{dl_team_id}:offset:1:{due.isoformat()}"
                 )
             ).first()
-            assert deliv_role_1 is not None
-            assert set(deliv_role_1.recipient_user_ids) == {lead_id, assist_id, admin_id}
+            assert deliv_team_1 is not None
+            assert set(deliv_team_1.recipient_user_ids) == {lead_id, assist_id}
     finally:
         _cleanup_deliveries_for_sources("deadline", dl_ids)
         _cleanup_case(case_id)

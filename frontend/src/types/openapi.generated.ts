@@ -1525,7 +1525,7 @@ export interface components {
          * CaseMemberRole
          * @enum {string}
          */
-        CaseMemberRole: "lead" | "co" | "supervisor";
+        CaseMemberRole: "lead" | "co";
         /** CaseUpdate */
         CaseUpdate: {
             case_category?: components["schemas"]["CaseCategory"] | null;
@@ -1650,12 +1650,6 @@ export interface components {
              * Format: date
              */
             due_date: string;
-            /**
-             * Escalate To Supervisor
-             * @description 临期1天未完成是否自动抄送督办合伙人
-             * @default true
-             */
-            escalate_to_supervisor: boolean;
             /** @default roll_workday */
             holiday_roll_mode: components["schemas"]["HolidayRollMode"];
             /** Id */
@@ -1730,8 +1724,6 @@ export interface components {
              * Format: date
              */
             due_date: string;
-            /** Escalate To Supervisor */
-            escalate_to_supervisor?: boolean | null;
             /** @default roll_workday */
             holiday_roll_mode: components["schemas"]["HolidayRollMode"];
             /** Legal Basis */
@@ -1886,8 +1878,6 @@ export interface components {
             custom_notify_user_ids?: number[] | null;
             /** Due Date */
             due_date?: string | null;
-            /** Escalate To Supervisor */
-            escalate_to_supervisor?: boolean | null;
             holiday_roll_mode?: components["schemas"]["HolidayRollMode"] | null;
             /** Is Completed */
             is_completed?: boolean | null;
@@ -2086,7 +2076,7 @@ export interface components {
          * NotifyTargetType
          * @enum {string}
          */
-        NotifyTargetType: "self" | "case_team" | "by_role" | "custom";
+        NotifyTargetType: "self" | "case_team" | "custom";
         /** PersonalAlertAddRequest */
         PersonalAlertAddRequest: {
             /**

@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, Clock, ShieldAlert } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock } from "lucide-react";
 import {
   CASE_CATEGORY_META,
   RISK_LEVEL_META,
@@ -21,10 +21,8 @@ export function RiskBadge({ risk }: { risk: RiskLevel }) {
   const meta = RISK_LEVEL_META[risk];
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${meta.badgeClass}`}
+      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${meta.badgeClass}`}
     >
-      {risk === "critical" && <ShieldAlert className="h-3 w-3" aria-hidden="true" />}
-      {risk === "high" && <AlertTriangle className="h-3 w-3" aria-hidden="true" />}
       {meta.label}
     </span>
   );

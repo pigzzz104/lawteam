@@ -179,9 +179,8 @@ def test_self_notify_owner_id_and_personal_default_offsets(monkeypatch: pytest.M
             session.commit()
             session.refresh(dl)
 
-            resolved, escalated = resolve_deadline_recipients(session, case, dl, 3)
+            resolved = resolve_deadline_recipients(session, case, dl)
             assert resolved == [lawyer_id]
-            assert escalated is False
 
             # Sweep at due - 10 days 10:00 Shanghai -> triggers extra personal offset 10 for lawyer only
             sweep_10 = datetime(2099, 6, 10, 10, 0, tzinfo=reminder_scheduler.SHANGHAI_TZ).astimezone(

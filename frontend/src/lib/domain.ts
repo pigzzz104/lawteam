@@ -144,12 +144,12 @@ export const RISK_LEVEL_OPTIONS: Array<{ value: RiskLevel; label: string }> = [
 
 export const RISK_LEVEL_DEADLINE_PRESETS: Record<
   RiskLevel,
-  { offsets: number[]; escalate: boolean }
+  { offsets: number[] }
 > = {
-  critical: { offsets: [7, 3, 1, 0], escalate: true },
-  high: { offsets: [3, 1, 0], escalate: false },
-  normal: { offsets: [1, 0], escalate: false },
-  low: { offsets: [0], escalate: false },
+  critical: { offsets: [7, 3, 1, 0] },
+  high: { offsets: [3, 1, 0] },
+  normal: { offsets: [1, 0] },
+  low: { offsets: [0] },
 };
 
 export const HOLIDAY_ROLL_LABELS: Record<HolidayRollMode, string> = {
@@ -161,7 +161,6 @@ export const HOLIDAY_ROLL_LABELS: Record<HolidayRollMode, string> = {
 export const NOTIFY_TARGET_LABELS: Record<NotifyTargetType, string> = {
   self: "仅提醒自己",
   case_team: "办案组全体",
-  by_role: "按角色（含督办）",
   custom: "指定人员",
 };
 
@@ -181,7 +180,7 @@ export const NOTIFY_CHANNEL_META: Record<
     shortLabel: "企业微信",
     badge: "企业微信",
     targetLabel: "企业微信 UserID",
-    targetPlaceholder: "如 zhang_partner",
+    targetPlaceholder: "如 zhang_lawyer",
     hint: "开启微信插件可同步至普通微信",
   },
   serverchan: {
@@ -219,7 +218,7 @@ export const NOTIFY_CHANNEL_META: Record<
 };
 
 export const SYSTEM_ROLE_LABELS: Record<SystemRole, string> = {
-  admin: "合伙人/管理员",
+  admin: "管理员",
   lawyer: "执业律师",
   assistant: "律师助理",
 };
@@ -227,7 +226,6 @@ export const SYSTEM_ROLE_LABELS: Record<SystemRole, string> = {
 export const CASE_MEMBER_ROLE_LABELS: Record<CaseMemberRole, string> = {
   lead: "主办律师",
   co: "协办律师/助理",
-  supervisor: "督办合伙人",
 };
 
 export const TRIAGE_STATUS_META: Record<
@@ -498,6 +496,139 @@ export function todayShanghaiIso(): string {
     day: "2-digit",
   }).format(new Date());
   return parts;
+}
+
+export function diffShanghaiDays(targetIso: string | null | undefined): number | null {
+  if (!targetIso) return null;
+  const datePart = targetIso.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(datePart)) return null;
+  const [ty, tm, td] = datePart.split("-").map(Number);
+  const [cy, cm, cd] = todayShanghaiIso().split("-").map(Number);
+  const targetUtc = Date.UTC(ty, tm - 1, td);
+  const todayUtc = Date.UTC(cy, cm - 1, cd);
+  return Math.round((targetUtc - todayUtc) / 86_400_000);
+}
+
+export function getDeadlineCountdownMeta(
+  dueDate: string | null | undefined,
+  isCompleted: boolean
+): {
+  days: number | null;
+  label: string;
+  tone: "completed" | "overdue" | "today" | "soon" | "upcoming";
+  badgeClass: string;
+} {
+  if (isCompleted) {
+    return {
+      days: diffShanghaiDays(dueDate),
+      label: "已办结",
+      tone: "completed",
+      badgeClass:
+        "bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] border-[#bde2d7]",
+    };
+  }
+  const days = diffShanghaiDays(dueDate);
+  if (days === null) {
+    return {
+      days: null,
+      label: "—",
+      tone: "upcoming",
+      badgeClass:
+        "bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)] border-[var(--md-sys-color-outline-variant)]",
+    };
+  }
+  if (days < 0) {
+    return {
+      days,
+      label: `已逾期 ${Math.abs(days)} 天`,
+      tone: "overdue",
+      badgeClass:
+        "bg-[var(--md-sys-color-error)] text-[var(--md-sys-color-on-error)] border-transparent",
+    };
+  }
+  if (days === 0) {
+    return {
+      days: 0,
+      label: "今天到期",
+      tone: "today",
+      badgeClass:
+        "bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] border-[#f3b8b3]",
+    };
+  }
+  if (days <= 3) {
+    return {
+      days,
+      label: `剩 ${days} 天`,
+      tone: "soon",
+      badgeClass:
+        "bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)] border-[var(--md-sys-color-warning-outline)]",
+    };
+  }
+  return {
+    days,
+    label: `剩 ${days} 天`,
+    tone: "upcoming",
+    badgeClass:
+      "bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface-variant)] border-[var(--md-sys-color-outline-variant)]",
+  };
+}
+
+export function formatShanghaiTimeRange(
+  startIso: string | null | undefined,
+  endIso: string | null | undefined
+): string {
+  if (!startIso) return "-";
+  const s = new Date(startIso);
+  if (Number.isNaN(s.getTime())) return startIso;
+  const dateFmt = new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  const timeFmt = new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+  const startDate = dateFmt.format(s);
+  const startTime = timeFmt.format(s);
+  if (!endIso) return `${startDate} ${startTime}`;
+  const e = new Date(endIso);
+  if (Number.isNaN(e.getTime())) return `${startDate} ${startTime}`;
+  const endDate = dateFmt.format(e);
+  const endTime = timeFmt.format(e);
+  if (startDate === endDate) {
+    return `${startDate} ${startTime}–${endTime}`;
+  }
+  return `${startDate} ${startTime} ~ ${endDate} ${endTime}`;
+}
+
+export function formatMonthDayZh(iso: string | null | undefined): {
+  month: string;
+  day: string;
+  weekday: string;
+} {
+  if (!iso) return { month: "--", day: "--", weekday: "" };
+  const datePart = iso.slice(0, 10);
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(datePart)
+    ? new Date(`${datePart}T12:00:00+08:00`)
+    : new Date(iso);
+  if (Number.isNaN(d.getTime())) return { month: "--", day: "--", weekday: "" };
+  const parts = new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    month: "numeric",
+    day: "2-digit",
+    weekday: "short",
+  }).formatToParts(d);
+  const map: Record<string, string> = {};
+  for (const p of parts) map[p.type] = p.value;
+  return {
+    month: `${map.month ?? "--"}月`,
+    day: map.day ?? "--",
+    weekday: map.weekday ?? "",
+  };
 }
 
 export async function copyTextSafely(text: string): Promise<boolean> {

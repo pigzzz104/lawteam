@@ -15,7 +15,6 @@ from app.models.entities import (
     DeadlineRule,
     HolidayRollMode,
     NotifyTargetType,
-    RiskLevel,
 )
 
 
@@ -263,7 +262,6 @@ def _upsert_deadline_for_rule(
         is_completed=False,
         notify_target_type=NotifyTargetType.CASE_TEAM,
         custom_notify_user_ids=[],
-        escalate_to_supervisor=(rule.risk_level == RiskLevel.CRITICAL),
         reminder_offsets_days=list(rule.default_offsets_days or [7, 3, 1, 0]),
         personal_custom_alerts=[],
     )

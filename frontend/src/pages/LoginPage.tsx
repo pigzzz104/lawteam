@@ -6,7 +6,7 @@ import { BrandMark } from "@/components/BrandMark";
 import { useAuth } from "@/context/AuthContext";
 
 const DEMO_ACCOUNTS = [
-  { username: "partner_admin", label: "张合伙人（管理员）" },
+  { username: "partner_admin", label: "张律师（管理员）" },
   { username: "lead_lawyer", label: "李主办律师（执业律师）" },
   { username: "legal_assistant", label: "王法务助理（律师助理）" },
 ] as const;
