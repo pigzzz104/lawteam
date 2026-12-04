@@ -277,7 +277,9 @@ def _extract_hearing_time_iso(
             if len(nums) >= 4:
                 year, month, day, hour = (int(nums[0]), int(nums[1]), int(nums[2]), int(nums[3]))
                 minute = int(nums[4]) if len(nums) >= 5 else 0
-                if "下午" in raw and hour < 12:
+                if ("下午" in raw or "晚上" in raw) and hour < 12:
+                    hour += 12
+                elif "中午" in raw and hour < 11:
                     hour += 12
                 try:
                     dt = datetime(year, month, day, hour, minute, tzinfo=SHANGHAI_TZ)
@@ -294,8 +296,11 @@ def _extract_event_date_iso(content: str, fallback_dt: Optional[datetime] = None
         r"^\s*[^\n【\[]{0,24}?(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})日?(?=\s+\d{1,2}:\d{2}|\s*[【\[])",
         # Explicit labeled service/receipt/detention date
         r"(?:送达日期|签收日期|收到日期|刑拘日期|拘留日期|执行日期)[：:\s]*(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})日?",
-        # Explicit past action e.g. "已于2026-11-10被刑事拘留 / 送达 / 签收 / 冻结 / 查封"
-        r"(?:已于|于)\s*(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})日?\s*(?:被?(?:刑事拘留|刑拘|拘留|逮捕|取保|送达|签收|收到|冻结|查封|移送))",
+        # Explicit past action e.g. "已于2026-11-10被刑事拘留 / 2026年5月1日14时因涉嫌诈骗罪被刑事拘留"
+        r"(?:已于|于)\s*(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})日?"
+        r"(?:[ \t]*(?:上午|下午|晚上|凌晨)?[ \t]*\d{1,2}[时点:：]\d{0,2}分?)?"
+        r"(?:[ \t]*(?:因[^，。；\n]{1,16}|向[^，。；\n]{1,8}|由[^，。；\n]{1,12}))?"
+        r"[ \t]*(?:被?(?:刑事拘留|刑拘|拘留|逮捕|取保|送达|签收|收到|冻结|查封|移送))",
     )
     for pat in explicit_patterns:
         m = re.search(pat, content)
@@ -321,6 +326,9 @@ def _extract_doc_title_hint(content: str) -> Optional[str]:
         "民事判决书",
         "刑事判决书",
         "行政判决书",
+        "民事调解书",
+        "行政调解书",
+        "仲裁调解书",
         "执行异议裁定书",
         "执行裁定书",
         "民事裁定书",
@@ -334,22 +342,34 @@ def _extract_doc_title_hint(content: str) -> Optional[str]:
         "限期履行通知书",
         "举证通知书",
         "应诉通知书",
+        "立案通知书",
+        "受理案件通知书",
         "起诉状副本",
         "上诉状副本",
         "开庭传票",
+        "开庭通知书",
         "传票",
+        "支付令",
         "调查令",
         "上诉缴费单",
+        "缴费通知书",
         "拘留通知书",
         "逮捕通知书",
+        "取保候审决定书",
         "起诉意见书",
+        "不起诉决定书",
+        "起诉书",
     ):
         if title_kw in content:
             return title_kw
     m_sub = re.search(r"送达([\u4e00-\u9fa5]{2,14})", content)
     if m_sub:
         sub_val = m_sub.group(1).strip()
-        if sub_val != "文书":
+        if (
+            sub_val != "文书"
+            and sub_val.endswith(("书", "令", "票", "单", "函", "证", "状", "表", "录", "稿"))
+            and not sub_val.startswith(("平台", "方式", "详情", "回证", "地址", "时间", "系统"))
+        ):
             return sub_val
     if "送达文书" in content:
         return "送达文书"
@@ -368,30 +388,56 @@ _CIVIL_APPEALABLE_RULING_RE = re.compile(
     r"(不予受理|管辖权?.{0,6}异议|驳回起诉|驳回.{0,16}的起诉|递交上诉状|提起上诉|可以上诉|如不服本裁定.{0,24}上诉)"
 )
 _NON_APPEALABLE_RULING_RE = re.compile(
-    r"(简易程序转为普通程序|转为普通程序|独任审理|一经作出即生效|送达后立即生效|立即开始执行|不得上诉|准许.{0,12}撤回起诉|准许撤诉|按撤诉处理|中止诉讼|终结诉讼|财产保全|行为保全|证据保全|补正裁定)"
+    r"(终审裁定|简易程序转为普通程序|转为普通程序|独任审理|一经作出即生效|送达后立即生效|立即开始执行|不得上诉|准许.{0,12}撤回起诉|准许撤诉|按撤诉处理|中止诉讼|终结诉讼|财产保全|行为保全|证据保全|补正裁定)"
+)
+_FINAL_STAGE_CASE_NO_RE = re.compile(
+    r"[（(〔\[【]\d{4}[）)\]〕】][\u4e00-\u9fa5A-Za-z0-9]{1,8}(?:民终|刑终|行终|民再|刑再|行再)"
+)
+_CRIM_ADMIN_FIRST_INSTANCE_CASE_NO_RE = re.compile(
+    r"[（(〔\[【]\d{4}[）)\]〕】][\u4e00-\u9fa5A-Za-z0-9]{1,8}(?:刑初|行初|刑|行)(?!终|再)"
 )
 _AWAITING_LINK_HINT_RE = re.compile(
     r"(点击链接|链接查阅|链接查收|请查收|提取码|验证码|查收码|下载文书|[：:]\s*$)"
 )
-_URL_STRIP_RE = re.compile(r"https?://\S+")
+_URL_STRIP_RE = re.compile(r"https?://[^\s<>'\"\u4e00-\u9fa5，。；：！？（）【】《》、]+")
 _SIG_PREFIX_RE = re.compile(r"^\s*【[^】]{1,24}】\s*")
+_JUDICIAL_STRONG_KW = (
+    "人民法院",
+    "法院",
+    "12368",
+    "12309",
+    "检察院",
+    "仲裁委",
+    "传票",
+    "判决书",
+    "裁定书",
+    "调解书",
+    "应诉通知书",
+    "举证通知书",
+    "执行通知书",
+)
+_COURT_CASE_NO_MARKER_RE = re.compile(r"(?:民初|民终|民再|民申|民特|民督|民辖终|民撤|行初|行终|行再|执[保异恢复裁监协\d])")
 
 
 def classify_ruling_event_type(text: str) -> Optional[str]:
     """Distinguish appealable rulings (Art. 157 CPL) from non-appealable procedural civil rulings."""
     if not text:
         return None
-    if any(k in text for k in ("执行异议裁定书", "驳回执行异议", "执行异议审查")):
+    compact = re.sub(r"[ \t]+", "", text)
+    if any(k in compact for k in ("执行异议裁定书", "驳回执行异议", "执行异议审查")):
         return "enforcement_objection_served"
-    if any(k in text for k in ("刑事裁定书", "行政裁定书")):
+    # Second-instance / retrial final rulings are non-appealable regardless of first-instance summary
+    if "终审裁定" in compact or _FINAL_STAGE_CASE_NO_RE.search(compact):
+        return "document_served"
+    if any(k in compact for k in ("刑事裁定书", "行政裁定书")):
         return "ruling_served"
     # Civil or generic ruling: only appealable for the 3 statutory categories or explicit appeal notice
-    if _CIVIL_APPEALABLE_RULING_RE.search(text):
+    if _CIVIL_APPEALABLE_RULING_RE.search(compact):
         return "ruling_served"
-    if _NON_APPEALABLE_RULING_RE.search(text):
+    if _NON_APPEALABLE_RULING_RE.search(compact):
         return "document_served"
-    # Criminal / administrative case numbers inside generic "裁定书"
-    if re.search(r"[（(]\d{4}[）)][\u4e00-\u9fa5A-Za-z0-9]{1,8}(?:刑|行)", text):
+    # Criminal / administrative first-instance case numbers inside generic "裁定书"
+    if _CRIM_ADMIN_FIRST_INSTANCE_CASE_NO_RE.search(compact):
         return "ruling_served"
     # Ambiguous generic civil ruling (e.g. scanned PDF or brief SMS without ruling subtype) -> manual confirm
     return None
@@ -477,6 +523,7 @@ def _classify_sms_category(
     patterns: dict[str, Any],
     *,
     sender_number: Optional[str] = None,
+    case_number: Optional[str] = None,
 ) -> str:
     rules: dict[str, list[str]] = patterns.get("sms_category_rules", {})
     # Judicial portals (court/12309/arbitration links) take precedence over incidental invoice mentions
@@ -490,7 +537,22 @@ def _classify_sms_category(
                 return "arbitration"
             return "court_service"
 
-    priority = ("invoice", "procuratorate_12309", "detention_police", "arbitration", "court_service")
+    # Explicit e-invoice links take precedence over incidental mentions
+    for inv_rule in patterns.get("invoice_link_patterns", []):
+        pat = inv_rule.get("pattern")
+        if pat and re.search(pat, content):
+            return "invoice"
+
+    # Civil/admin/enforcement court case numbers take precedence over incidental "看守所/发票" mentions
+    if case_number and _COURT_CASE_NO_MARKER_RE.search(case_number):
+        return "court_service"
+
+    has_judicial_signal = bool(case_number) or any(kw in content for kw in _JUDICIAL_STRONG_KW)
+    priority = (
+        ("procuratorate_12309", "detention_police", "arbitration", "court_service", "invoice")
+        if has_judicial_signal
+        else ("invoice", "procuratorate_12309", "detention_police", "arbitration", "court_service")
+    )
     for category in priority:
         for kw in rules.get(category, []):
             if kw in content:
@@ -506,18 +568,28 @@ def _classify_sms_category(
     return "other"
 
 
-def _guess_case_category(content: str, case_number: Optional[str], patterns: dict[str, Any]) -> Optional[str]:
-    search_space = f"{case_number or ''} {content}"
-    cat_keywords: dict[str, list[str]] = patterns.get("case_category_keywords", {})
+def _match_case_category_in_text(text: str, cat_keywords: dict[str, list[str]]) -> Optional[str]:
+    if not text:
+        return None
     for cat in _CASE_CATEGORY_ORDER:
         for pat in cat_keywords.get(cat, []):
             try:
-                if re.search(pat, search_space):
+                if re.search(pat, text):
                     return cat
             except re.error:
-                if pat in search_space:
+                if pat in text:
                     return cat
     return None
+
+
+def _guess_case_category(content: str, case_number: Optional[str], patterns: dict[str, Any]) -> Optional[str]:
+    cat_keywords: dict[str, list[str]] = patterns.get("case_category_keywords", {})
+    # 1. Case number markers (e.g. 民初/刑初/行初/执/劳仲) are authoritative over prose mentions
+    if case_number:
+        by_no = _match_case_category_in_text(case_number, cat_keywords)
+        if by_no:
+            return by_no
+    return _match_case_category_in_text(content, cat_keywords)
 
 
 def _guess_event_type(content: str, doc_title_hint: Optional[str], patterns: dict[str, Any]) -> Optional[str]:
@@ -536,6 +608,7 @@ def _guess_event_type(content: str, doc_title_hint: Optional[str], patterns: dic
         "detention_notified",
         "case_transferred_arrest",
         "arrest_executed",
+        "bail_granted",
         "prosecution_review_started",
         "hearing_scheduled",
     )
@@ -550,13 +623,15 @@ def _guess_event_type(content: str, doc_title_hint: Optional[str], patterns: dic
         for kw in ev_keywords.get(ev, []):
             if kw in search_space:
                 return ev
+    if any(k in search_space for k in ("民事调解书", "行政调解书", "仲裁调解书", "调解书")):
+        return "document_served"
     if "执行" in search_space and any(k in search_space for k in ("调查令", "执行通知书", "限期履行")):
         return "enforcement_notice_served"
     if "送达文书" in content or (
         "查收" in content
         and any(
             k in content
-            for k in ("法院", "检察", "仲裁", "司法", "文书", "传票", "裁定", "判决", "通知书", "调查令", "zxfw")
+            for k in ("法院", "检察", "仲裁", "司法", "文书", "传票", "裁定", "判决", "调解书", "通知书", "调查令", "zxfw")
         )
     ):
         return "document_served"
@@ -583,7 +658,7 @@ def parse_sms_regex(
 
     # 2. SMS category & triage item_type
     sms_category = _classify_sms_category(
-        clean_text, patterns, sender_number=sender_number
+        clean_text, patterns, sender_number=sender_number, case_number=case_no_raw
     )
     item_type = "invoice_archive" if sms_category == "invoice" else "judicial_stage_and_doc"
 
@@ -612,7 +687,7 @@ def parse_sms_regex(
 
     # Generic http link fallback for 12309 / arbitration / court notices not matching fixed portals
     if sms_category in ("court_service", "procuratorate_12309", "arbitration") and not court_links:
-        for m in re.finditer(r"https?://[^\s<>'\"]+", clean_text):
+        for m in re.finditer(r"https?://[^\s<>'\"\u4e00-\u9fa5，。；：！？（）【】《》、]+", clean_text):
             url = m.group(0).rstrip(_TRAILING_PUNCT)
             if url in seen_urls:
                 continue
@@ -649,7 +724,7 @@ def parse_sms_regex(
 
     # Generic http link fallback if invoice SMS has a link not matching known patterns
     if sms_category == "invoice" and not invoice_links:
-        for m in re.finditer(r"https?://[^\s]+", clean_text):
+        for m in re.finditer(r"https?://[^\s<>'\"\u4e00-\u9fa5，。；：！？（）【】《》、]+", clean_text):
             url = m.group(0).rstrip(_TRAILING_PUNCT)
             if url not in seen_urls:
                 seen_urls.add(url)

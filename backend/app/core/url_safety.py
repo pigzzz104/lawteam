@@ -39,6 +39,8 @@ TRUSTED_SMS_PORTAL_SUFFIXES: tuple[str, ...] = (
     "nuonuo.com",
     "baiwang.com",
     "bwfapiao.com",
+    "efapiao.com",
+    "171.106.48.55",
     "gov.cn",
 )
 

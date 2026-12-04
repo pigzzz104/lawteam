@@ -117,25 +117,33 @@ def _extract_invoice_fields_from_text(text: str, file_format: str = "pdf") -> di
     if m_date:
         meta["issue_date"] = _normalize_date_str(m_date.group(1))
 
-    m_total = re.search(r"[(（]小写[)）]\s*[¥￥]?\s*(-?\d+(?:\.\d{1,2})?)", text)
+    m_total = re.search(r"[(（]小写[)）]\s*[¥￥]?\s*(-?\d[\d,]*(?:\.\d{1,2})?)", text)
     if not m_total:
-        m_total = re.search(r"价税合计[^0-9¥￥\-]{0,20}[¥￥]?\s*(-?\d+(?:\.\d{1,2})?)", text)
+        m_total = re.search(r"价税合计[^0-9¥￥\-]{0,20}[¥￥]?\s*(-?\d[\d,]*(?:\.\d{1,2})?)", text)
     if m_total:
-        meta["total_amount"] = m_total.group(1).strip()
+        meta["total_amount"] = m_total.group(1).replace(",", "").strip()
 
-    m_buyer = re.search(r"购买方(?:信息)?[^\n]*?名\s*称[：:\s]*([^\n\s]{2,60})", text)
-    if not m_buyer:
-        names = re.findall(r"名\s*称[：:\s]*([^\n]+)", text)
-        if names:
-            meta["buyer_name"] = _clean_line_value(names[0].split("销售方")[0].split("统一社会")[0])
-        if len(names) >= 2:
-            meta["seller_name"] = _clean_line_value(names[1].split("统一社会")[0])
-    else:
+    _party_stop = r"(?=[ \t]+(?:名\s*称|销售方|购买方|统一社会信用代码|纳税人识别号|开户行|地址)[：:/\s]|\r?\n|$)"
+    m_buyer = re.search(
+        rf"购买方(?:信息)?[^\n]*?名\s*称[：:\s]*([^\n]{{2,60}}?){_party_stop}", text
+    )
+    m_seller = re.search(
+        rf"销售方(?:信息)?[^\n]*?名\s*称[：:\s]*([^\n]{{2,60}}?){_party_stop}", text
+    )
+    if m_buyer:
         meta["buyer_name"] = _clean_line_value(m_buyer.group(1))
-
-    m_seller = re.search(r"销售方(?:信息)?[^\n]*?名\s*称[：:\s]*([^\n\s]{2,60})", text)
     if m_seller:
         meta["seller_name"] = _clean_line_value(m_seller.group(1))
+    if not meta["buyer_name"] or not meta["seller_name"]:
+        names = [
+            _clean_line_value(m.group(1))
+            for m in re.finditer(rf"名\s*称[：:\s]*([^\n]{{2,60}}?){_party_stop}", text)
+            if _clean_line_value(m.group(1))
+        ]
+        if names and not meta["buyer_name"]:
+            meta["buyer_name"] = names[0]
+        if len(names) >= 2 and not meta["seller_name"]:
+            meta["seller_name"] = names[1]
 
     tax_ids = re.findall(r"(?:纳税人识别号|统一社会信用代码)[：:\s]*([0-9A-Z]{15,20})", text)
     if tax_ids:
@@ -143,7 +151,7 @@ def _extract_invoice_fields_from_text(text: str, file_format: str = "pdf") -> di
     if len(tax_ids) >= 2:
         meta["seller_tax_id"] = tax_ids[1]
 
-    m_item = re.search(r"\*[^*\n]{1,20}\*([^\s\n]{2,40})", text)
+    m_item = re.search(r"\*[^*\n]{1,20}\*\s*([^\s\n]{2,40})", text)
     if m_item:
         meta["item_name"] = _clean_line_value(m_item.group(1))
 
@@ -245,8 +253,8 @@ def parse_invoice_xml_bytes(
         "hjje",
     )
     if raw_total:
-        m_amt = re.search(r"-?\d+(?:\.\d{1,2})?", raw_total)
-        meta["total_amount"] = m_amt.group(0) if m_amt else raw_total
+        m_amt = re.search(r"-?\d[\d,]*(?:\.\d{1,2})?", raw_total)
+        meta["total_amount"] = m_amt.group(0).replace(",", "") if m_amt else raw_total
     meta["item_name"] = _first("xmmc", "spmc", "itemname", "goodsname")
     remark_val = _first("bz", "remark")
     if remark_val and remark_val not in ("无", "-"):

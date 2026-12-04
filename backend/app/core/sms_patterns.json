@@ -6,7 +6,7 @@
       "canonical_domain": "zxfw.court.gov.cn",
       "tier": 1,
       "description": "全国法院统一送达平台",
-      "pattern": "https?://[^\\s/]+/zxfw/#/pagesAjkj/app/wssd/index\\?[^\\s]*",
+      "pattern": "https?://[^\\s/]+/zxfw/#/pagesAjkj/app/wssd/index\\?[^\\s<>'\"\\u4e00-\\u9fa5，。；：！？（）【】《》、]*",
       "required_params": ["qdbh", "sdbh", "sdsin"],
       "download_strategy": "api_first",
       "api": {
@@ -48,7 +48,7 @@
       "canonical_domain": "dzsd.hbfy.gov.cn",
       "tier": 2,
       "description": "湖北法院电子送达平台",
-      "pattern": "https?://[^\\s/]+/(?:hb/msg=[a-zA-Z0-9_-]+|\\?msg=[a-zA-Z0-9_-]+|sfsddz\\b[^\\s]*)",
+      "pattern": "https?://[^\\s/]+/(?:hb/msg=[a-zA-Z0-9_-]+|\\?msg=[a-zA-Z0-9_-]+|sfsddz\\b[^\\s<>'\"\\u4e00-\\u9fa5，。；：！？（）【】《》、]*)",
       "required_params": [],
       "download_strategy": "api_or_playwright"
     },
@@ -67,7 +67,7 @@
       "canonical_domain": "12309.gov.cn",
       "tier": 1,
       "description": "12309 中国检察网电子送达/文书直链",
-      "pattern": "https?://(?:[^\\s/]+\\.)?12309\\.gov\\.cn[^\\s]*",
+      "pattern": "https?://(?:[^\\s/]+\\.)?12309\\.gov\\.cn[^\\s<>'\"\\u4e00-\\u9fa5，。；：！？（）【】《》、]*",
       "required_params": [],
       "download_strategy": "direct_or_playwright"
     },
@@ -76,7 +76,7 @@
       "canonical_domain": "arbitration_portal",
       "tier": 1,
       "description": "商事/劳动人事争议仲裁电子送达平台",
-      "pattern": "https?://[^\\s/]*(?:cietac\\.org|shiac\\.org|scia\\.com\\.cn|bjac\\.org\\.cn|gzac\\.org|hrss\\.[^\\s/]+\\.gov\\.cn)[^\\s]*",
+      "pattern": "https?://[^\\s/]*(?:cietac\\.org|shiac\\.org|scia\\.com\\.cn|bjac\\.org\\.cn|gzac\\.org|hrss\\.[^\\s/]+\\.gov\\.cn)[^\\s<>'\"\\u4e00-\\u9fa5，。；：！？（）【】《》、]*",
       "required_params": [],
       "download_strategy": "direct_or_playwright"
     }
@@ -85,31 +85,31 @@
     {
       "provider": "nuonuo",
       "description": "诺诺网电子发票短链",
-      "pattern": "https?://(?:nnfp\\.jss\\.com\\.cn|inv\\.jss\\.com\\.cn|fp\\.nuonuo\\.com|s\\.nuonuo\\.com)[^\\s]+"
+      "pattern": "https?://(?:nnfp\\.jss\\.com\\.cn|inv\\.jss\\.com\\.cn|fp\\.nuonuo\\.com|s\\.nuonuo\\.com)[^\\s<>'\"\\u4e00-\\u9fa5，。；：！？（）【】《》、]+"
     },
     {
       "provider": "baiwang",
       "description": "百望云电子发票链接",
-      "pattern": "https?://[^\\s]*(?:baiwang\\.com|bwfapiao\\.com)[^\\s]*"
+      "pattern": "https?://[^\\s/]*(?:baiwang\\.com|bwfapiao\\.com|efapiao\\.com)[^\\s<>'\"\\u4e00-\\u9fa5，。；：！？（）【】《》、]*"
     },
     {
       "provider": "chinatax",
       "description": "全国统一规范电子发票/税局数电票",
-      "pattern": "https?://[^\\s]*(?:etax\\.[^\\s]+\\.gov\\.cn|dppt\\.[^\\s]+\\.gov\\.cn|fapiao\\.chinatax\\.gov\\.cn)[^\\s]*"
+      "pattern": "https?://[^\\s/]*(?:etax\\.[^\\s/]+\\.gov\\.cn|dppt\\.[^\\s/]+\\.gov\\.cn|fapiao\\.chinatax\\.gov\\.cn)[^\\s<>'\"\\u4e00-\\u9fa5，。；：！？（）【】《》、]*"
     }
   ],
-  "case_number_pattern": "(?:(?:(?![的在查收收到代理案号文您你请])[\\u4e00-\\u9fa5]){1,6}(?:劳人仲|仲[案裁]?字?|案字))?[（(〔\\[]\\s*\\d{4}\\s*[）)\\]〕][ \\t]*(?:[\\u4e00-\\u9fa5A-Za-z0-9][ \\t]*){1,16}第?[ \\t]*\\d+[ \\t]*号",
+  "case_number_pattern": "(?:(?:(?![的在查收收到代理案号文您你请])[\\u4e00-\\u9fa5（()）]){1,10}(?:劳人仲|劳仲|仲[案裁受]?字?|拘通字|捕通字|立告字|刑拘字|案字)[（(〔\\[【]\\s*\\d{4}\\s*[）)\\]〕】][ \\t]*(?:[\\u4e00-\\u9fa5A-Za-z0-9][ \\t]*){0,12}第?[ \\t]*\\d+(?:[-－—]\\d+)?[ \\t]*号|[（(〔\\[【]\\s*\\d{4}\\s*[）)\\]〕】][ \\t]*(?:[\\u4e00-\\u9fa5A-Za-z0-9][ \\t]*){1,16}第?[ \\t]*\\d+(?:[-－—]\\d+)?[ \\t]*号)",
   "extraction_code_patterns": [
-    "(?:提取码|验证码|查收码|取件码|密码)[：:\\s]*([0-9A-Za-z]{4,8})"
+    "(?:提取码|验证码|查收码|取件码|密码)(?:[：:\\s]|为|是)*([0-9A-Za-z]{4,8})"
   ],
   "agency_patterns": [
-    "([\\u4e00-\\u9fa5]{2,20}(?:高级|中级|基层|铁路运输|海事|知识产权|金融|互联网)?人民法院)",
-    "([\\u4e00-\\u9fa5]{2,20}(?:人民)?检察院)",
-    "([\\u4e00-\\u9fa5]{2,20}(?:公安局(?:[\\u4e00-\\u9fa5]{1,10}分局)?|看守所))",
-    "([\\u4e00-\\u9fa5]{2,20}(?:劳动人事争议)?仲裁委员会)"
+    "((?:(?![您的你在已于收到查收请向与对由经被])[\\u4e00-\\u9fa5]){2,18}(?:高级|中级|基层|铁路运输|海事|知识产权|金融|互联网)?人民法院)",
+    "((?:(?![您的你在已于收到查收请向与对由经被])[\\u4e00-\\u9fa5]){2,18}(?:人民)?检察院)",
+    "((?:(?![您的你在已于收到查收请向与对由经被])[\\u4e00-\\u9fa5]){2,18}(?:公安局(?:[\\u4e00-\\u9fa5]{1,10}分局)?|看守所))",
+    "((?:(?![您的你在已于收到查收请向与对由经被])[\\u4e00-\\u9fa5]){2,18}(?:劳动(?:人事争议)?|人事争议)?仲裁委员会)"
   ],
   "hearing_time_patterns": [
-    "(\\d{4}[ \\t]*[-/年][ \\t]*\\d{1,2}[ \\t]*[-/月][ \\t]*\\d{1,2}[ \\t]*日?[ \\t]*(?:上午|下午)?[ \\t]*\\d{1,2}[ \\t]*[:：时点][ \\t]*\\d{0,2}(?:[ \\t]*分)?)"
+    "(\\d{4}[ \\t]*[-/年][ \\t]*\\d{1,2}[ \\t]*[-/月][ \\t]*\\d{1,2}[ \\t]*日?(?:[ \\t]*[（(]?(?:星期|周)[一二三四五六日天][）)]?)?[ \\t]*(?:上午|下午|中午|晚上)?[ \\t]*\\d{1,2}[ \\t]*[:：时点](?:[ \\t]*\\d{1,2}(?!\\d*[号室楼层])(?:[ \\t]*分)?)?)"
   ],
   "sms_category_rules": {
     "invoice": ["发票", "电子发票", "数电票", "诺诺", "百望", "开票", "价税合计", "发票代码", "发票号码"],
@@ -119,12 +119,12 @@
     "court_service": ["12368", "法院", "人民法院", "电子送达", "送达平台", "传票", "开庭", "判决书", "裁定书", "zxfw.court.gov.cn", "受理通知书"]
   },
   "case_category_keywords": {
-    "criminal": ["刑初", "刑终", "刑再", "刑申", "检刑诉", "检刑捕", "拘通字", "逮捕", "看守所", "12309", "审查逮捕", "审查起诉", "认罪认罚", "取保候审"],
+    "criminal": ["刑初", "刑终", "刑再", "刑申", "检刑诉", "检刑捕", "检刑不诉", "检刑抗", "检公诉", "拘通字", "捕通字", "刑拘字", "逮捕", "看守所", "12309", "审查逮捕", "审查起诉", "认罪认罚", "取保候审"],
     "administrative": ["行初", "行终", "行再", "行申", "行赔", "行政复议", "行政诉讼"],
-    "labor_arbitration": ["劳人仲", "劳动人事争议", "劳动争议仲裁"],
+    "labor_arbitration": ["劳人仲", "劳仲", "劳动仲裁", "劳动人事争议", "劳动争议仲裁"],
     "commercial_arb": ["贸仲", "仲字", "仲裁委员会", "商事仲裁"],
-    "enforcement": ["执保", "执异", "执恢", "执复", "首次执行", "执第?\\d+号"],
-    "civil": ["民初", "民终", "民再", "民申", "知民", "商初", "诉前调"]
+    "enforcement": ["执保", "执异", "执恢", "执复", "执裁", "执监", "执协", "首次执行", "执第?\\d+(?:[-－—]\\d+)?号"],
+    "civil": ["民初", "民终", "民再", "民申", "民特", "民督", "民辖终", "民撤", "财保", "知民", "商初", "诉前调"]
   },
   "event_type_keywords": {
     "judgment_served": ["民事判决书", "刑事判决书", "行政判决书", "一审判决书", "判决书"],
@@ -138,7 +138,8 @@
     "detention_notified": ["拘留通知书", "刑事拘留", "拘通字"],
     "case_transferred_arrest": ["提请批准逮捕", "移送审查逮捕", "审查批捕"],
     "arrest_executed": ["逮捕通知书", "执行逮捕", "宣布逮捕"],
-    "prosecution_review_started": ["移送审查起诉", "审查起诉阶段", "起诉意见书"],
+    "bail_granted": ["取保候审决定书", "变更为取保候审", "决定取保候审", "批准取保候审"],
+    "prosecution_review_started": ["移送审查起诉", "审查起诉阶段", "审查起诉期限", "审查起诉告知书", "起诉意见书"],
     "hearing_scheduled": ["传票", "开庭传票", "开庭通知", "庭审时间", "出庭通知书"]
   },
   "party_exclude_keywords": [

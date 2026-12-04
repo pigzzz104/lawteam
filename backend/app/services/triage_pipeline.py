@@ -443,6 +443,15 @@ def evaluate_and_apply_auto_triage(
             return triage
         triage.extracted_payload = payload
         doc_hint = str(payload.get("doc_title_hint"))
+        routine_hearing_kwargs: dict[str, Any] = {}
+        if hearing_dt is not None:
+            routine_hearing_kwargs = {
+                "hearing_category": "hearing",
+                "hearing_title": str(payload.get("summons_reason") or "").strip() or "开庭审理",
+                "hearing_start": hearing_dt,
+                "hearing_end": hearing_dt + timedelta(minutes=90),
+                "hearing_location": payload.get("hearing_location"),
+            }
         apply_triage_to_case(
             session,
             item=triage,
@@ -459,6 +468,7 @@ def evaluate_and_apply_auto_triage(
                 if auto_created_flag
                 else f"常规程序文书「{doc_hint}」已自动归档至「01_司法与程序文书」"
             ),
+            **routine_hearing_kwargs,
         )
         return triage
 
@@ -506,6 +516,16 @@ def evaluate_and_apply_auto_triage(
 
             triage.extracted_payload = payload
             doc_hint = payload.get("doc_title_hint") or ev_type
+            bundled_hearing_kwargs: dict[str, Any] = {}
+            if hearing_dt is not None:
+                bundled_hearing_kwargs = {
+                    "hearing_category": "hearing",
+                    "hearing_title": str(payload.get("summons_reason") or "").strip() or "开庭审理",
+                    "hearing_start": hearing_dt,
+                    "hearing_end": hearing_dt + timedelta(minutes=90),
+                    "hearing_location": payload.get("hearing_location"),
+                }
+            hearing_suffix = "并同步写入开庭日程" if hearing_dt is not None else ""
             apply_triage_to_case(
                 session,
                 item=triage,
@@ -519,10 +539,11 @@ def evaluate_and_apply_auto_triage(
                 auto_archived=True,
                 created_case=auto_created_flag,
                 triage_reason=(
-                    f"已自动新建案件「{target_case.case_title}」，归档文书并生成 {len(matching_rules)} 条法定期限"
+                    f"已自动新建案件「{target_case.case_title}」，归档文书、生成 {len(matching_rules)} 条法定期限{hearing_suffix}"
                     if auto_created_flag
-                    else f"命中 {len(matching_rules)} 条法定期限规则，已自动归档、推进阶段并生成期限"
+                    else f"命中 {len(matching_rules)} 条法定期限规则，已自动归档、推进阶段、生成期限{hearing_suffix}"
                 ),
+                **bundled_hearing_kwargs,
             )
             return triage
 
@@ -779,11 +800,11 @@ def ingest_sms_and_create_triage(
     return sms_row, triage, False
 
 
-def _merge_court_pdf_metadata(
+def merge_court_pdf_metadata(
     payload: dict[str, Any],
     parsed_docs: list[dict[str, Any]],
-    court_name: Optional[str],
-    sent_at: Optional[str],
+    court_name: Optional[str] = None,
+    sent_at: Optional[str] = None,
     *,
     lawyer_names: Optional[set[str]] = None,
 ) -> dict[str, Any]:
@@ -831,6 +852,9 @@ def _merge_court_pdf_metadata(
         if inferred_client:
             updated["client_name_guess"] = inferred_client
     return updated
+
+
+_merge_court_pdf_metadata = merge_court_pdf_metadata
 
 
 @dataclass

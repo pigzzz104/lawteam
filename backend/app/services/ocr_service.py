@@ -78,8 +78,14 @@ def render_pdf_pages_to_png_bytes(
     *,
     max_pages: int = MAX_OCR_PAGES,
     dpi: int = RENDER_DPI,
+    include_last_page: bool = True,
 ) -> list[bytes]:
-    """Render up to `max_pages` pages of a PDF into PNG byte buffers via pypdfium2."""
+    """Render up to `max_pages` pages of a PDF into PNG byte buffers via pypdfium2.
+
+    When `include_last_page` is True and the PDF has more pages than `max_pages` (>=2),
+    keeps the leading `max_pages - 1` pages plus the final page so appeal clauses and
+    signatures on multi-page scanned rulings/judgments are not missed.
+    """
     try:
         import pypdfium2 as pdfium
     except ImportError:
@@ -90,8 +96,15 @@ def render_pdf_pages_to_png_bytes(
     doc = None
     try:
         doc = pdfium.PdfDocument(io.BytesIO(data))
-        page_total = min(len(doc), max(1, max_pages))
-        for idx in range(page_total):
+        total_pages = len(doc)
+        cap = max(1, max_pages)
+        if total_pages <= cap:
+            page_indices = list(range(total_pages))
+        elif include_last_page and cap >= 2:
+            page_indices = list(range(cap - 1)) + [total_pages - 1]
+        else:
+            page_indices = list(range(cap))
+        for idx in page_indices:
             page = doc[idx]
             bitmap = page.render(scale=scale)
             pil_img = bitmap.to_pil().convert("RGB")
@@ -258,9 +271,12 @@ async def extract_scanned_pdf_text(
     *,
     max_pages: int = MAX_OCR_PAGES,
     dpi: int = RENDER_DPI,
+    include_last_page: bool = True,
 ) -> OcrExtractionResult:
     """Extract text from a scanned PDF using Vision LLM first, then local OCR fallback."""
-    images = render_pdf_pages_to_png_bytes(data, max_pages=max_pages, dpi=dpi)
+    images = render_pdf_pages_to_png_bytes(
+        data, max_pages=max_pages, dpi=dpi, include_last_page=include_last_page
+    )
     if not images:
         return OcrExtractionResult(text="", source="none")
 

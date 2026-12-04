@@ -52,6 +52,7 @@ from app.services.triage_pipeline import (
     enrich_and_fetch_triage_item,
     evaluate_and_apply_auto_triage,
     ingest_sms_and_create_triage,
+    merge_court_pdf_metadata,
 )
 
 logger = logging.getLogger(__name__)
@@ -368,16 +369,17 @@ async def manual_upload_triage_files(
         payload["invoice_metas"] = invoice_metas
     if invoice_meta:
         payload["invoice_meta"] = invoice_meta
-    for doc_item in parsed_docs:
-        if doc_item.get("case_no") and not payload.get("case_number"):
-            payload["case_number"] = doc_item["case_no"]
-        for k in ("case_number", "hearing_time", "hearing_location", "authority_specified_days"):
-            if doc_item.get(k) and not payload.get(k):
-                payload[k] = doc_item[k]
-        if doc_item.get("doc_event_type") and not payload.get("event_type_guess"):
-            payload["event_type_guess"] = doc_item["doc_event_type"]
-        if doc_item.get("document_type") and not payload.get("doc_title_hint"):
-            payload["doc_title_hint"] = doc_item["document_type"]
+    if parsed_docs:
+        team_lawyer_names = {
+            str(n).strip()
+            for n in session.exec(select(User.full_name).where(User.is_active == True)).all()  # noqa: E712
+            if n
+        }
+        payload = merge_court_pdf_metadata(
+            payload,
+            parsed_docs,
+            lawyer_names=team_lawyer_names,
+        )
 
     if explicit_case is not None:
         match_res = CaseMatchResult(case=explicit_case, confidence="exact_case_number")

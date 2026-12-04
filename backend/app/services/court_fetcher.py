@@ -25,6 +25,7 @@ import httpx
 import pdfplumber
 
 from app.config import get_settings
+from app.core.seed import load_sms_patterns
 from app.core.url_safety import (
     UnsafeUrlError,
     safe_async_get,
@@ -40,51 +41,55 @@ SHANGHAI_TZ = ZoneInfo("Asia/Shanghai")
 ZXFW_API_URL = "https://zxfw.court.gov.cn/yzw/yzw-zxfw-sdfw/api/v1/sdfw/getWsListBySdbhNew"
 HBFY_API_URL = "http://dzsd.hbfy.gov.cn/delimobile/tDeliSms/findSmsInfo"
 
-_CASE_NO_RE = re.compile(
-    r"(?:(?:(?![的在查收收到代理案号文您你请])[\u4e00-\u9fa5]){1,6}(?:劳人仲|仲[案裁]?字?|案字))?"
-    r"[（(〔\[]\s*\d{4}\s*[）)\]〕][ \t]*"
-    r"(?:[\u4e00-\u9fa5A-Za-z0-9][ \t]*){1,16}第?[ \t]*\d+[ \t]*号"
-)
+_CASE_NO_RE = re.compile(str(load_sms_patterns()["case_number_pattern"]))
 _HEARING_TIME_RE = re.compile(
     r"(?:定于|开庭时间|传唤时间|听证时间|应到时间)[：:\s]*"
-    r"(\d{4}[ \t]*年[ \t]*\d{1,2}[ \t]*月[ \t]*\d{1,2}[ \t]*日[ \t]*(?:上午|下午)?[ \t]*\d{1,2}[ \t]*[时点:：][ \t]*\d{0,2}[ \t]*分?)"
+    r"(\d{4}[ \t]*[-/年][ \t]*\d{1,2}[ \t]*[-/月][ \t]*\d{1,2}[ \t]*日?"
+    r"(?:[ \t]*[（(]?(?:星期|周)[一二三四五六日天][）)]?)?"
+    r"[ \t]*(?:上午|下午|中午|晚上)?[ \t]*\d{1,2}[ \t]*[时点:：](?:[ \t]*\d{1,2}(?!\d*[号室楼层])(?:[ \t]*分)?)?)"
 )
 _HEARING_LOC_RE = re.compile(
     r"(?:(?:应到处所|开庭处所|(?:开庭|听证|庭审)?地点)[：:\s]*([^\r\n]{2,60})"
-    r"|在(?:本院)?[ \t]*([\u4e00-\u9fa5A-Za-z0-9第\-（）() ]{2,40}(?:法庭|审判庭|调解室|仲裁庭)))"
+    r"|在(?:本院)?[ \t]*([\u4e00-\u9fa5A-Za-z0-9第\-（）() ]{2,40}(?:法庭|审判庭|调解室|仲裁庭|谈话室|听证室|会议室|仲裁室)))"
+)
+_HEARING_LOC_TRAILING_FIELD_RE = re.compile(
+    r"(?:[ \t]{2,}|(?=(?:审判长|审判员|承办法官|书记员|联系电话|法官电话|书记员电话|电话|传唤事由|被传唤人|应到时间|开庭时间|案由|案号)[：:\s]))"
 )
 _SPECIFIED_DAYS_RE = re.compile(
-    r"举证期限(?:为|不少于)?(?:自收到[\u4e00-\u9fa5]{0,18}?之?\s*日?\s*起)?\s*(\d{1,3})\s*[日天]"
+    r"(?:举证期限(?:为|不少于)?(?:自?收到[\u4e00-\u9fa5]{0,18}?(?:之|次)?日起)?(\d{1,3}|[一二三四五六七八九十廿卅]{1,3})[日天]"
+    r"|自?收到[\u4e00-\u9fa5]{0,16}?(?:之|次)?日起(\d{1,3}|[一二三四五六七八九十廿卅]{1,3})[日天]内(?:向本院)?(?:提交证据|举证))"
 )
-_SPECIFIED_CN_DAYS_RE = re.compile(
-    r"举证期限(?:为|不少于)?(?:自收到[\u4e00-\u9fa5]{0,18}?之?\s*日?\s*起)?\s*([一二三四五六七八九十廿卅]{1,3})\s*[日天]"
-)
-_CN_NUM_VALUES = {
+_CN_DIGIT_MAP = {
+    "一": 1,
+    "二": 2,
+    "三": 3,
+    "四": 4,
     "五": 5,
+    "六": 6,
     "七": 7,
-    "十": 10,
-    "十二": 12,
-    "十五": 15,
-    "二十": 20,
-    "三十": 30,
-    "四十五": 45,
-    "六十": 60,
+    "八": 8,
+    "九": 9,
 }
 _JUDGE_RE = re.compile(r"(?:审\s*判\s*员|审\s*判\s*长|承办法官)[：:\s]*([\u4e00-\u9fa5](?:[ \t]?[\u4e00-\u9fa5]){1,4})")
 _CLERK_RE = re.compile(r"书\s*记\s*员[：:\s]*([\u4e00-\u9fa5](?:[ \t]?[\u4e00-\u9fa5]){1,4})")
 _CONTACT_PHONE_RE = re.compile(
-    r"(?:联系电话|法官电话|书记员电话|办案电话|电话)[：:\s]*((?:\d{3,4}[-－—]?)?\d{7,8}|1[3-9]\d{9})"
+    r"(?:联系电话|法官电话|书记员电话|办案电话|电话)[：:\s]*"
+    r"(1[3-9]\d{9}|(?:[（(]\d{3,4}[）)][ \t]*|\d{3,4}[-－— \t])?\d{7,8}(?:(?:转|[-－—])\d{1,6})?)"
 )
 _SUMMONS_REASON_RE = re.compile(r"传\s*唤\s*事\s*由[：:\s]*([^\r\n]{2,30})")
 _CAUSE_OF_ACTION_RE = re.compile(r"案\s*由[：:\s]*([^\r\n]{2,40})")
 _CAUSE_IN_PROSE_RE = re.compile(r"([\u4e00-\u9fa5]{2,20}纠纷)一案")
 _SUMMONED_PARTY_RE = re.compile(r"被\s*传\s*唤\s*人[：:\s]*([^\r\n]{2,40})")
 _PARTY_ROLE_LINE_RE = re.compile(
-    r"^\s*(?:原告|被告|上诉人|被上诉人|申请人|被申请人|第三人|案外人|申请执行人|被执行人|被告人|原审原告|原审被告)"
-    r"(?:（[^）]{1,12}）|\([^)]{1,12}\))?[：:]\s*([^\r\n，,。；;（(]{2,40})"
+    r"^\s*(?:原\s*告|被\s*告|上\s*诉\s*人|被\s*上\s*诉\s*人|再\s*审\s*申\s*请\s*人|"
+    r"申\s*请\s*人|被\s*申\s*请\s*人|第\s*三\s*人|原\s*审\s*第\s*三\s*人|案\s*外\s*人|"
+    r"申\s*请\s*执\s*行\s*人|被\s*执\s*行\s*人|被\s*告\s*人|原\s*审\s*原\s*告|原\s*审\s*被\s*告|"
+    r"反\s*诉\s*原\s*告|反\s*诉\s*被\s*告)"
+    r"(?:（[^）]{1,12}）|\([^)]{1,12}\))?[：:]\s*([^\r\n，,。；;]{2,48})"
 )
 _AGENT_LINE_RE = re.compile(
-    r"^\s*(?:委托诉讼代理人|委托代理人|诉讼代理人|辩护人)[：:]\s*([^\r\n，,。；;（(]{2,20})"
+    r"^\s*(?:委\s*托\s*诉\s*讼\s*代\s*理\s*人|委\s*托\s*代\s*理\s*人|诉\s*讼\s*代\s*理\s*人|辩\s*护\s*人)"
+    r"[：:]\s*([^\r\n，,。；;（(]{2,30})"
 )
 
 
@@ -108,9 +113,11 @@ def _extract_party_agent_pairs(text: str) -> list[dict[str, Any]]:
             continue
         m_agent = _AGENT_LINE_RE.match(line)
         if m_agent and current is not None:
-            agent_name = re.sub(r"[ \t]+", "", m_agent.group(1)).strip("，,。；;")
-            if len(agent_name) >= 2:
-                current["agents"].append(agent_name)
+            raw_agents = re.sub(r"[ \t]+", "", m_agent.group(1)).strip("，,。；;")
+            for part in re.split(r"[、,，和及]+", raw_agents):
+                agent_name = part.strip("，,。；;")
+                if len(agent_name) >= 2:
+                    current["agents"].append(agent_name)
     return parties
 
 
@@ -192,14 +199,40 @@ class CourtFetchResult:
     requires_phone_last4: bool = False
 
 
-def _extract_specified_days(text: str) -> Optional[int]:
-    m_days = _SPECIFIED_DAYS_RE.search(text)
-    if m_days:
-        return int(m_days.group(1))
-    m_cn = _SPECIFIED_CN_DAYS_RE.search(text)
-    if m_cn and m_cn.group(1) in _CN_NUM_VALUES:
-        return _CN_NUM_VALUES[m_cn.group(1)]
+def _parse_cn_int(token: str) -> Optional[int]:
+    if not token:
+        return None
+    if token.isdigit():
+        val = int(token)
+        return val if val > 0 else None
+    if token == "十":
+        return 10
+    if token == "廿":
+        return 20
+    if token == "卅":
+        return 30
+    if token in _CN_DIGIT_MAP:
+        return _CN_DIGIT_MAP[token]
+    if token.startswith("廿") and len(token) == 2 and token[1] in _CN_DIGIT_MAP:
+        return 20 + _CN_DIGIT_MAP[token[1]]
+    if token.startswith("卅") and len(token) == 2 and token[1] in _CN_DIGIT_MAP:
+        return 30 + _CN_DIGIT_MAP[token[1]]
+    if "十" in token:
+        left, right = token.split("十", 1)
+        tens = 1 if left == "" else _CN_DIGIT_MAP.get(left)
+        ones = 0 if right == "" else _CN_DIGIT_MAP.get(right)
+        if tens is not None and ones is not None:
+            return tens * 10 + ones
     return None
+
+
+def _extract_specified_days(text: str) -> Optional[int]:
+    compact = re.sub(r"\s+", "", text)
+    m_days = _SPECIFIED_DAYS_RE.search(compact)
+    if not m_days:
+        return None
+    raw_token = m_days.group(1) or m_days.group(2) or ""
+    return _parse_cn_int(raw_token)
 
 
 def _extract_court_fields_from_text(
@@ -231,14 +264,25 @@ def _extract_court_fields_from_text(
         "ocr_used": ocr_used,
         "ocr_source": ocr_source,
     }
-    combined = f"{filename}\n{text}"
+    compact_text = re.sub(r"[ \t]+", "", text)
+    compact_filename = re.sub(r"[ \t]+", "", filename)
+    compact_combined = f"{compact_filename}\n{compact_text}"
+    header_zone = "\n".join(compact_text.splitlines()[:8])[:300]
 
     doc_type_map = (
         ("民事判决书", "judgment_served"),
         ("刑事判决书", "judgment_served"),
         ("行政判决书", "judgment_served"),
         ("判决书", "judgment_served"),
+        ("民事调解书", "document_served"),
+        ("行政调解书", "document_served"),
+        ("仲裁调解书", "document_served"),
+        ("调解书", "document_served"),
         ("执行异议裁定书", "enforcement_objection_served"),
+        ("执行裁定书", "ruling_served"),
+        ("民事裁定书", "ruling_served"),
+        ("刑事裁定书", "ruling_served"),
+        ("行政裁定书", "ruling_served"),
         ("裁定书", "ruling_served"),
         ("仲裁裁决书", "arbitration_award_served"),
         ("裁决书", "arbitration_award_served"),
@@ -252,19 +296,43 @@ def _extract_court_fields_from_text(
         ("应诉通知书", "pleading_served"),
         ("起诉状副本", "pleading_served"),
         ("上诉状副本", "pleading_served"),
+        ("起诉书", "pleading_served"),
         ("开庭传票", "hearing_scheduled"),
+        ("开庭通知书", "hearing_scheduled"),
         ("传票", "hearing_scheduled"),
+        ("取保候审决定书", "bail_granted"),
+        ("拘留通知书", "detention_notified"),
+        ("逮捕通知书", "arrest_executed"),
+        ("支付令", "document_served"),
         ("调查令", "document_served"),
         ("上诉缴费单", "document_served"),
     )
-    for kw, ev in doc_type_map:
-        if kw in combined:
-            doc_info["document_type"] = kw
-            if ev == "ruling_served":
-                doc_info["doc_event_type"] = classify_ruling_event_type(combined)
-            else:
-                doc_info["doc_event_type"] = ev
+
+    def _pick_earliest_doc_type(scope: str) -> Optional[tuple[str, str]]:
+        best: Optional[tuple[int, int, str, str]] = None
+        for kw, ev in doc_type_map:
+            pos = scope.find(kw)
+            if pos == -1:
+                continue
+            cand = (pos, -len(kw), kw, ev)
+            if best is None or cand < best:
+                best = cand
+        return (best[2], best[3]) if best is not None else None
+
+    picked_doc: Optional[tuple[str, str]] = None
+    for scope in (header_zone, compact_filename, compact_combined):
+        if not scope:
+            continue
+        picked_doc = _pick_earliest_doc_type(scope)
+        if picked_doc is not None:
             break
+    if picked_doc is not None:
+        kw, ev = picked_doc
+        doc_info["document_type"] = kw
+        if ev == "ruling_served":
+            doc_info["doc_event_type"] = classify_ruling_event_type(compact_combined)
+        else:
+            doc_info["doc_event_type"] = ev
 
     if text:
         m_case = _CASE_NO_RE.search(text)
@@ -273,11 +341,14 @@ def _extract_court_fields_from_text(
 
         m_time = _HEARING_TIME_RE.search(text)
         if m_time:
-            nums = re.findall(r"\d+", m_time.group(1))
+            raw_time = m_time.group(1)
+            nums = re.findall(r"\d+", raw_time)
             if len(nums) >= 4:
                 y, mo, d, h = int(nums[0]), int(nums[1]), int(nums[2]), int(nums[3])
                 mi = int(nums[4]) if len(nums) >= 5 else 0
-                if "下午" in m_time.group(1) and h < 12:
+                if ("下午" in raw_time or "晚上" in raw_time) and h < 12:
+                    h += 12
+                elif "中午" in raw_time and h < 11:
                     h += 12
                 try:
                     doc_info["hearing_time"] = datetime(
@@ -290,7 +361,9 @@ def _extract_court_fields_from_text(
         if m_loc:
             raw_loc = (m_loc.group(1) or m_loc.group(2) or "").strip()
             if raw_loc:
-                doc_info["hearing_location"] = re.sub(r"[ \t]+", "", raw_loc)
+                raw_loc = _HEARING_LOC_TRAILING_FIELD_RE.split(raw_loc, maxsplit=1)[0].strip()
+                if raw_loc:
+                    doc_info["hearing_location"] = re.sub(r"[ \t]+", "", raw_loc)
 
         doc_info["authority_specified_days"] = _extract_specified_days(text)
 
@@ -304,7 +377,10 @@ def _extract_court_fields_from_text(
 
         m_phone = _CONTACT_PHONE_RE.search(text)
         if m_phone:
-            doc_info["judge_phone"] = m_phone.group(1).replace("－", "-").replace("—", "-")
+            raw_phone = m_phone.group(1).strip()
+            raw_phone = re.sub(r"^[（(](\d{3,4})[）)][ \t]*", r"\1-", raw_phone)
+            raw_phone = re.sub(r"[ \t]+", "-", raw_phone)
+            doc_info["judge_phone"] = raw_phone.replace("－", "-").replace("—", "-")
 
         m_reason = _SUMMONS_REASON_RE.search(text)
         if m_reason:
@@ -370,7 +446,7 @@ async def parse_court_pdf_bytes_with_ocr(data: bytes, filename: str) -> dict[str
     if info.get("has_text"):
         return info
 
-    ocr_res = await extract_scanned_pdf_text(data, max_pages=2)
+    ocr_res = await extract_scanned_pdf_text(data, max_pages=3, include_last_page=True)
     if not ocr_res.has_meaningful_text:
         return info
 

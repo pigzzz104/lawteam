@@ -110,7 +110,7 @@ def infer_procedure_subtype_from_case_number(
     if not case_number:
         return None
     if case_cat == CaseCategory.CIVIL:
-        if "民终" in case_number:
+        if "民终" in case_number or "民辖终" in case_number:
             return "二审"
         if "民再" in case_number or "民申" in case_number:
             return "再审"

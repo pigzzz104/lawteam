@@ -67,7 +67,7 @@ _PLAIN_SENDER_LINE_RE = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 _CN_DATETIME_RE = re.compile(
-    r"^(\d{4})年(\d{1,2})月(\d{1,2})日\s*(?:(上午|下午|晚上|凌晨)\s*)?(\d{1,2})[:：时](\d{1,2})(?:[:：分](\d{1,2}))?秒?$"
+    r"^(\d{4})年(\d{1,2})月(\d{1,2})日\s*(?:(上午|中午|下午|晚上|凌晨)\s*)?(\d{1,2})[:：时](\d{1,2})分?(?:[:：]?(\d{1,2})秒?)?$"
 )
 _RESCUE_FIELD_RE = re.compile(
     r'"(?P<key>[A-Za-z0-9_]+)"\s*:\s*(?:"(?P<str_val>.*?)"|(?P<num_val>-?\d+(?:\.\d+)?))(?=\s*,\s*"[A-Za-z0-9_]+"\s*:|\s*\})',
@@ -154,6 +154,8 @@ def _parse_received_at(raw_ts: Optional[str]) -> datetime:
         hour, minute = int(m_cn.group(5)), int(m_cn.group(6))
         second = int(m_cn.group(7) or 0)
         if period in ("下午", "晚上") and hour < 12:
+            hour += 12
+        elif period == "中午" and hour < 11:
             hour += 12
         elif period == "凌晨" and hour == 12:
             hour = 0
