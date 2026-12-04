@@ -100,12 +100,31 @@ export function PersonalSettings() {
   const resolveChannel = (raw?: string | null): NotifyChannel =>
     raw && raw in NOTIFY_CHANNEL_META ? (raw as NotifyChannel) : "wecom";
 
+  const extractChannelTargets = (
+    u?: {
+      notify_channel?: string | null;
+      wecom_userid?: string | null;
+      notify_target?: string | null;
+      notify_targets?: Partial<Record<NotifyChannel, string>> | null;
+    } | null
+  ): Record<NotifyChannel, string> => {
+    const ch = resolveChannel(u?.notify_channel);
+    const map = u?.notify_targets ?? {};
+    return {
+      wecom: map.wecom ?? u?.wecom_userid ?? "",
+      wxpusher: map.wxpusher ?? (ch === "wxpusher" ? (u?.notify_target ?? "") : ""),
+      pushplus: map.pushplus ?? (ch === "pushplus" ? (u?.notify_target ?? "") : ""),
+      webhook: map.webhook ?? (ch === "webhook" ? (u?.notify_target ?? "") : ""),
+    };
+  };
+
   // Tab 1: channel & auto-fetch profile
   const [notifyChannel, setNotifyChannel] = useState<NotifyChannel>(
     resolveChannel(user?.notify_channel)
   );
-  const [notifyTarget, setNotifyTarget] = useState(user?.notify_target || "");
-  const [wecomUserid, setWecomUserid] = useState(user?.wecom_userid || "");
+  const [notifyTargets, setNotifyTargets] = useState<Record<NotifyChannel, string>>(() =>
+    extractChannelTargets(user)
+  );
   const [phoneOs, setPhoneOs] = useState(user?.phone_os || "ios");
   const [phoneLast4, setPhoneLast4] = useState(user?.phone_last4 || "");
   const [idCardLast4, setIdCardLast4] = useState(user?.id_card_last4 || "");
@@ -142,8 +161,7 @@ export function PersonalSettings() {
   useEffect(() => {
     if (!user) return;
     setNotifyChannel(resolveChannel(user.notify_channel));
-    setNotifyTarget(user.notify_target || "");
-    setWecomUserid(user.wecom_userid || "");
+    setNotifyTargets(extractChannelTargets(user));
     setPhoneOs(user.phone_os || "ios");
     setPhoneLast4(user.phone_last4 || "");
     setIdCardLast4(user.id_card_last4 || "");
@@ -153,11 +171,15 @@ export function PersonalSettings() {
     setScheduleOffsets(user.default_schedule_offsets_minutes ?? []);
   }, [user]);
 
+  const savedTargets = extractChannelTargets(user);
+  const isTargetsDirty = (Object.keys(NOTIFY_CHANNEL_META) as NotifyChannel[]).some(
+    (ch) => notifyTargets[ch].trim() !== savedTargets[ch].trim()
+  );
+
   const isProfileDirty = Boolean(
     user &&
       (notifyChannel !== resolveChannel(user.notify_channel) ||
-        notifyTarget.trim() !== (user.notify_target || "") ||
-        wecomUserid.trim() !== (user.wecom_userid || "") ||
+        isTargetsDirty ||
         phoneOs !== (user.phone_os || "ios") ||
         phoneLast4.trim() !== (user.phone_last4 || "") ||
         idCardLast4.trim() !== (user.id_card_last4 || "") ||
@@ -165,16 +187,26 @@ export function PersonalSettings() {
         calendarColor.toLowerCase() !== normalizeBrandHex(user.calendar_color).toLowerCase())
   );
 
-  const buildProfilePayload = () => ({
-    notify_channel: notifyChannel,
-    notify_target: notifyTarget.trim() || null,
-    wecom_userid: wecomUserid.trim() || null,
-    phone_os: phoneOs,
-    phone_last4: phoneLast4.trim() || null,
-    id_card_last4: idCardLast4.trim() || null,
-    court_auto_fetch_mode: courtFetchMode,
-    calendar_color: calendarColor,
-  });
+  const buildProfilePayload = () => {
+    const cleanedTargets: Partial<Record<NotifyChannel, string | null>> = {
+      wecom: notifyTargets.wecom.trim() || null,
+      wxpusher: notifyTargets.wxpusher.trim() || null,
+      pushplus: notifyTargets.pushplus.trim() || null,
+      webhook: notifyTargets.webhook.trim() || null,
+    };
+    return {
+      notify_channel: notifyChannel,
+      notify_targets: cleanedTargets,
+      notify_target:
+        notifyChannel === "wecom" ? null : (cleanedTargets[notifyChannel] ?? null),
+      wecom_userid: cleanedTargets.wecom ?? null,
+      phone_os: phoneOs,
+      phone_last4: phoneLast4.trim() || null,
+      id_card_last4: idCardLast4.trim() || null,
+      court_auto_fetch_mode: courtFetchMode,
+      calendar_color: calendarColor,
+    };
+  };
 
   const queryClient = useQueryClient();
 
@@ -458,12 +490,11 @@ export function PersonalSettings() {
                 </div>
                 <input
                   id="settings-notify-target"
-                  value={notifyChannel === "wecom" ? wecomUserid : notifyTarget}
-                  onChange={(e) =>
-                    notifyChannel === "wecom"
-                      ? setWecomUserid(e.target.value)
-                      : setNotifyTarget(e.target.value)
-                  }
+                  value={notifyTargets[notifyChannel]}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setNotifyTargets((prev) => ({ ...prev, [notifyChannel]: nextVal }));
+                  }}
                   placeholder={channelMeta?.targetPlaceholder}
                   className="lt-input"
                 />

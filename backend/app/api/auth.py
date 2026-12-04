@@ -11,16 +11,17 @@ from pydantic import BaseModel
 from sqlmodel import Session, select
 
 from app.config import ALLOWED_COURT_AUTO_FETCH_MODES, get_settings
-from app.core.constants import ALLOWED_NOTIFY_CHANNELS, clean_optional_str
+from app.core.constants import clean_optional_str
 from app.core.security import (
     create_access_token,
     get_current_user,
     verify_password,
 )
-from app.core.url_safety import UnsafeUrlError, validate_webhook_url
+from app.core.url_safety import UnsafeUrlError
 from app.database import get_session
 from app.models.entities import SystemRole, User
 from app.services.sms_parser import build_sms_forward_filter_regex
+from app.services.wecom_notifier import apply_user_notify_updates, get_user_notify_targets
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -38,6 +39,7 @@ class UserSelfRead(BaseModel):
     wecom_userid: Optional[str]
     notify_channel: str
     notify_target: Optional[str]
+    notify_targets: dict[str, str]
     phone_os: str
     phone_last4: Optional[str]
     id_card_last4: Optional[str]
@@ -65,6 +67,7 @@ class UserSelfUpdate(BaseModel):
     wecom_userid: Optional[str] = None
     notify_channel: Optional[str] = None
     notify_target: Optional[str] = None
+    notify_targets: Optional[dict[str, Optional[str]]] = None
     phone_os: Optional[str] = None
     phone_last4: Optional[str] = None
     id_card_last4: Optional[str] = None
@@ -92,14 +95,17 @@ def _resolve_non_loopback_webhook_base_url() -> Optional[str]:
 def serialize_user_self(user: User) -> UserSelfRead:
     assert user.id is not None
     eff_fetch_mode = user.court_auto_fetch_mode or get_settings().court_auto_fetch_mode
+    targets = get_user_notify_targets(user)
+    eff_channel = (user.notify_channel or "wecom").strip().lower()
     return UserSelfRead(
         id=user.id,
         username=user.username,
         full_name=user.full_name,
         system_role=user.system_role,
-        wecom_userid=user.wecom_userid,
+        wecom_userid=targets.get("wecom"),
         notify_channel=user.notify_channel,
-        notify_target=user.notify_target,
+        notify_target=None if eff_channel == "wecom" else targets.get(eff_channel),
+        notify_targets=targets,
         phone_os=user.phone_os,
         phone_last4=user.phone_last4,
         id_card_last4=user.id_card_last4,
@@ -174,24 +180,10 @@ def update_me(
 
     if "full_name" in updates and updates["full_name"] is not None:
         current_user.full_name = clean_optional_str(updates["full_name"]) or current_user.full_name
-    if "wecom_userid" in updates:
-        current_user.wecom_userid = clean_optional_str(updates["wecom_userid"])
-    if "notify_channel" in updates and updates["notify_channel"] is not None:
-        ch = str(updates["notify_channel"]).strip().lower()
-        if ch not in ALLOWED_NOTIFY_CHANNELS:
-            raise HTTPException(
-                status_code=400,
-                detail=f"notify_channel must be one of {ALLOWED_NOTIFY_CHANNELS}",
-            )
-        current_user.notify_channel = ch
-    if "notify_target" in updates:
-        current_user.notify_target = clean_optional_str(updates["notify_target"])
-
-    eff_channel = (current_user.notify_channel or "wecom").strip().lower()
-    if eff_channel == "webhook" and current_user.notify_target:
+    if any(k in updates for k in ("notify_channel", "notify_target", "notify_targets", "wecom_userid")):
         try:
-            validate_webhook_url(current_user.notify_target)
-        except UnsafeUrlError as exc:
+            apply_user_notify_updates(current_user, updates)
+        except (ValueError, UnsafeUrlError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     if (

@@ -153,7 +153,7 @@ def test_nullable_field_clearing_and_webhook_ssrf_channel_switch(client: TestCli
     admin_headers = _login(client, "partner_admin")
     orig_me = client.get("/api/auth/me", headers=lawyer_headers).json()
     try:
-        # Set secret & phone_last4, then clear them with null
+        # Set secret, phone_last4 & pushplus token, then clear them with null
         p1 = client.patch(
             "/api/auth/me",
             headers=lawyer_headers,
@@ -161,21 +161,32 @@ def test_nullable_field_clearing_and_webhook_ssrf_channel_switch(client: TestCli
                 "sms_webhook_secret": "temp_secret_123",
                 "phone_last4": "1234",
                 "id_card_last4": "5678",
-                "notify_channel": "wecom",
-                "notify_target": "http://127.0.0.1:9000/hook",
+                "notify_channel": "pushplus",
+                "notify_target": "PP_TEMP_TOKEN_123",
             },
         )
         assert p1.status_code == 200, p1.text
         assert p1.json()["has_sms_webhook_secret"] is True
         assert p1.json()["phone_last4"] == "1234"
+        assert p1.json()["notify_target"] == "PP_TEMP_TOKEN_123"
 
-        # Switching notify_channel to webhook without resending unsafe notify_target must fail
+        # Stashing an unsafe webhook URL inside notify_targets while on another channel must fail
         p_ssrf = client.patch(
             "/api/auth/me",
             headers=lawyer_headers,
-            json={"notify_channel": "webhook"},
+            json={
+                "notify_channel": "wecom",
+                "notify_targets": {"webhook": "http://127.0.0.1:9000/hook"},
+            },
         )
         assert p_ssrf.status_code == 400
+
+        # Non-admin listing colleagues must not see another user's notify_targets secrets
+        assist_headers = _login(client, "legal_assistant")
+        colleagues = client.get("/api/users", headers=assist_headers).json()
+        lead_row = next(u for u in colleagues if u["username"] == "lead_lawyer")
+        assert lead_row["notify_target"] is None
+        assert lead_row["notify_targets"] == {}
 
         # Clearing nullable fields with null must actually persist None
         p_clear = client.patch(
@@ -194,6 +205,7 @@ def test_nullable_field_clearing_and_webhook_ssrf_channel_switch(client: TestCli
         assert body["phone_last4"] is None
         assert body["id_card_last4"] is None
         assert body["notify_target"] is None
+        assert "pushplus" not in body["notify_targets"]
 
         # Admin endpoint must also validate webhook URLs
         users = client.get("/api/users", headers=admin_headers).json()
@@ -205,12 +217,19 @@ def test_nullable_field_clearing_and_webhook_ssrf_channel_switch(client: TestCli
         )
         assert bad_admin_patch.status_code == 400
     finally:
+        orig_targets = dict(orig_me.get("notify_targets") or {})
         client.patch(
             "/api/auth/me",
             headers=lawyer_headers,
             json={
                 "notify_channel": orig_me["notify_channel"],
-                "notify_target": orig_me["notify_target"],
+                "wecom_userid": orig_me["wecom_userid"],
+                "notify_targets": {
+                    "wecom": orig_targets.get("wecom"),
+                    "wxpusher": orig_targets.get("wxpusher"),
+                    "pushplus": orig_targets.get("pushplus"),
+                    "webhook": orig_targets.get("webhook"),
+                },
                 "phone_last4": orig_me["phone_last4"],
                 "id_card_last4": orig_me["id_card_last4"],
                 "sms_webhook_secret": None,

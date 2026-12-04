@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from sqlmodel import Session, select
 
 from app.config import ALLOWED_COURT_AUTO_FETCH_MODES
-from app.core.constants import ALLOWED_NOTIFY_CHANNELS, AuditAction, clean_optional_str
+from app.core.constants import AuditAction, clean_optional_str
 from app.core.security import (
     get_current_user,
     hash_password,
@@ -16,9 +16,10 @@ from app.core.security import (
     require_admin,
     validate_password_policy,
 )
-from app.core.url_safety import UnsafeUrlError, validate_webhook_url
+from app.core.url_safety import UnsafeUrlError
 from app.database import get_session
 from app.models.entities import SystemRole, User
+from app.services.wecom_notifier import apply_user_notify_updates, get_user_notify_targets
 
 router = APIRouter(prefix="/api/users", tags=["users"])
 
@@ -31,6 +32,7 @@ class UserSummary(BaseModel):
     wecom_userid: Optional[str]
     notify_channel: str
     notify_target: Optional[str]
+    notify_targets: dict[str, str]
     phone_os: str
     phone_last4: Optional[str] = None
     id_card_last4: Optional[str] = None
@@ -48,6 +50,7 @@ class UserCreate(BaseModel):
     wecom_userid: Optional[str] = None
     notify_channel: str = "wecom"
     notify_target: Optional[str] = None
+    notify_targets: Optional[dict[str, Optional[str]]] = None
     phone_os: str = "ios"
     phone_last4: Optional[str] = None
     id_card_last4: Optional[str] = None
@@ -61,6 +64,7 @@ class UserAdminUpdate(BaseModel):
     wecom_userid: Optional[str] = None
     notify_channel: Optional[str] = None
     notify_target: Optional[str] = None
+    notify_targets: Optional[dict[str, Optional[str]]] = None
     phone_os: Optional[str] = None
     phone_last4: Optional[str] = None
     id_card_last4: Optional[str] = None
@@ -72,14 +76,18 @@ class UserAdminUpdate(BaseModel):
 
 def _to_summary(u: User, *, include_secrets: bool = True) -> UserSummary:
     assert u.id is not None
+    targets = get_user_notify_targets(u)
+    eff_channel = (u.notify_channel or "wecom").strip().lower()
+    active_target = None if eff_channel == "wecom" else targets.get(eff_channel)
     return UserSummary(
         id=u.id,
         username=u.username,
         full_name=u.full_name,
         system_role=u.system_role,
-        wecom_userid=u.wecom_userid,
+        wecom_userid=targets.get("wecom"),
         notify_channel=u.notify_channel,
-        notify_target=u.notify_target if include_secrets else None,
+        notify_target=active_target if include_secrets else None,
+        notify_targets=targets if include_secrets else {},
         phone_os=u.phone_os,
         phone_last4=u.phone_last4,
         id_card_last4=u.id_card_last4 if include_secrets else None,
@@ -121,10 +129,6 @@ def create_user(
     if payload.phone_os not in ("ios", "android"):
         raise HTTPException(status_code=400, detail="phone_os must be 'ios' or 'android'")
 
-    ch = payload.notify_channel.strip().lower()
-    if ch not in ALLOWED_NOTIFY_CHANNELS:
-        raise HTTPException(status_code=400, detail=f"notify_channel must be one of {ALLOWED_NOTIFY_CHANNELS}")
-
     existing = session.exec(select(User).where(User.username == username)).first()
     if existing is not None:
         raise HTTPException(status_code=409, detail="Username already exists")
@@ -140,27 +144,29 @@ def create_user(
                 )
             fetch_mode = mode
 
-    clean_target = clean_optional_str(payload.notify_target)
-    if ch == "webhook" and clean_target:
-        try:
-            validate_webhook_url(clean_target)
-        except UnsafeUrlError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-
     user = User(
         username=username,
         full_name=payload.full_name.strip(),
         hashed_password=hash_password(payload.password),
         system_role=payload.system_role,
-        wecom_userid=clean_optional_str(payload.wecom_userid),
-        notify_channel=ch,
-        notify_target=clean_target,
         phone_os=payload.phone_os,
         phone_last4=clean_optional_str(payload.phone_last4, max_len=4),
         id_card_last4=clean_optional_str(payload.id_card_last4, max_len=4),
         court_auto_fetch_mode=fetch_mode,
         calendar_color=payload.calendar_color,
     )
+    try:
+        apply_user_notify_updates(
+            user,
+            {
+                "notify_channel": payload.notify_channel,
+                "notify_target": payload.notify_target,
+                "notify_targets": payload.notify_targets,
+                "wecom_userid": payload.wecom_userid,
+            },
+        )
+    except (ValueError, UnsafeUrlError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     session.add(user)
     session.flush()
     record_audit_log(
@@ -196,21 +202,10 @@ def update_user(
         if user.id == admin_user.id and updates["system_role"] != SystemRole.ADMIN:
             raise HTTPException(status_code=400, detail="Cannot demote yourself from admin")
         user.system_role = updates["system_role"]
-    if "wecom_userid" in updates:
-        user.wecom_userid = clean_optional_str(updates["wecom_userid"])
-    if "notify_channel" in updates and updates["notify_channel"] is not None:
-        ch = str(updates["notify_channel"]).strip().lower()
-        if ch not in ALLOWED_NOTIFY_CHANNELS:
-            raise HTTPException(status_code=400, detail=f"notify_channel must be one of {ALLOWED_NOTIFY_CHANNELS}")
-        user.notify_channel = ch
-    if "notify_target" in updates:
-        user.notify_target = clean_optional_str(updates["notify_target"])
-
-    eff_channel = (user.notify_channel or "wecom").strip().lower()
-    if eff_channel == "webhook" and user.notify_target:
+    if any(k in updates for k in ("notify_channel", "notify_target", "notify_targets", "wecom_userid")):
         try:
-            validate_webhook_url(user.notify_target)
-        except UnsafeUrlError as exc:
+            apply_user_notify_updates(user, updates)
+        except (ValueError, UnsafeUrlError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     if "phone_os" in updates and updates["phone_os"] is not None:
@@ -253,7 +248,9 @@ def update_user(
         action=AuditAction.USER_UPDATE,
         entity_type="user",
         entity_id=user.id,
-        detail=payload.model_dump(exclude_none=True, exclude={"new_password"}),
+        detail=payload.model_dump(
+            exclude_none=True, exclude={"new_password", "notify_target", "notify_targets"}
+        ),
     )
     session.commit()
     session.refresh(user)

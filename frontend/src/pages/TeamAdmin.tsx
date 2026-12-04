@@ -32,10 +32,29 @@ export function TeamAdmin() {
   const resolveChannel = (raw?: string | null): NotifyChannel =>
     raw && raw in NOTIFY_CHANNEL_META ? (raw as NotifyChannel) : "wecom";
 
+  const emptyChannelTargets = (): Record<NotifyChannel, string> => ({
+    wecom: "",
+    wxpusher: "",
+    pushplus: "",
+    webhook: "",
+  });
+
+  const extractChannelTargets = (u: UserSummary): Record<NotifyChannel, string> => {
+    const ch = resolveChannel(u.notify_channel);
+    const map = u.notify_targets ?? {};
+    return {
+      wecom: map.wecom ?? u.wecom_userid ?? "",
+      wxpusher: map.wxpusher ?? (ch === "wxpusher" ? (u.notify_target ?? "") : ""),
+      pushplus: map.pushplus ?? (ch === "pushplus" ? (u.notify_target ?? "") : ""),
+      webhook: map.webhook ?? (ch === "webhook" ? (u.notify_target ?? "") : ""),
+    };
+  };
+
   const [systemRole, setSystemRole] = useState<SystemRole>("lawyer");
   const [notifyChannel, setNotifyChannel] = useState<NotifyChannel>("wecom");
-  const [notifyTarget, setNotifyTarget] = useState("");
-  const [wecomUserid, setWecomUserid] = useState("");
+  const [notifyTargets, setNotifyTargets] = useState<Record<NotifyChannel, string>>(
+    emptyChannelTargets
+  );
   const [phoneOs, setPhoneOs] = useState("ios");
   const [phoneLast4, setPhoneLast4] = useState("");
   const [idCardLast4, setIdCardLast4] = useState("");
@@ -58,8 +77,7 @@ export function TeamAdmin() {
     setPassword("");
     setSystemRole("lawyer");
     setNotifyChannel("wecom");
-    setNotifyTarget("");
-    setWecomUserid("");
+    setNotifyTargets(emptyChannelTargets());
     setPhoneOs("ios");
     setPhoneLast4("");
     setIdCardLast4("");
@@ -77,8 +95,7 @@ export function TeamAdmin() {
     setPassword("");
     setSystemRole(u.system_role);
     setNotifyChannel(resolveChannel(u.notify_channel));
-    setNotifyTarget(u.notify_target || "");
-    setWecomUserid(u.wecom_userid || "");
+    setNotifyTargets(extractChannelTargets(u));
     setPhoneOs(u.phone_os || "ios");
     setPhoneLast4(u.phone_last4 || "");
     setIdCardLast4(u.id_card_last4 || "");
@@ -91,13 +108,21 @@ export function TeamAdmin() {
 
   const saveMut = useMutation({
     mutationFn: async () => {
+      const cleanedTargets: Partial<Record<NotifyChannel, string | null>> = {
+        wecom: notifyTargets.wecom.trim() || null,
+        wxpusher: notifyTargets.wxpusher.trim() || null,
+        pushplus: notifyTargets.pushplus.trim() || null,
+        webhook: notifyTargets.webhook.trim() || null,
+      };
       if (editingUser) {
         return usersApi.update(editingUser.id, {
           full_name: fullName.trim(),
           system_role: systemRole,
           notify_channel: notifyChannel,
-          notify_target: notifyTarget.trim() || null,
-          wecom_userid: wecomUserid.trim() || null,
+          notify_targets: cleanedTargets,
+          notify_target:
+            notifyChannel === "wecom" ? null : (cleanedTargets[notifyChannel] ?? null),
+          wecom_userid: cleanedTargets.wecom ?? null,
           phone_os: phoneOs,
           phone_last4: phoneLast4.trim() || null,
           id_card_last4: idCardLast4.trim() || null,
@@ -113,8 +138,10 @@ export function TeamAdmin() {
         password: password.trim(),
         system_role: systemRole,
         notify_channel: notifyChannel,
-        notify_target: notifyTarget.trim() || null,
-        wecom_userid: wecomUserid.trim() || null,
+        notify_targets: cleanedTargets,
+        notify_target:
+          notifyChannel === "wecom" ? null : (cleanedTargets[notifyChannel] ?? null),
+        wecom_userid: cleanedTargets.wecom ?? null,
         phone_os: phoneOs,
         phone_last4: phoneLast4.trim() || null,
         id_card_last4: idCardLast4.trim() || null,
@@ -291,9 +318,9 @@ export function TeamAdmin() {
                         {NOTIFY_CHANNEL_META[u.notify_channel]?.shortLabel ?? u.notify_channel}
                       </p>
                       <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                        {u.notify_channel === "wecom"
-                          ? u.wecom_userid || "—"
-                          : u.notify_target || "—"}
+                        {u.notify_targets?.[u.notify_channel] ||
+                          (u.notify_channel === "wecom" ? u.wecom_userid : u.notify_target) ||
+                          "—"}
                       </p>
                     </td>
                     <td className="px-4 py-3 text-xs text-[var(--md-sys-color-on-surface-variant)]">
@@ -463,12 +490,11 @@ export function TeamAdmin() {
                 id="tm-target"
                 type="text"
                 placeholder={NOTIFY_CHANNEL_META[notifyChannel]?.targetPlaceholder}
-                value={notifyChannel === "wecom" ? wecomUserid : notifyTarget}
-                onChange={(e) =>
-                  notifyChannel === "wecom"
-                    ? setWecomUserid(e.target.value)
-                    : setNotifyTarget(e.target.value)
-                }
+                value={notifyTargets[notifyChannel]}
+                onChange={(e) => {
+                  const nextVal = e.target.value;
+                  setNotifyTargets((prev) => ({ ...prev, [notifyChannel]: nextVal }));
+                }}
                 className="lt-input"
               />
             </div>

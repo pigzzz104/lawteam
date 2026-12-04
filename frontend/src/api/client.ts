@@ -135,6 +135,7 @@ export const authApi = {
     wecom_userid?: string | null;
     notify_channel?: NotifyChannel;
     notify_target?: string | null;
+    notify_targets?: Partial<Record<NotifyChannel, string | null>>;
     phone_os?: string;
     phone_last4?: string | null;
     id_card_last4?: string | null;
@@ -162,6 +163,7 @@ export const usersApi = {
     wecom_userid?: string | null;
     notify_channel?: NotifyChannel;
     notify_target?: string | null;
+    notify_targets?: Partial<Record<NotifyChannel, string | null>>;
     phone_os?: string;
     phone_last4?: string | null;
     id_card_last4?: string | null;
@@ -180,6 +182,7 @@ export const usersApi = {
       wecom_userid: string | null;
       notify_channel: NotifyChannel;
       notify_target: string | null;
+      notify_targets: Partial<Record<NotifyChannel, string | null>>;
       phone_os: string;
       phone_last4: string | null;
       id_card_last4: string | null;

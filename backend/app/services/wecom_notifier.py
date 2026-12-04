@@ -9,6 +9,7 @@ from typing import Any, Optional
 import httpx
 
 from app.config import Settings, get_settings
+from app.core.constants import ALLOWED_NOTIFY_CHANNELS, clean_optional_str
 from app.core.url_safety import UnsafeUrlError, validate_webhook_url
 from app.models.entities import User
 
@@ -46,12 +47,90 @@ def clear_wecom_token_cache() -> None:
     _WECOM_TOKEN_CACHE.clear()
 
 
+def get_user_notify_targets(user: User) -> dict[str, str]:
+    """Return per-channel push targets map, backfilling legacy wecom_userid / notify_target."""
+    raw = user.notify_targets if isinstance(user.notify_targets, dict) else {}
+    targets: dict[str, str] = {}
+    for ch in ALLOWED_NOTIFY_CHANNELS:
+        val = clean_optional_str(raw.get(ch))
+        if val:
+            targets[ch] = val
+    wecom_val = clean_optional_str(user.wecom_userid)
+    if wecom_val and "wecom" not in targets:
+        targets["wecom"] = wecom_val
+    cur_ch = (user.notify_channel or "wecom").strip().lower()
+    legacy_val = clean_optional_str(user.notify_target)
+    if (
+        cur_ch in ALLOWED_NOTIFY_CHANNELS
+        and cur_ch != "wecom"
+        and legacy_val
+        and cur_ch not in targets
+    ):
+        targets[cur_ch] = legacy_val
+    return targets
+
+
+def apply_user_notify_updates(user: User, updates: dict[str, Any]) -> None:
+    """Update user.notify_channel, per-channel notify_targets, and synced legacy fields."""
+    targets = get_user_notify_targets(user)
+
+    if "notify_channel" in updates and updates["notify_channel"] is not None:
+        ch = str(updates["notify_channel"]).strip().lower()
+        if ch not in ALLOWED_NOTIFY_CHANNELS:
+            raise ValueError(f"notify_channel must be one of {ALLOWED_NOTIFY_CHANNELS}")
+        user.notify_channel = ch
+
+    eff_channel = (user.notify_channel or "wecom").strip().lower()
+    if eff_channel not in ALLOWED_NOTIFY_CHANNELS:
+        eff_channel = "wecom"
+
+    explicit_channels: set[str] = set()
+    if "notify_targets" in updates and updates["notify_targets"] is not None:
+        raw_map = updates["notify_targets"]
+        if not isinstance(raw_map, dict):
+            raise ValueError("notify_targets must be an object mapping channel to target")
+        for raw_k, raw_v in raw_map.items():
+            k = str(raw_k).strip().lower()
+            if k not in ALLOWED_NOTIFY_CHANNELS:
+                raise ValueError(f"notify_targets key must be one of {ALLOWED_NOTIFY_CHANNELS}")
+            explicit_channels.add(k)
+            cleaned = clean_optional_str(raw_v)
+            if cleaned:
+                targets[k] = cleaned
+            else:
+                targets.pop(k, None)
+
+    if "wecom_userid" in updates and "wecom" not in explicit_channels:
+        cleaned_wecom = clean_optional_str(updates["wecom_userid"])
+        if cleaned_wecom:
+            targets["wecom"] = cleaned_wecom
+        else:
+            targets.pop("wecom", None)
+
+    if "notify_target" in updates and eff_channel not in explicit_channels:
+        cleaned_target = clean_optional_str(updates["notify_target"])
+        if eff_channel != "wecom":
+            if cleaned_target:
+                targets[eff_channel] = cleaned_target
+            else:
+                targets.pop(eff_channel, None)
+
+    webhook_url = targets.get("webhook")
+    if webhook_url:
+        validate_webhook_url(webhook_url)
+
+    user.notify_targets = dict(targets)
+    user.wecom_userid = targets.get("wecom")
+    user.notify_target = None if eff_channel == "wecom" else targets.get(eff_channel)
+
+
 def _resolve_user_target(user: User) -> tuple[str, Optional[str]]:
     channel = (user.notify_channel or "wecom").strip().lower()
+    targets = get_user_notify_targets(user)
     if channel == "wecom":
-        target = (user.wecom_userid or user.notify_target or "").strip() or None
+        target = targets.get("wecom") or clean_optional_str(user.notify_target)
         return "wecom", target
-    target = (user.notify_target or "").strip() or None
+    target = targets.get(channel)
     return channel, target
 
 

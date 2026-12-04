@@ -2428,6 +2428,10 @@ export interface components {
             notify_channel?: string | null;
             /** Notify Target */
             notify_target?: string | null;
+            /** Notify Targets */
+            notify_targets?: {
+                [key: string]: string | null;
+            } | null;
             /** Phone Last4 */
             phone_last4?: string | null;
             /** Phone Os */
@@ -2456,6 +2460,10 @@ export interface components {
             notify_channel: string;
             /** Notify Target */
             notify_target?: string | null;
+            /** Notify Targets */
+            notify_targets?: {
+                [key: string]: string | null;
+            } | null;
             /** Password */
             password: string;
             /** Phone Last4 */
@@ -2503,6 +2511,10 @@ export interface components {
             notify_channel: string;
             /** Notify Target */
             notify_target: string | null;
+            /** Notify Targets */
+            notify_targets: {
+                [key: string]: string;
+            };
             /** Phone Last4 */
             phone_last4: string | null;
             /** Phone Os */
@@ -2537,6 +2549,10 @@ export interface components {
             notify_channel?: string | null;
             /** Notify Target */
             notify_target?: string | null;
+            /** Notify Targets */
+            notify_targets?: {
+                [key: string]: string | null;
+            } | null;
             /** Phone Last4 */
             phone_last4?: string | null;
             /** Phone Os */
@@ -2579,6 +2595,10 @@ export interface components {
             notify_channel: string;
             /** Notify Target */
             notify_target: string | null;
+            /** Notify Targets */
+            notify_targets: {
+                [key: string]: string;
+            };
             /** Phone Last4 */
             phone_last4?: string | null;
             /** Phone Os */

@@ -77,7 +77,8 @@ def test_multi_channel_wechat_and_wecom_dispatch(client: TestClient):
     lawyer_headers = _login(client, "lead_lawyer")
     me = client.get("/api/auth/me", headers=lawyer_headers).json()
     orig_channel = me["notify_channel"]
-    orig_target = me["notify_target"]
+    orig_targets = dict(me.get("notify_targets") or {})
+    orig_wecom = me["wecom_userid"]
 
     try:
         # 1) Removed channel 'serverchan' must be rejected
@@ -88,7 +89,7 @@ def test_multi_channel_wechat_and_wecom_dispatch(client: TestClient):
         )
         assert bad_patch.status_code == 400, bad_patch.text
 
-        # 2) Configure user to personal PushPlus and verify test-push endpoint (dry-run mode)
+        # 2) Configure PushPlus then WxPusher separately and verify tokens do not overwrite each other
         patch = client.patch(
             "/api/auth/me",
             headers=lawyer_headers,
@@ -96,6 +97,30 @@ def test_multi_channel_wechat_and_wecom_dispatch(client: TestClient):
         )
         assert patch.status_code == 200, patch.text
         assert patch.json()["notify_channel"] == "pushplus"
+        assert patch.json()["notify_targets"].get("pushplus") == "PP123456DEMOKEY"
+
+        patch_wxp = client.patch(
+            "/api/auth/me",
+            headers=lawyer_headers,
+            json={
+                "notify_channel": "wxpusher",
+                "notify_targets": {"wxpusher": "SPT_SEPARATE_999"},
+            },
+        )
+        assert patch_wxp.status_code == 200, patch_wxp.text
+        assert patch_wxp.json()["notify_channel"] == "wxpusher"
+        assert patch_wxp.json()["notify_target"] == "SPT_SEPARATE_999"
+        assert patch_wxp.json()["notify_targets"].get("pushplus") == "PP123456DEMOKEY"
+        assert patch_wxp.json()["notify_targets"].get("wxpusher") == "SPT_SEPARATE_999"
+
+        # Switching back to pushplus restores pushplus token without needing resend
+        patch_back = client.patch(
+            "/api/auth/me",
+            headers=lawyer_headers,
+            json={"notify_channel": "pushplus"},
+        )
+        assert patch_back.status_code == 200, patch_back.text
+        assert patch_back.json()["notify_target"] == "PP123456DEMOKEY"
 
         test_resp = client.post("/api/reminders/test-push", headers=lawyer_headers)
         assert test_resp.status_code == 200, test_resp.text
@@ -277,7 +302,16 @@ def test_multi_channel_wechat_and_wecom_dispatch(client: TestClient):
         client.patch(
             "/api/auth/me",
             headers=lawyer_headers,
-            json={"notify_channel": orig_channel, "notify_target": orig_target or ""},
+            json={
+                "notify_channel": orig_channel,
+                "wecom_userid": orig_wecom,
+                "notify_targets": {
+                    "wecom": orig_targets.get("wecom"),
+                    "wxpusher": orig_targets.get("wxpusher"),
+                    "pushplus": orig_targets.get("pushplus"),
+                    "webhook": orig_targets.get("webhook"),
+                },
+            },
         )
 
 

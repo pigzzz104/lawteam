@@ -87,7 +87,12 @@ class User(SQLModel, table=True):
     )
     notify_target: Optional[str] = Field(
         default=None,
-        description="普通微信/Webhook目标凭据: WxPusher SPT / PushPlus Token / Webhook URL",
+        description="当前激活非企微渠道的目标凭据（兼容字段，与 notify_targets 同步）",
+    )
+    notify_targets: Dict[str, str] = Field(
+        default_factory=dict,
+        sa_column=Column(JSON, nullable=False),
+        description="按推送渠道独立保存的接收目标映射: {wecom, wxpusher, pushplus, webhook}",
     )
     phone_os: str = Field(default="ios", description="ios | android")
     phone_last4: Optional[str] = Field(default=None, description="手机号后4位，用于法院取件回填")
