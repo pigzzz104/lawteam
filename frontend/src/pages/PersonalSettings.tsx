@@ -65,7 +65,6 @@ const COURT_FETCH_MODE_OPTIONS: Array<{
   },
 ];
 
-const DEADLINE_TIME_PRESETS = ["08:30", "09:00", "14:00", "18:00"];
 
 export function PersonalSettings() {
   const { user, refreshUser } = useAuth();
@@ -575,71 +574,66 @@ export function PersonalSettings() {
       {activeTab === "offsets" && (
         <section className="lt-card p-6 space-y-6">
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                <h2 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
-                  法定期限默认提醒
-                </h2>
-                <MdHelpPopover
-                  triggerLabel="默认提醒时间说明"
-                  title="默认提醒与单条定制说明"
-                  items={[
-                    "新建法定期限或日程安排时，将自动沿用此处配置的默认提醒节点，无需每次重复选择。",
-                    "法定期限支持自定义每日触发时间点（如 08:30 或 18:00），作用于您的全部期限推送。",
-                    "如需针对某一条具体期限或日程设置特殊提醒，可在日历详情栏或新建弹窗中点击「单独调整」。",
-                  ]}
-                />
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5">
+              <h2 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                法定期限
+              </h2>
+              <MdHelpPopover
+                triggerLabel="默认提醒时间说明"
+                title="默认提醒与单条调整"
+                items={[
+                  "此处配置您新建期限或日程时的默认提醒规则，避免每次重复添加。",
+                  "每条提醒可在下拉框中选择常用节点，或选择「自定义...」输入任意分钟、小时、天或周。",
+                  "法定期限属于全天事项，将按此处设定的「每日提醒时间」推送通知；也可在日历中单独调整某条事项。",
+                ]}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 items-start">
+              <div>
                 <label
                   htmlFor="settings-deadline-time"
-                  className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]"
                 >
-                  每日触发时间
+                  每日提醒时间
                 </label>
                 <input
                   id="settings-deadline-time"
                   type="time"
                   value={deadlineNotifyTime}
                   onChange={(e) => setDeadlineNotifyTime(e.target.value || "09:00")}
-                  className="lt-input w-28 py-1 text-xs tabular-nums"
+                  className="lt-input tabular-nums md:max-w-[12rem]"
                 />
-                <div className="flex flex-wrap gap-1">
-                  {DEADLINE_TIME_PRESETS.map((preset) => {
-                    const active = deadlineNotifyTime === preset;
-                    return (
-                      <button
-                        key={preset}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => setDeadlineNotifyTime(preset)}
-                        className={`lt-chip py-0.5 text-xs tabular-nums ${active ? "lt-chip-active" : ""}`}
-                      >
-                        {preset}
-                      </button>
-                    );
-                  })}
-                </div>
+              </div>
+
+              <div>
+                <span className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+                  默认提醒节点
+                </span>
+                <ReminderOffsetsEditor
+                  mode="days"
+                  value={deadlineOffsets}
+                  onChange={setDeadlineOffsets}
+                  notifyTime={deadlineNotifyTime}
+                />
               </div>
             </div>
-
-            <ReminderOffsetsEditor
-              mode="days"
-              value={deadlineOffsets}
-              onChange={setDeadlineOffsets}
-              notifyTime={deadlineNotifyTime}
-            />
           </div>
 
-          <div className="space-y-3 border-t border-border/70 pt-5">
+          <div className="space-y-4 border-t border-border/70 pt-5">
             <h2 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
-              日程安排默认提醒
+              日程安排
             </h2>
-            <ReminderOffsetsEditor
-              mode="minutes"
-              value={scheduleOffsets}
-              onChange={setScheduleOffsets}
-            />
+            <div className="md:max-w-md">
+              <span className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+                默认提醒节点
+              </span>
+              <ReminderOffsetsEditor
+                mode="minutes"
+                value={scheduleOffsets}
+                onChange={setScheduleOffsets}
+              />
+            </div>
           </div>
 
           <div className="flex justify-end pt-4 border-t border-border/60">
@@ -650,7 +644,7 @@ export function PersonalSettings() {
               className="lt-btn-primary"
             >
               <Save className="h-4 w-4" aria-hidden="true" />
-              <span>{saveOffsetsMut.isPending ? "保存中..." : "保存默认偏好"}</span>
+              <span>{saveOffsetsMut.isPending ? "保存中..." : "保存偏好"}</span>
             </button>
           </div>
         </section>

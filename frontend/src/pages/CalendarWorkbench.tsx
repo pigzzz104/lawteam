@@ -47,7 +47,6 @@ import {
   SCHEDULE_CATEGORY_LABELS,
   copyTextSafely,
   diffShanghaiDays,
-  formatDeadlineOffsetsSummary,
   formatScheduleOffsetsSummary,
   formatShanghaiDateTime,
   formatShanghaiTimeRange,
@@ -167,7 +166,6 @@ export function CalendarWorkbench() {
   const [newRiskLevel, setNewRiskLevel] = useState<RiskLevel>("normal");
   const [newDlOffsets, setNewDlOffsets] = useState<number[]>(RISK_LEVEL_DEADLINE_PRESETS.high.offsets);
   const [newSchedOffsets, setNewSchedOffsets] = useState<number[]>(DEFAULT_SCHEDULE_OFFSETS_MINUTES);
-  const [customizeCreateReminders, setCustomizeCreateReminders] = useState(false);
   const [newLegalBasis, setNewLegalBasis] = useState("");
   const [newApplyRoll, setNewApplyRoll] = useState(true);
 
@@ -720,7 +718,6 @@ export function CalendarWorkbench() {
     setNewRiskLevel("normal");
     setNewDlOffsets(defaultDeadlineOffsetsForRisk("high"));
     setNewSchedOffsets(defaultScheduleOffsets());
-    setCustomizeCreateReminders(false);
     setNewLegalBasis("");
     setNewApplyRoll(true);
     setCreateError(null);
@@ -1438,44 +1435,9 @@ export function CalendarWorkbench() {
                             }}
                             className="space-y-2 border-t border-border/60 pt-3"
                           >
-                            <div className="flex items-center justify-between gap-2">
-                              <label htmlFor="personal-alert-dt" className="block text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                                个人定点闹钟
-                              </label>
-                              {selectedEvent.due_date && (
-                                <div className="flex items-center gap-1">
-                                  {(() => {
-                                    const base = new Date(`${selectedEvent.due_date}T00:00:00+08:00`);
-                                    const prevDay = new Date(base.getTime() - 86_400_000)
-                                      .toISOString()
-                                      .slice(0, 10);
-                                    const prefClock = user?.deadline_notify_time || "09:00";
-                                    return (
-                                      <>
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            setPersonalAlertAt(`${prevDay}T${prefClock}`)
-                                          }
-                                          className="lt-chip py-0.5 text-[11px]"
-                                        >
-                                          前1天 {prefClock}
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            setPersonalAlertAt(`${selectedEvent.due_date}T08:30`)
-                                          }
-                                          className="lt-chip py-0.5 text-[11px]"
-                                        >
-                                          当天 08:30
-                                        </button>
-                                      </>
-                                    );
-                                  })()}
-                                </div>
-                              )}
-                            </div>
+                            <label htmlFor="personal-alert-dt" className="block text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                              个人定点提醒
+                            </label>
                             <div className="flex gap-1.5">
                               <input
                                 id="personal-alert-dt"
@@ -1626,7 +1588,6 @@ export function CalendarWorkbench() {
             value={createKind}
             onChange={(next) => {
               setCreateKind(next);
-              setCustomizeCreateReminders(false);
               if (next === "deadline") {
                 setNewRiskLevel("high");
                 setNewDlOffsets(defaultDeadlineOffsetsForRisk("high"));
@@ -1675,7 +1636,7 @@ export function CalendarWorkbench() {
                 value={newRiskLevel}
                 onChange={(nextRisk) => {
                   setNewRiskLevel(nextRisk);
-                  if (createKind === "deadline" && !customizeCreateReminders) {
+                  if (createKind === "deadline") {
                     setNewDlOffsets(defaultDeadlineOffsetsForRisk(nextRisk));
                   }
                 }}
@@ -1800,59 +1761,24 @@ export function CalendarWorkbench() {
             </div>
           )}
 
-          {/* Unified Reminder Summary + On-Demand Per-Item Customization */}
-          <div className="rounded-[var(--md-sys-shape-corner-sm)] border border-border/70 bg-[var(--md-sys-color-surface-container-low)] p-3 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs">
-                <span className="font-semibold text-[var(--md-sys-color-on-surface)]">提醒时间</span>
-                <span className="ml-2 text-[var(--md-sys-color-on-surface-variant)]">
-                  {customizeCreateReminders ? "单独定制：" : "沿用默认："}
-                  {createKind === "schedule"
-                    ? formatScheduleOffsetsSummary(newSchedOffsets)
-                    : formatDeadlineOffsetsSummary(
-                        newDlOffsets,
-                        user?.deadline_notify_time || "09:00"
-                      )}
-                </span>
-              </div>
-              <div className="flex items-center gap-2 text-xs">
-                <Link
-                  to="/settings?tab=offsets"
-                  onClick={() => setCreateModalOpen(false)}
-                  className="text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-primary)] hover:underline"
-                >
-                  全局设置
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (customizeCreateReminders) {
-                      setCustomizeCreateReminders(false);
-                      if (createKind === "schedule") {
-                        setNewSchedOffsets(defaultScheduleOffsets());
-                      } else {
-                        setNewDlOffsets(defaultDeadlineOffsetsForRisk(newRiskLevel));
-                      }
-                    } else {
-                      setCustomizeCreateReminders(true);
-                    }
-                  }}
-                  className="font-medium text-[var(--md-sys-color-primary)] hover:underline"
-                >
-                  {customizeCreateReminders ? "恢复默认" : "单独调整"}
-                </button>
-              </div>
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="block text-xs font-semibold">提醒</span>
+              <Link
+                to="/settings?tab=offsets"
+                onClick={() => setCreateModalOpen(false)}
+                className="text-xs text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-primary)] hover:underline"
+              >
+                默认设置
+              </Link>
             </div>
-
-            {customizeCreateReminders && (
-              <ReminderOffsetsEditor
-                mode={createKind === "schedule" ? "minutes" : "days"}
-                compact
-                notifyTime={user?.deadline_notify_time || "09:00"}
-                value={createKind === "schedule" ? newSchedOffsets : newDlOffsets}
-                onChange={createKind === "schedule" ? setNewSchedOffsets : setNewDlOffsets}
-              />
-            )}
+            <ReminderOffsetsEditor
+              mode={createKind === "schedule" ? "minutes" : "days"}
+              compact
+              notifyTime={user?.deadline_notify_time || "09:00"}
+              value={createKind === "schedule" ? newSchedOffsets : newDlOffsets}
+              onChange={createKind === "schedule" ? setNewSchedOffsets : setNewDlOffsets}
+            />
           </div>
 
           <div className="flex justify-end gap-2 pt-3 border-t border-border/50">
