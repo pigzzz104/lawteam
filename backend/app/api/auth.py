@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import secrets
 from datetime import datetime
 from typing import Optional
@@ -51,6 +52,7 @@ class UserSelfRead(BaseModel):
     sms_webhook_base_url: Optional[str] = None
     ics_feed_token: str
     default_deadline_offsets_days: list[int]
+    deadline_notify_time: str = "09:00"
     default_schedule_offsets_minutes: list[int]
     is_active: bool
     created_at: datetime
@@ -75,6 +77,7 @@ class UserSelfUpdate(BaseModel):
     calendar_color: Optional[str] = None
     sms_webhook_secret: Optional[str] = None
     default_deadline_offsets_days: Optional[list[int]] = None
+    deadline_notify_time: Optional[str] = None
     default_schedule_offsets_minutes: Optional[list[int]] = None
     rotate_sms_token: bool = False
     rotate_ics_token: bool = False
@@ -117,6 +120,7 @@ def serialize_user_self(user: User) -> UserSelfRead:
         sms_webhook_base_url=_resolve_non_loopback_webhook_base_url(),
         ics_feed_token=user.ics_feed_token,
         default_deadline_offsets_days=list(user.default_deadline_offsets_days or []),
+        deadline_notify_time=user.deadline_notify_time or "09:00",
         default_schedule_offsets_minutes=list(user.default_schedule_offsets_minutes or []),
         is_active=user.is_active,
         created_at=user.created_at,
@@ -191,15 +195,27 @@ def update_me(
         and updates["default_deadline_offsets_days"] is not None
     ):
         current_user.default_deadline_offsets_days = sorted(
-            {int(x) for x in updates["default_deadline_offsets_days"] if int(x) >= 0},
+            {int(x) for x in updates["default_deadline_offsets_days"] if 0 <= int(x) <= 365},
             reverse=True,
         )
+    if "deadline_notify_time" in updates and updates["deadline_notify_time"] is not None:
+        raw_time = str(updates["deadline_notify_time"]).strip()
+        if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", raw_time):
+            raise HTTPException(
+                status_code=400,
+                detail="deadline_notify_time must be in HH:MM 24-hour format",
+            )
+        current_user.deadline_notify_time = raw_time
     if (
         "default_schedule_offsets_minutes" in updates
         and updates["default_schedule_offsets_minutes"] is not None
     ):
         current_user.default_schedule_offsets_minutes = sorted(
-            {int(x) for x in updates["default_schedule_offsets_minutes"] if int(x) >= 0},
+            {
+                int(x)
+                for x in updates["default_schedule_offsets_minutes"]
+                if 0 <= int(x) <= 43200
+            },
             reverse=True,
         )
     if "phone_os" in updates and updates["phone_os"] is not None:

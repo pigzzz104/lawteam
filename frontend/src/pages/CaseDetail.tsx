@@ -35,6 +35,7 @@ import {
   MdRadioGroup,
   MdSegmentedButton,
   MdSelect,
+  ReminderOffsetsEditor,
 } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -42,6 +43,7 @@ import {
   CASE_MEMBER_ROLE_LABELS,
   CRIME_TYPE_OPTIONS,
   CUSTODY_STATUS_OPTIONS,
+  DEFAULT_SCHEDULE_OFFSETS_MINUTES,
   EVENT_TYPE_PRESETS,
   HOLIDAY_ROLL_LABELS,
   NOTIFY_TARGET_LABELS,
@@ -51,6 +53,7 @@ import {
   SCHEDULE_CATEGORY_LABELS,
   SERVICE_METHOD_OPTIONS,
   STANDARD_CASE_SUBFOLDERS,
+  formatDeadlineOffsetsSummary,
   formatShanghaiDateTime,
   formatShanghaiTimeRange,
   getCaseAuditActionLabel,
@@ -261,6 +264,7 @@ export function CaseDetail() {
   const [dlBasis, setDlBasis] = useState("");
   const [dlRisk, setDlRisk] = useState<RiskLevel>("high");
   const [dlOffsets, setDlOffsets] = useState<number[]>(RISK_LEVEL_DEADLINE_PRESETS.high.offsets);
+  const [customizeDlReminders, setCustomizeDlReminders] = useState(false);
   const [dlApplyRoll, setDlApplyRoll] = useState(true);
   const [dlNotifyTarget, setDlNotifyTarget] = useState<NotifyTargetType>("case_team");
   const [dlNotifyOwnerId, setDlNotifyOwnerId] = useState<string>("");
@@ -578,6 +582,10 @@ export function CaseDetail() {
         start_time: startIso,
         end_time: endIso,
         location: schedLoc.trim() || null,
+        reminder_offsets_minutes:
+          user?.default_schedule_offsets_minutes && user.default_schedule_offsets_minutes.length > 0
+            ? user.default_schedule_offsets_minutes
+            : DEFAULT_SCHEDULE_OFFSETS_MINUTES,
       });
     },
     onSuccess: () => {
@@ -1385,7 +1393,12 @@ export function CaseDetail() {
               onClick={() => {
                 setDlModalError(null);
                 setDlRisk("high");
-                setDlOffsets(RISK_LEVEL_DEADLINE_PRESETS.high.offsets);
+                const defaultDl =
+                  user?.default_deadline_offsets_days && user.default_deadline_offsets_days.length > 0
+                    ? [...user.default_deadline_offsets_days]
+                    : [...RISK_LEVEL_DEADLINE_PRESETS.high.offsets];
+                setDlOffsets(defaultDl);
+                setCustomizeDlReminders(false);
                 setDlNotifyTarget(c.visibility === "private" ? "self" : "case_team");
                 setDlNotifyOwnerId(
                   c.visibility === "private" ? String(c.owner_id) : user ? String(user.id) : ""
@@ -2350,8 +2363,14 @@ export function CaseDetail() {
                 value={dlRisk}
                 onChange={(nextRisk) => {
                   setDlRisk(nextRisk);
-                  const preset = RISK_LEVEL_DEADLINE_PRESETS[nextRisk];
-                  setDlOffsets(preset.offsets);
+                  if (!customizeDlReminders) {
+                    const userDef = user?.default_deadline_offsets_days;
+                    setDlOffsets(
+                      userDef && userDef.length > 0
+                        ? [...userDef]
+                        : [...RISK_LEVEL_DEADLINE_PRESETS[nextRisk].offsets]
+                    );
+                  }
                 }}
                 fullWidth
                 ariaLabel="期限重要程度"
@@ -2360,29 +2379,57 @@ export function CaseDetail() {
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <span className="block text-xs font-semibold">提前提醒节点</span>
-            <div className="flex flex-wrap gap-1.5">
-              {[7, 3, 1, 0].map((day) => {
-                const selected = dlOffsets.includes(day);
-                return (
-                  <button
-                    key={day}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => {
-                      const next = selected
-                        ? dlOffsets.filter((d) => d !== day)
-                        : [...dlOffsets, day].sort((a, b) => b - a);
-                      setDlOffsets(next);
-                    }}
-                    className={`lt-chip py-1 text-xs ${selected ? "lt-chip-active" : ""}`}
-                  >
-                    {day === 0 ? "到期当天" : `提前 ${day} 天`}
-                  </button>
-                );
-              })}
+          <div className="rounded-[var(--md-sys-shape-corner-sm)] border border-border/70 bg-[var(--md-sys-color-surface-container-low)] p-3 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs">
+                <span className="font-semibold text-[var(--md-sys-color-on-surface)]">提醒时间</span>
+                <span className="ml-2 text-[var(--md-sys-color-on-surface-variant)]">
+                  {customizeDlReminders ? "单独定制：" : "沿用默认："}
+                  {formatDeadlineOffsetsSummary(
+                    dlOffsets,
+                    user?.deadline_notify_time || "09:00"
+                  )}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 text-xs">
+                <Link
+                  to="/settings?tab=offsets"
+                  onClick={() => setDlModalOpen(false)}
+                  className="text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-primary)] hover:underline"
+                >
+                  全局设置
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (customizeDlReminders) {
+                      setCustomizeDlReminders(false);
+                      const userDef = user?.default_deadline_offsets_days;
+                      setDlOffsets(
+                        userDef && userDef.length > 0
+                          ? [...userDef]
+                          : [...RISK_LEVEL_DEADLINE_PRESETS[dlRisk].offsets]
+                      );
+                    } else {
+                      setCustomizeDlReminders(true);
+                    }
+                  }}
+                  className="font-medium text-[var(--md-sys-color-primary)] hover:underline"
+                >
+                  {customizeDlReminders ? "恢复默认" : "单独调整"}
+                </button>
+              </div>
             </div>
+
+            {customizeDlReminders && (
+              <ReminderOffsetsEditor
+                mode="days"
+                compact
+                notifyTime={user?.deadline_notify_time || "09:00"}
+                value={dlOffsets}
+                onChange={setDlOffsets}
+              />
+            )}
           </div>
 
           <div>

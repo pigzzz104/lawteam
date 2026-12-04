@@ -26,6 +26,7 @@ import {
   MdRadioGroup,
   MdSegmentedButton,
   MdSelect,
+  ReminderOffsetsEditor,
 } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -64,14 +65,7 @@ const COURT_FETCH_MODE_OPTIONS: Array<{
   },
 ];
 
-const DEADLINE_OFFSET_PRESETS = [14, 10, 7, 5, 3, 1, 0];
-const SCHEDULE_OFFSET_PRESETS = [
-  { minutes: 10080, label: "提前 7 天" },
-  { minutes: 4320, label: "提前 3 天" },
-  { minutes: 1440, label: "提前 1 天" },
-  { minutes: 120, label: "提前 2 小时" },
-  { minutes: 30, label: "提前 30 分钟" },
-];
+const DEADLINE_TIME_PRESETS = ["08:30", "09:00", "14:00", "18:00"];
 
 export function PersonalSettings() {
   const { user, refreshUser } = useAuth();
@@ -133,11 +127,13 @@ export function PersonalSettings() {
   );
   const [calendarColor, setCalendarColor] = useState(normalizeBrandHex(user?.calendar_color));
 
-  // Tab 2: personal default extra offsets
+  // Tab 2: personal default reminder schedule & time
   const [deadlineOffsets, setDeadlineOffsets] = useState<number[]>(
     user?.default_deadline_offsets_days ?? []
   );
-  const [customDeadlineDay, setCustomDeadlineDay] = useState("");
+  const [deadlineNotifyTime, setDeadlineNotifyTime] = useState(
+    user?.deadline_notify_time || "09:00"
+  );
   const [scheduleOffsets, setScheduleOffsets] = useState<number[]>(
     user?.default_schedule_offsets_minutes ?? []
   );
@@ -168,6 +164,7 @@ export function PersonalSettings() {
     setCourtFetchMode(user.court_auto_fetch_mode || "confirm_before_sign");
     setCalendarColor(normalizeBrandHex(user.calendar_color));
     setDeadlineOffsets(user.default_deadline_offsets_days ?? []);
+    setDeadlineNotifyTime(user.deadline_notify_time || "09:00");
     setScheduleOffsets(user.default_schedule_offsets_minutes ?? []);
   }, [user]);
 
@@ -254,12 +251,13 @@ export function PersonalSettings() {
     mutationFn: () =>
       authApi.updateMe({
         default_deadline_offsets_days: deadlineOffsets,
+        deadline_notify_time: deadlineNotifyTime,
         default_schedule_offsets_minutes: scheduleOffsets,
       }),
     onSuccess: async () => {
       await refreshUser();
       setErrorMsg(null);
-      setFeedback("个人默认追加提醒时间已保存");
+      setFeedback("默认提醒时间偏好已保存");
     },
     onError: (err: Error) => {
       setFeedback(null);
@@ -329,35 +327,7 @@ export function PersonalSettings() {
     window.setTimeout(() => setCopiedKey(null), 2000);
   };
 
-  const toggleDeadlineDay = (day: number, checked: boolean) => {
-    setDeadlineOffsets((prev) => {
-      const next = checked ? [...prev, day] : prev.filter((x) => x !== day);
-      return Array.from(new Set(next)).sort((a, b) => b - a);
-    });
-  };
-
-  const handleAddCustomDay = () => {
-    const n = Number.parseInt(customDeadlineDay.trim(), 10);
-    if (Number.isNaN(n) || n < 0 || n > 365) {
-      setErrorMsg("请输入 0 至 365 之间的整数天数");
-      return;
-    }
-    setErrorMsg(null);
-    toggleDeadlineDay(n, true);
-    setCustomDeadlineDay("");
-  };
-
-  const toggleScheduleMinute = (min: number, checked: boolean) => {
-    setScheduleOffsets((prev) => {
-      const next = checked ? [...prev, min] : prev.filter((x) => x !== min);
-      return Array.from(new Set(next)).sort((a, b) => b - a);
-    });
-  };
-
   const channelMeta = NOTIFY_CHANNEL_META[notifyChannel];
-  const extraDays = Array.from(new Set([...DEADLINE_OFFSET_PRESETS, ...deadlineOffsets])).sort(
-    (a, b) => b - a
-  );
 
   const smsFilterRegex = user?.sms_filter_regex || "";
 
@@ -386,7 +356,7 @@ export function PersonalSettings() {
           },
           {
             value: "offsets",
-            label: "默认追加提醒",
+            label: "默认提醒时间",
             icon: <BellRing className="h-3.5 w-3.5" aria-hidden="true" />,
           },
           {
@@ -601,68 +571,75 @@ export function PersonalSettings() {
         </form>
       )}
 
-      {/* Tab 2: 默认追加提醒 */}
+      {/* Tab 2: 默认提醒时间 */}
       {activeTab === "offsets" && (
         <section className="lt-card p-6 space-y-6">
-          <div className="space-y-3">
-            <h2 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
-              法定期限
-            </h2>
-            <div className="flex flex-wrap gap-2">
-              {extraDays.map((day) => {
-                const selected = deadlineOffsets.includes(day);
-                return (
-                  <button
-                    key={day}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => toggleDeadlineDay(day, !selected)}
-                    className={`lt-chip ${selected ? "lt-chip-active" : ""}`}
-                  >
-                    {selected && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
-                    <span>{day === 0 ? "到期当天 (09:00)" : `提前 ${day} 天`}</span>
-                  </button>
-                );
-              })}
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <h2 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                  法定期限默认提醒
+                </h2>
+                <MdHelpPopover
+                  triggerLabel="默认提醒时间说明"
+                  title="默认提醒与单条定制说明"
+                  items={[
+                    "新建法定期限或日程安排时，将自动沿用此处配置的默认提醒节点，无需每次重复选择。",
+                    "法定期限支持自定义每日触发时间点（如 08:30 或 18:00），作用于您的全部期限推送。",
+                    "如需针对某一条具体期限或日程设置特殊提醒，可在日历详情栏或新建弹窗中点击「单独调整」。",
+                  ]}
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <label
+                  htmlFor="settings-deadline-time"
+                  className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]"
+                >
+                  每日触发时间
+                </label>
+                <input
+                  id="settings-deadline-time"
+                  type="time"
+                  value={deadlineNotifyTime}
+                  onChange={(e) => setDeadlineNotifyTime(e.target.value || "09:00")}
+                  className="lt-input w-28 py-1 text-xs tabular-nums"
+                />
+                <div className="flex flex-wrap gap-1">
+                  {DEADLINE_TIME_PRESETS.map((preset) => {
+                    const active = deadlineNotifyTime === preset;
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setDeadlineNotifyTime(preset)}
+                        className={`lt-chip py-0.5 text-xs tabular-nums ${active ? "lt-chip-active" : ""}`}
+                      >
+                        {preset}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <input
-                type="number"
-                min={0}
-                max={365}
-                value={customDeadlineDay}
-                onChange={(e) => setCustomDeadlineDay(e.target.value)}
-                placeholder="自定义天数"
-                aria-label="自定义提前天数"
-                className="lt-input w-36"
-              />
-              <button type="button" onClick={handleAddCustomDay} className="lt-btn-secondary">
-                添加
-              </button>
-            </div>
+
+            <ReminderOffsetsEditor
+              mode="days"
+              value={deadlineOffsets}
+              onChange={setDeadlineOffsets}
+              notifyTime={deadlineNotifyTime}
+            />
           </div>
 
           <div className="space-y-3 border-t border-border/70 pt-5">
             <h2 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
-              日程安排
+              日程安排默认提醒
             </h2>
-            <div className="flex flex-wrap gap-2">
-              {SCHEDULE_OFFSET_PRESETS.map((opt) => {
-                const selected = scheduleOffsets.includes(opt.minutes);
-                return (
-                  <button
-                    key={opt.minutes}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => toggleScheduleMinute(opt.minutes, !selected)}
-                    className={`lt-chip ${selected ? "lt-chip-active" : ""}`}
-                  >
-                    {selected && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
-                    <span>{opt.label}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <ReminderOffsetsEditor
+              mode="minutes"
+              value={scheduleOffsets}
+              onChange={setScheduleOffsets}
+            />
           </div>
 
           <div className="flex justify-end pt-4 border-t border-border/60">
@@ -673,7 +650,7 @@ export function PersonalSettings() {
               className="lt-btn-primary"
             >
               <Save className="h-4 w-4" aria-hidden="true" />
-              <span>{saveOffsetsMut.isPending ? "保存中..." : "保存偏好"}</span>
+              <span>{saveOffsetsMut.isPending ? "保存中..." : "保存默认偏好"}</span>
             </button>
           </div>
         </section>

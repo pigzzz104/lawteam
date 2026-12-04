@@ -152,6 +152,41 @@ export const RISK_LEVEL_DEADLINE_PRESETS: Record<
   low: { offsets: [0] },
 };
 
+export const DEFAULT_SCHEDULE_OFFSETS_MINUTES: number[] = [1440, 120];
+
+export function formatDeadlineOffsetLabel(day: number, notifyTime?: string): string {
+  if (day <= 0) {
+    return notifyTime ? `到期当天 (${notifyTime})` : "到期当天";
+  }
+  return `提前 ${day} 天`;
+}
+
+export function formatScheduleOffsetLabel(minutes: number): string {
+  if (minutes <= 0) return "开始时准点";
+  const days = Math.floor(minutes / 1440);
+  const remAfterDays = minutes % 1440;
+  const hours = Math.floor(remAfterDays / 60);
+  const mins = remAfterDays % 60;
+  const parts: string[] = [];
+  if (days > 0) parts.push(`${days} 天`);
+  if (hours > 0) parts.push(`${hours} 小时`);
+  if (mins > 0) parts.push(`${mins} 分钟`);
+  return `提前 ${parts.join(" ")}`;
+}
+
+export function formatDeadlineOffsetsSummary(days: number[], notifyTime?: string): string {
+  const sorted = Array.from(new Set(days)).sort((a, b) => b - a);
+  if (sorted.length === 0) return "不提醒";
+  const list = sorted.map((d) => (d <= 0 ? "当天" : `${d}天`)).join("、");
+  return notifyTime ? `提前 ${list}（${notifyTime}）` : `提前 ${list}`;
+}
+
+export function formatScheduleOffsetsSummary(minutes: number[]): string {
+  const sorted = Array.from(new Set(minutes)).sort((a, b) => b - a);
+  if (sorted.length === 0) return "不提醒";
+  return sorted.map((m) => formatScheduleOffsetLabel(m)).join("、");
+}
+
 export const HOLIDAY_ROLL_LABELS: Record<HolidayRollMode, string> = {
   roll_workday: "遇节假日顺延至首个工作日",
   no_roll_custody: "刑事在押期间不因节假日顺延",

@@ -46,6 +46,7 @@ export interface UserSelfRead {
   sms_webhook_base_url?: string | null;
   ics_feed_token: string;
   default_deadline_offsets_days: number[];
+  deadline_notify_time?: string;
   default_schedule_offsets_minutes: number[];
   is_active: boolean;
   created_at: string;
@@ -289,6 +290,10 @@ export interface CalendarEventItem {
   owner_name: string | null;
   color: string;
   status: string | null;
+  notify_target_type?: NotifyTargetType | null;
+  custom_notify_user_ids?: number[];
+  reminder_offsets_days?: number[];
+  reminder_offsets_minutes?: number[];
 }
 
 export interface CalendarConflict {

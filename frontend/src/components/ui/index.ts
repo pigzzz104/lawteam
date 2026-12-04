@@ -7,3 +7,4 @@ export { MdRadioGroup, type MdRadioOption } from "./MdRadioGroup";
 export { MdSegmentedButton, type MdSegmentOption } from "./MdSegmentedButton";
 export { MdSelect } from "./MdSelect";
 export { MdSwitch } from "./MdSwitch";
+export { ReminderOffsetsEditor } from "./ReminderOffsetsEditor";

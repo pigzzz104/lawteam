@@ -629,3 +629,116 @@ def test_manual_fetch_required_alert_push(client: TestClient):
             assert ledger.recipient_user_ids == [me["id"]]
     finally:
         _cleanup_triage(triage_ids)
+
+
+def test_custom_deadline_notify_time_and_early_personal_schedule_offset(client: TestClient):
+    """Verify user-configured deadline_notify_time (HH:MM) and personal schedule offsets firing earlier than item offsets."""
+    lawyer_headers = _login(client, "lead_lawyer")
+    me = client.get("/api/auth/me", headers=lawyer_headers).json()
+    lead_id = me["id"]
+    orig_time = me.get("deadline_notify_time", "09:00")
+    orig_sched_offsets = list(me.get("default_schedule_offsets_minutes") or [])
+
+    case_id = _create_team_case(
+        client,
+        lawyer_headers,
+        [{"user_id": lead_id, "role_in_case": CaseMemberRole.LEAD.value}],
+    )
+    dl_ids: list[int] = []
+    sched_ids: list[int] = []
+    try:
+        # Invalid HH:MM must be rejected
+        bad = client.patch("/api/auth/me", headers=lawyer_headers, json={"deadline_notify_time": "25:99"})
+        assert bad.status_code == 400
+
+        # Set custom deadline notify time 14:30 and personal schedule offset 1440m (1 day)
+        ok = client.patch(
+            "/api/auth/me",
+            headers=lawyer_headers,
+            json={
+                "deadline_notify_time": "14:30",
+                "default_schedule_offsets_minutes": [1440, 45],
+            },
+        )
+        assert ok.status_code == 200, ok.text
+        assert ok.json()["deadline_notify_time"] == "14:30"
+        assert ok.json()["default_schedule_offsets_minutes"] == [1440, 45]
+
+        # Deadline due 2026-12-25 with offset [0] -> should NOT fire at 09:05, MUST fire at 14:35
+        r_dl = client.post(
+            "/api/deadlines",
+            headers=lawyer_headers,
+            json={
+                "case_id": case_id,
+                "title": "自定义触发时间测试期限",
+                "due_date": "2026-12-25",
+                "risk_level": RiskLevel.HIGH.value,
+                "notify_target_type": NotifyTargetType.SELF.value,
+                "reminder_offsets_days": [0],
+            },
+        )
+        assert r_dl.status_code == 201, r_dl.text
+        dl_id = r_dl.json()["id"]
+        dl_ids.append(dl_id)
+
+        # Schedule on 2026-12-26 10:00 with item offset [120] only -> personal extra 1440m MUST fire at 2026-12-25 10:05
+        r_sched = client.post(
+            "/api/schedules",
+            headers=lawyer_headers,
+            json={
+                "case_id": case_id,
+                "category": "hearing",
+                "title": "提前一天个人偏好测试",
+                "start_time": "2026-12-26T10:00:00+08:00",
+                "end_time": "2026-12-26T11:00:00+08:00",
+                "notify_target_type": NotifyTargetType.SELF.value,
+                "reminder_offsets_minutes": [120],
+            },
+        )
+        assert r_sched.status_code == 201, r_sched.text
+        sched_id = r_sched.json()["id"]
+        sched_ids.append(sched_id)
+
+        # Calendar events endpoint must include reminder offsets for both deadlines and schedules
+        cal = client.get(
+            "/api/calendar/events",
+            headers=lawyer_headers,
+            params={"scope": "my", "start": "2026-12-24", "end": "2026-12-27"},
+        )
+        assert cal.status_code == 200
+        cal_items = cal.json()["items"]
+        cal_dl = next(i for i in cal_items if i["id"] == f"deadline-{dl_id}")
+        cal_sc = next(i for i in cal_items if i["id"] == f"schedule-{sched_id}")
+        assert cal_dl["reminder_offsets_days"] == [0]
+        assert cal_sc["reminder_offsets_minutes"] == [120]
+
+        with Session(engine) as session:
+            # At 09:05: custom 14:30 deadline must NOT fire yet
+            s_morning = evaluate_due_reminders(
+                session, now=datetime(2026, 12, 25, 9, 5, tzinfo=SHANGHAI_TZ)
+            )
+            assert not any(k.startswith(f"deadline:{dl_id}:") for k in s_morning.delivery_keys)
+
+            # At 10:05: personal extra 1440m schedule offset MUST fire even though item's 120m hasn't passed
+            s_ten = evaluate_due_reminders(
+                session, now=datetime(2026, 12, 25, 10, 5, tzinfo=SHANGHAI_TZ)
+            )
+            assert any(k.startswith(f"schedule_pref:{sched_id}:u{lead_id}:min:1440:") for k in s_ten.delivery_keys)
+
+            # At 14:35: custom 14:30 deadline MUST fire now
+            s_afternoon = evaluate_due_reminders(
+                session, now=datetime(2026, 12, 25, 14, 35, tzinfo=SHANGHAI_TZ)
+            )
+            assert any(k.startswith(f"deadline:{dl_id}:offset:0:2026-12-25:1430") for k in s_afternoon.delivery_keys)
+    finally:
+        _cleanup_deliveries_for_sources("deadline", dl_ids)
+        _cleanup_deliveries_for_sources("schedule", sched_ids)
+        _cleanup_case(case_id)
+        client.patch(
+            "/api/auth/me",
+            headers=lawyer_headers,
+            json={
+                "deadline_notify_time": orig_time,
+                "default_schedule_offsets_minutes": orig_sched_offsets,
+            },
+        )

@@ -145,6 +145,7 @@ export const authApi = {
     rotate_sms_token?: boolean;
     rotate_ics_token?: boolean;
     default_deadline_offsets_days?: number[];
+    deadline_notify_time?: string;
     default_schedule_offsets_minutes?: number[];
   }) =>
     apiFetch<UserSelfRead>("/api/auth/me", {

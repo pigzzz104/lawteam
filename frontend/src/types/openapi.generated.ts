@@ -1148,6 +1148,8 @@ export interface components {
              * @default #3b82f6
              */
             color: string;
+            /** Custom Notify User Ids */
+            custom_notify_user_ids?: number[];
             /** Due Date */
             due_date?: string | null;
             /** End */
@@ -1174,6 +1176,7 @@ export interface components {
             legal_basis?: string | null;
             /** Location */
             location?: string | null;
+            notify_target_type?: components["schemas"]["NotifyTargetType"] | null;
             /** Owner Id */
             owner_id?: number | null;
             /** Owner Name */
@@ -1182,6 +1185,10 @@ export interface components {
             raw_due_date?: string | null;
             /** Record Id */
             record_id: number;
+            /** Reminder Offsets Days */
+            reminder_offsets_days?: number[];
+            /** Reminder Offsets Minutes */
+            reminder_offsets_minutes?: number[];
             /** @default normal */
             risk_level: components["schemas"]["RiskLevel"];
             /** Roll Reason */
@@ -2491,6 +2498,11 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Deadline Notify Time
+             * @default 09:00
+             */
+            deadline_notify_time: string;
             /** Default Deadline Offsets Days */
             default_deadline_offsets_days: number[];
             /** Default Schedule Offsets Minutes */
@@ -2537,6 +2549,8 @@ export interface components {
             calendar_color?: string | null;
             /** Court Auto Fetch Mode */
             court_auto_fetch_mode?: string | null;
+            /** Deadline Notify Time */
+            deadline_notify_time?: string | null;
             /** Default Deadline Offsets Days */
             default_deadline_offsets_days?: number[] | null;
             /** Default Schedule Offsets Minutes */

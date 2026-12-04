@@ -177,6 +177,10 @@ class CalendarEventItem(BaseModel):
     owner_name: Optional[str] = None
     color: str = "#3b82f6"
     status: Optional[str] = None
+    notify_target_type: Optional[NotifyTargetType] = None
+    custom_notify_user_ids: list[int] = PydanticField(default_factory=list)
+    reminder_offsets_days: list[int] = PydanticField(default_factory=list)
+    reminder_offsets_minutes: list[int] = PydanticField(default_factory=list)
 
 
 class CalendarConflict(BaseModel):
@@ -461,6 +465,9 @@ def get_calendar_events(
                 color="#ef4444" if dl.risk_level == RiskLevel.CRITICAL else (
                     owner.calendar_color if owner else "#3b82f6"
                 ),
+                notify_target_type=dl.notify_target_type,
+                custom_notify_user_ids=list(dl.custom_notify_user_ids or []),
+                reminder_offsets_days=list(dl.reminder_offsets_days or []),
             )
         )
 
@@ -493,6 +500,9 @@ def get_calendar_events(
                 owner_id=sched.owner_id,
                 owner_name=owner.full_name if owner else None,
                 color=owner.calendar_color if owner else "#3b82f6",
+                notify_target_type=sched.notify_target_type,
+                custom_notify_user_ids=list(sched.custom_notify_user_ids or []),
+                reminder_offsets_minutes=list(sched.reminder_offsets_minutes or []),
             )
         )
 
@@ -778,7 +788,10 @@ def create_custom_deadline(
             if payload.notify_target_type == NotifyTargetType.CUSTOM_USERS
             else []
         ),
-        reminder_offsets_days=payload.reminder_offsets_days,
+        reminder_offsets_days=sorted(
+            {int(x) for x in payload.reminder_offsets_days if 0 <= int(x) <= 365},
+            reverse=True,
+        ),
         personal_custom_alerts=sanitized_alerts,
     )
     session.add(dl)
@@ -840,7 +853,10 @@ def update_deadline(
             else []
         )
     if "reminder_offsets_days" in updates and updates["reminder_offsets_days"] is not None:
-        dl.reminder_offsets_days = updates["reminder_offsets_days"]
+        dl.reminder_offsets_days = sorted(
+            {int(x) for x in updates["reminder_offsets_days"] if 0 <= int(x) <= 365},
+            reverse=True,
+        )
     if "personal_custom_alerts" in updates and updates["personal_custom_alerts"] is not None:
         other_alerts = [
             a
@@ -997,7 +1013,10 @@ def create_schedule(
             if payload.notify_target_type == NotifyTargetType.CUSTOM_USERS
             else []
         ),
-        reminder_offsets_minutes=payload.reminder_offsets_minutes,
+        reminder_offsets_minutes=sorted(
+            {int(x) for x in payload.reminder_offsets_minutes if 0 <= int(x) <= 43200},
+            reverse=True,
+        ),
         is_completed=False,
     )
     session.add(sched)
@@ -1086,7 +1105,10 @@ def update_schedule(
             else []
         )
     if "reminder_offsets_minutes" in updates and updates["reminder_offsets_minutes"] is not None:
-        sched.reminder_offsets_minutes = updates["reminder_offsets_minutes"]
+        sched.reminder_offsets_minutes = sorted(
+            {int(x) for x in updates["reminder_offsets_minutes"] if 0 <= int(x) <= 43200},
+            reverse=True,
+        )
     if "is_completed" in updates and updates["is_completed"] is not None:
         sched.is_completed = bool(updates["is_completed"])
 

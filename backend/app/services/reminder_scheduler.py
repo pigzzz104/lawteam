@@ -36,6 +36,34 @@ DEFAULT_DEADLINE_NOTIFY_HOUR = 9
 MAX_DELIVERY_RETRIES = 3
 
 
+def _parse_notify_hhmm(raw: Optional[str]) -> tuple[int, int]:
+    """Parse HH:MM string into (hour, minute), falling back to 09:00."""
+    text = (raw or "").strip()
+    if len(text) == 5 and text[2] == ":":
+        hh_s, mm_s = text[:2], text[3:]
+        if hh_s.isdigit() and mm_s.isdigit():
+            hh, mm = int(hh_s), int(mm_s)
+            if 0 <= hh <= 23 and 0 <= mm <= 59:
+                return hh, mm
+    return DEFAULT_DEADLINE_NOTIFY_HOUR, 0
+
+
+def _format_schedule_offset_label(offset_min: int) -> str:
+    """Format schedule reminder offset in minutes accurately with days/hours/minutes."""
+    if offset_min <= 0:
+        return "开始时准点提醒"
+    days, rem = divmod(offset_min, 1440)
+    hours, mins = divmod(rem, 60)
+    parts: list[str] = []
+    if days:
+        parts.append(f"{days} 天")
+    if hours:
+        parts.append(f"{hours} 小时")
+    if mins:
+        parts.append(f"{mins} 分钟")
+    return "提前 " + " ".join(parts)
+
+
 @dataclass
 class ReminderSweepSummary:
     evaluated_at: datetime
@@ -356,48 +384,58 @@ def _evaluate_deadlines(
         active_recipient_ids = [uid for uid in recipient_ids if uid in users_by_id]
         base_url = settings.frontend_base_url.rstrip("/")
 
-        # 1) Rule-based day offsets
+        # 1) Rule-based day offsets (grouped by each recipient's preferred HH:MM notify time)
         offsets = sorted({int(x) for x in (dl.reminder_offsets_days or [])}, reverse=True)
+        recipients_by_hhmm: dict[tuple[int, int], list[int]] = {}
+        for uid in active_recipient_ids:
+            hhmm = _parse_notify_hhmm(getattr(users_by_id[uid], "deadline_notify_time", None))
+            recipients_by_hhmm.setdefault(hhmm, []).append(uid)
+
         for offset in offsets:
             if days_remaining != offset:
                 continue
             fire_date_sh = dl.due_date - timedelta(days=offset)
-            trigger_sh = datetime.combine(
-                fire_date_sh,
-                time(hour=DEFAULT_DEADLINE_NOTIFY_HOUR, minute=0),
-                tzinfo=SHANGHAI_TZ,
-            )
-            if now_sh < trigger_sh:
-                continue
+            for (notify_h, notify_m), group_uids in recipients_by_hhmm.items():
+                trigger_sh = datetime.combine(
+                    fire_date_sh,
+                    time(hour=notify_h, minute=notify_m),
+                    tzinfo=SHANGHAI_TZ,
+                )
+                if now_sh < trigger_sh:
+                    continue
 
-            title = f"【LawTeam 期限提醒】{dl.title}"
-            case_no = f"（{case.case_number}）" if case.case_number else ""
-            remaining_text = "今天到期" if days_remaining == 0 else f"剩余 {days_remaining} 天"
-            risk_label = RISK_LEVEL_LABELS.get(dl.risk_level, "重要")
-            markdown_body = (
-                f"- **案件**：{case.case_title}{case_no}\n"
-                f"- **事项**：{dl.title}（{risk_label}）\n"
-                f"- **到期日**：{dl.due_date.isoformat()}（{remaining_text}）\n"
-                f"- **依据**：{dl.legal_basis or '自定义/程序规则'}"
-            )
-
-            _deliver_with_idempotency(
-                session=session,
-                idempotency_key=f"deadline:{dl.id}:offset:{offset}:{dl.due_date.isoformat()}",
-                source_type="deadline",
-                source_id=dl.id,
-                recipient_ids=active_recipient_ids,
-                scheduled_at_utc=trigger_sh.astimezone(timezone.utc),
-                is_completed_skip=dl.is_completed,
-                title=title,
-                markdown_body=markdown_body,
-                users_by_id=users_by_id,
-                summary=summary,
-                settings=settings,
-                http_client=http_client,
-                textcard_url=f"{base_url}/cases/{dl.case_id}",
-                now_utc=now_utc,
-            )
+                title = f"【LawTeam 期限提醒】{dl.title}"
+                case_no = f"（{case.case_number}）" if case.case_number else ""
+                remaining_text = "今天到期" if days_remaining == 0 else f"剩余 {days_remaining} 天"
+                risk_label = RISK_LEVEL_LABELS.get(dl.risk_level, "重要")
+                markdown_body = (
+                    f"- **案件**：{case.case_title}{case_no}\n"
+                    f"- **事项**：{dl.title}（{risk_label}）\n"
+                    f"- **到期日**：{dl.due_date.isoformat()}（{remaining_text}）\n"
+                    f"- **依据**：{dl.legal_basis or '自定义/程序规则'}"
+                )
+                time_suffix = (
+                    ""
+                    if (notify_h, notify_m) == (DEFAULT_DEADLINE_NOTIFY_HOUR, 0)
+                    else f":{notify_h:02d}{notify_m:02d}"
+                )
+                _deliver_with_idempotency(
+                    session=session,
+                    idempotency_key=f"deadline:{dl.id}:offset:{offset}:{dl.due_date.isoformat()}{time_suffix}",
+                    source_type="deadline",
+                    source_id=dl.id,
+                    recipient_ids=group_uids,
+                    scheduled_at_utc=trigger_sh.astimezone(timezone.utc),
+                    is_completed_skip=dl.is_completed,
+                    title=title,
+                    markdown_body=markdown_body,
+                    users_by_id=users_by_id,
+                    summary=summary,
+                    settings=settings,
+                    http_client=http_client,
+                    textcard_url=f"{base_url}/cases/{dl.case_id}",
+                    now_utc=now_utc,
+                )
 
         # 1.5) Per-user default deadline offset preferences (beyond rule defaults)
         rule_offset_set = set(offsets)
@@ -405,6 +443,7 @@ def _evaluate_deadlines(
             user_pref = users_by_id.get(uid)
             if user_pref is None:
                 continue
+            pref_h, pref_m = _parse_notify_hhmm(getattr(user_pref, "deadline_notify_time", None))
             extra_offsets = sorted(
                 {int(x) for x in (user_pref.default_deadline_offsets_days or [])} - rule_offset_set,
                 reverse=True,
@@ -415,7 +454,7 @@ def _evaluate_deadlines(
                 fire_date_sh = dl.due_date - timedelta(days=extra_offset)
                 trigger_sh = datetime.combine(
                     fire_date_sh,
-                    time(hour=DEFAULT_DEADLINE_NOTIFY_HOUR, minute=0),
+                    time(hour=pref_h, minute=pref_m),
                     tzinfo=SHANGHAI_TZ,
                 )
                 if now_sh < trigger_sh:
@@ -533,19 +572,12 @@ def _evaluate_schedules(
             for offset_min in offsets
             if now_utc >= (start_utc - timedelta(minutes=offset_min))
         ]
-        if not passed_offsets:
-            continue
         # Only fire the most urgent (smallest) passed offset to prevent burst notifications
-        for offset_min in [passed_offsets[-1]]:
+        if passed_offsets:
+            offset_min = passed_offsets[-1]
             fire_utc = start_utc - timedelta(minutes=offset_min)
-
             case_line = f"- **关联案件**：{case.case_title}\n" if case is not None else ""
-            if offset_min >= 1440:
-                lead_desc = f"提前 {offset_min // 1440} 天"
-            elif offset_min >= 60:
-                lead_desc = f"提前 {offset_min // 60} 小时"
-            else:
-                lead_desc = f"提前 {offset_min} 分钟"
+            lead_desc = _format_schedule_offset_label(offset_min)
             markdown_body = (
                 f"{case_line}"
                 f"- **日程类别**：{sched.category}\n"
@@ -589,12 +621,7 @@ def _evaluate_schedules(
             if not passed_extra:
                 continue
             extra_min = passed_extra[-1]
-            if extra_min >= 1440:
-                lead_desc = f"提前 {extra_min // 1440} 天"
-            elif extra_min >= 60:
-                lead_desc = f"提前 {extra_min // 60} 小时"
-            else:
-                lead_desc = f"提前 {extra_min} 分钟"
+            lead_desc = _format_schedule_offset_label(extra_min)
             case_line = f"- **关联案件**：{case.case_title}\n" if case is not None else ""
             base_url = settings.frontend_base_url.rstrip("/")
             sched_url = (

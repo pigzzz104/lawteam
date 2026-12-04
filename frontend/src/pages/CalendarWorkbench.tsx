@@ -34,10 +34,12 @@ import {
   MdCheckbox,
   MdSegmentedButton,
   MdSelect,
+  ReminderOffsetsEditor,
 } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
 import {
   CASE_CATEGORY_META,
+  DEFAULT_SCHEDULE_OFFSETS_MINUTES,
   HOLIDAY_ROLL_LABELS,
   NOTIFY_TARGET_LABELS,
   RISK_LEVEL_DEADLINE_PRESETS,
@@ -45,6 +47,8 @@ import {
   SCHEDULE_CATEGORY_LABELS,
   copyTextSafely,
   diffShanghaiDays,
+  formatDeadlineOffsetsSummary,
+  formatScheduleOffsetsSummary,
   formatShanghaiDateTime,
   formatShanghaiTimeRange,
   getDeadlineCountdownMeta,
@@ -162,8 +166,24 @@ export function CalendarWorkbench() {
   const [newDueDate, setNewDueDate] = useState(todayShanghaiIso());
   const [newRiskLevel, setNewRiskLevel] = useState<RiskLevel>("normal");
   const [newDlOffsets, setNewDlOffsets] = useState<number[]>(RISK_LEVEL_DEADLINE_PRESETS.high.offsets);
+  const [newSchedOffsets, setNewSchedOffsets] = useState<number[]>(DEFAULT_SCHEDULE_OFFSETS_MINUTES);
+  const [customizeCreateReminders, setCustomizeCreateReminders] = useState(false);
   const [newLegalBasis, setNewLegalBasis] = useState("");
   const [newApplyRoll, setNewApplyRoll] = useState(true);
+
+  const defaultDeadlineOffsetsForRisk = (risk: RiskLevel): number[] => {
+    const userDefaults = user?.default_deadline_offsets_days;
+    return userDefaults && userDefaults.length > 0
+      ? [...userDefaults]
+      : [...RISK_LEVEL_DEADLINE_PRESETS[risk].offsets];
+  };
+
+  const defaultScheduleOffsets = (): number[] => {
+    const userDefaults = user?.default_schedule_offsets_minutes;
+    return userDefaults && userDefaults.length > 0
+      ? [...userDefaults]
+      : [...DEFAULT_SCHEDULE_OFFSETS_MINUTES];
+  };
 
   const calendarQuery = useQuery({
     queryKey: [
@@ -521,6 +541,9 @@ export function CalendarWorkbench() {
           start: updated.due_date,
           end: updated.due_date,
           is_manual_override: updated.is_manual_override,
+          notify_target_type: updated.notify_target_type,
+          custom_notify_user_ids: updated.custom_notify_user_ids,
+          reminder_offsets_days: updated.reminder_offsets_days,
         });
       }
     },
@@ -556,9 +579,16 @@ export function CalendarWorkbench() {
     onSuccess: (updated) => {
       invalidateAllCalendar();
       setErrorMsg(null);
-      setActionMsg("日程状态已更新");
+      setActionMsg("日程已更新");
       if (selectedEvent) {
-        setSelectedEvent({ ...selectedEvent, is_completed: updated.is_completed });
+        setSelectedEvent({
+          ...selectedEvent,
+          is_completed: updated.is_completed,
+          risk_level: updated.risk_level,
+          notify_target_type: updated.notify_target_type,
+          custom_notify_user_ids: updated.custom_notify_user_ids,
+          reminder_offsets_minutes: updated.reminder_offsets_minutes,
+        });
       }
     },
     onError: (err: Error) => {
@@ -601,6 +631,7 @@ export function CalendarWorkbench() {
           end_time: endIso,
           location: newLocation.trim() || null,
           risk_level: newRiskLevel,
+          reminder_offsets_minutes: newSchedOffsets,
         });
       }
       if (!newCaseId) {
@@ -687,7 +718,9 @@ export function CalendarWorkbench() {
     setNewLocation("");
     setNewDueDate(targetDate);
     setNewRiskLevel("normal");
-    setNewDlOffsets(RISK_LEVEL_DEADLINE_PRESETS.high.offsets);
+    setNewDlOffsets(defaultDeadlineOffsetsForRisk("high"));
+    setNewSchedOffsets(defaultScheduleOffsets());
+    setCustomizeCreateReminders(false);
     setNewLegalBasis("");
     setNewApplyRoll(true);
     setCreateError(null);
@@ -1093,6 +1126,81 @@ export function CalendarWorkbench() {
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>删除此日程</span>
                       </button>
+
+                      <div className="pt-1">
+                        <details className="lt-disclosure">
+                          <summary>
+                            <span>提醒设置</span>
+                            <span className="flex items-center gap-1.5 text-xs font-normal text-[var(--md-sys-color-on-surface-variant)]">
+                              <span className="truncate max-w-[10.5rem]">
+                                {formatScheduleOffsetsSummary(
+                                  selectedEvent.reminder_offsets_minutes ?? []
+                                )}
+                              </span>
+                              <ChevronDown className="h-4 w-4 shrink-0 lt-disclosure-chevron" aria-hidden="true" />
+                            </span>
+                          </summary>
+                          <div className="lt-disclosure-body space-y-3">
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                                  本条日程提前提醒
+                                </span>
+                                <Link
+                                  to="/settings?tab=offsets"
+                                  className="text-xs font-medium text-[var(--md-sys-color-primary)] hover:underline"
+                                >
+                                  全局默认 →
+                                </Link>
+                              </div>
+                              <ReminderOffsetsEditor
+                                mode="minutes"
+                                compact
+                                disabled={updateScheduleMut.isPending}
+                                value={selectedEvent.reminder_offsets_minutes ?? []}
+                                onChange={(next) =>
+                                  updateScheduleMut.mutate({
+                                    scheduleId: selectedEvent.record_id,
+                                    payload: { reminder_offsets_minutes: next },
+                                  })
+                                }
+                              />
+                            </div>
+
+                            {selectedEvent.case_id && (
+                              <div className="space-y-1.5 border-t border-border/60 pt-3">
+                                <label
+                                  htmlFor="sched-notify-type"
+                                  className="block text-xs text-[var(--md-sys-color-on-surface-variant)]"
+                                >
+                                  接收范围
+                                </label>
+                                <MdSelect
+                                  id="sched-notify-type"
+                                  disabled={updateScheduleMut.isPending}
+                                  value={selectedEvent.notify_target_type ?? "case_team"}
+                                  onChange={(e) => {
+                                    const val = e.target.value as NotifyTargetType;
+                                    updateScheduleMut.mutate({
+                                      scheduleId: selectedEvent.record_id,
+                                      payload: { notify_target_type: val },
+                                    });
+                                  }}
+                                  className="py-1.5"
+                                >
+                                  {(Object.keys(NOTIFY_TARGET_LABELS) as NotifyTargetType[]).map(
+                                    (k) => (
+                                      <option key={k} value={k}>
+                                        {NOTIFY_TARGET_LABELS[k]}
+                                      </option>
+                                    )
+                                  )}
+                                </MdSelect>
+                              </div>
+                            )}
+                          </div>
+                        </details>
+                      </div>
                     </div>
                   )}
 
@@ -1288,6 +1396,37 @@ export function CalendarWorkbench() {
                             />
                           </div>
 
+                          <div className="space-y-1.5 border-t border-border/60 pt-3">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                                本条期限提前提醒
+                              </span>
+                              <Link
+                                to="/settings?tab=offsets"
+                                className="text-xs font-medium text-[var(--md-sys-color-primary)] hover:underline"
+                              >
+                                全局默认 →
+                              </Link>
+                            </div>
+                            <ReminderOffsetsEditor
+                              mode="days"
+                              compact
+                              disabled={updateDeadlineMut.isPending}
+                              notifyTime={user?.deadline_notify_time || "09:00"}
+                              value={
+                                activeDeadline?.reminder_offsets_days ??
+                                selectedEvent.reminder_offsets_days ??
+                                []
+                              }
+                              onChange={(next) =>
+                                updateDeadlineMut.mutate({
+                                  deadlineId: selectedEvent.record_id,
+                                  payload: { reminder_offsets_days: next },
+                                })
+                              }
+                            />
+                          </div>
+
                           <form
                             onSubmit={(e) => {
                               e.preventDefault();
@@ -1299,9 +1438,44 @@ export function CalendarWorkbench() {
                             }}
                             className="space-y-2 border-t border-border/60 pt-3"
                           >
-                            <label htmlFor="personal-alert-dt" className="block text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                              个人定点提醒
-                            </label>
+                            <div className="flex items-center justify-between gap-2">
+                              <label htmlFor="personal-alert-dt" className="block text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                                个人定点闹钟
+                              </label>
+                              {selectedEvent.due_date && (
+                                <div className="flex items-center gap-1">
+                                  {(() => {
+                                    const base = new Date(`${selectedEvent.due_date}T00:00:00+08:00`);
+                                    const prevDay = new Date(base.getTime() - 86_400_000)
+                                      .toISOString()
+                                      .slice(0, 10);
+                                    const prefClock = user?.deadline_notify_time || "09:00";
+                                    return (
+                                      <>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setPersonalAlertAt(`${prevDay}T${prefClock}`)
+                                          }
+                                          className="lt-chip py-0.5 text-[11px]"
+                                        >
+                                          前1天 {prefClock}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setPersonalAlertAt(`${selectedEvent.due_date}T08:30`)
+                                          }
+                                          className="lt-chip py-0.5 text-[11px]"
+                                        >
+                                          当天 08:30
+                                        </button>
+                                      </>
+                                    );
+                                  })()}
+                                </div>
+                              )}
+                            </div>
                             <div className="flex gap-1.5">
                               <input
                                 id="personal-alert-dt"
@@ -1452,14 +1626,16 @@ export function CalendarWorkbench() {
             value={createKind}
             onChange={(next) => {
               setCreateKind(next);
+              setCustomizeCreateReminders(false);
               if (next === "deadline") {
                 setNewRiskLevel("high");
-                setNewDlOffsets(RISK_LEVEL_DEADLINE_PRESETS.high.offsets);
+                setNewDlOffsets(defaultDeadlineOffsetsForRisk("high"));
                 if (!newCaseId && casesQuery.data?.[0]) {
                   setNewCaseId(String(casesQuery.data[0].id));
                 }
               } else {
                 setNewRiskLevel("normal");
+                setNewSchedOffsets(defaultScheduleOffsets());
               }
             }}
             ariaLabel="新建事项类型"
@@ -1499,9 +1675,8 @@ export function CalendarWorkbench() {
                 value={newRiskLevel}
                 onChange={(nextRisk) => {
                   setNewRiskLevel(nextRisk);
-                  if (createKind === "deadline") {
-                    const preset = RISK_LEVEL_DEADLINE_PRESETS[nextRisk];
-                    setNewDlOffsets(preset.offsets);
+                  if (createKind === "deadline" && !customizeCreateReminders) {
+                    setNewDlOffsets(defaultDeadlineOffsetsForRisk(nextRisk));
                   }
                 }}
                 fullWidth
@@ -1615,30 +1790,6 @@ export function CalendarWorkbench() {
                   />
                 </div>
               </div>
-              <div className="space-y-1.5">
-                <span className="block text-xs font-semibold">提前提醒</span>
-                <div className="flex flex-wrap gap-1.5">
-                  {[7, 3, 1, 0].map((day) => {
-                    const selected = newDlOffsets.includes(day);
-                    return (
-                      <button
-                        key={day}
-                        type="button"
-                        aria-pressed={selected}
-                        onClick={() => {
-                          const next = selected
-                            ? newDlOffsets.filter((d) => d !== day)
-                            : [...newDlOffsets, day].sort((a, b) => b - a);
-                          setNewDlOffsets(next);
-                        }}
-                        className={`lt-chip py-1 text-xs ${selected ? "lt-chip-active" : ""}`}
-                      >
-                        {day === 0 ? "到期当天" : `提前 ${day} 天`}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
               <div className="pt-0.5">
                 <MdCheckbox
                   checked={newApplyRoll}
@@ -1648,6 +1799,61 @@ export function CalendarWorkbench() {
               </div>
             </div>
           )}
+
+          {/* Unified Reminder Summary + On-Demand Per-Item Customization */}
+          <div className="rounded-[var(--md-sys-shape-corner-sm)] border border-border/70 bg-[var(--md-sys-color-surface-container-low)] p-3 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs">
+                <span className="font-semibold text-[var(--md-sys-color-on-surface)]">提醒时间</span>
+                <span className="ml-2 text-[var(--md-sys-color-on-surface-variant)]">
+                  {customizeCreateReminders ? "单独定制：" : "沿用默认："}
+                  {createKind === "schedule"
+                    ? formatScheduleOffsetsSummary(newSchedOffsets)
+                    : formatDeadlineOffsetsSummary(
+                        newDlOffsets,
+                        user?.deadline_notify_time || "09:00"
+                      )}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 text-xs">
+                <Link
+                  to="/settings?tab=offsets"
+                  onClick={() => setCreateModalOpen(false)}
+                  className="text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-primary)] hover:underline"
+                >
+                  全局设置
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (customizeCreateReminders) {
+                      setCustomizeCreateReminders(false);
+                      if (createKind === "schedule") {
+                        setNewSchedOffsets(defaultScheduleOffsets());
+                      } else {
+                        setNewDlOffsets(defaultDeadlineOffsetsForRisk(newRiskLevel));
+                      }
+                    } else {
+                      setCustomizeCreateReminders(true);
+                    }
+                  }}
+                  className="font-medium text-[var(--md-sys-color-primary)] hover:underline"
+                >
+                  {customizeCreateReminders ? "恢复默认" : "单独调整"}
+                </button>
+              </div>
+            </div>
+
+            {customizeCreateReminders && (
+              <ReminderOffsetsEditor
+                mode={createKind === "schedule" ? "minutes" : "days"}
+                compact
+                notifyTime={user?.deadline_notify_time || "09:00"}
+                value={createKind === "schedule" ? newSchedOffsets : newDlOffsets}
+                onChange={createKind === "schedule" ? setNewSchedOffsets : setNewDlOffsets}
+              />
+            )}
+          </div>
 
           <div className="flex justify-end gap-2 pt-3 border-t border-border/50">
             <button type="button" onClick={() => setCreateModalOpen(false)} className="lt-btn-text">
