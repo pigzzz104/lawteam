@@ -623,6 +623,7 @@ export function CaseDetail() {
       queryClient.invalidateQueries({ queryKey: ["cases"] });
       queryClient.invalidateQueries({ queryKey: ["calendar"] });
       queryClient.invalidateQueries({ queryKey: ["inbox"] });
+      queryClient.invalidateQueries({ queryKey: ["reminder-deliveries"] });
       navigate("/cases", { replace: true });
     },
     onError: (err: Error) => {

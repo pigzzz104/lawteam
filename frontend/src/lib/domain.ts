@@ -195,10 +195,10 @@ export const NOTIFY_CHANNEL_META: Record<
   wxpusher: {
     label: "WxPusher",
     shortLabel: "WxPusher",
-    badge: "个人微信",
+    badge: "客户端推送",
     targetLabel: "WxPusher SPT",
     targetPlaceholder: "如 SPT_xxxxxxxx",
-    hint: "扫码获取个人极简推送令牌 SPT",
+    hint: "需下载 WxPusher 客户端接收，扫码获取 SPT",
     notes: {
       title: "WxPusher 极简推送说明",
       qrCode: {
@@ -207,9 +207,9 @@ export const NOTIFY_CHANNEL_META: Record<
         caption: "扫码直接获取您的个人 SPT（免注册、免建应用）",
       },
       items: [
+        "需下载客户端接收：WxPusher 微信公众号已无法直接推送消息，请下载安装 WxPusher 客户端（支持 iOS / Android / 鸿蒙 / 桌面端，官网：wxpusher.zjiecode.com/download/）并登录后接收提醒。",
         "两步完成接入：扫描上方二维码获取以 SPT_ 开头的极简推送令牌，填入右侧输入框保存即可使用，无需注册后台或创建应用。",
         "安全提醒：请勿泄漏您的 SPT，SPT 泄漏后任意用户都可以直接向您发送推送消息。",
-        "接收方式：推荐安装 WxPusher 客户端（支持 iOS / Android / 鸿蒙 / 桌面端系统级提醒）；如在微信内接收，请将服务号开启「置顶公众号」并关闭「消息免打扰」防止被折叠。",
         "限制说明：历史消息保留 7 天，单条正文上限 40,000 字，接口默认限流约每 10 秒 20 次。",
       ],
     },

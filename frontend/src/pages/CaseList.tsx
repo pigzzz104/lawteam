@@ -185,6 +185,7 @@ export function CaseList() {
     queryClient.invalidateQueries({ queryKey: ["cases"] });
     queryClient.invalidateQueries({ queryKey: ["calendar"] });
     queryClient.invalidateQueries({ queryKey: ["inbox"] });
+    queryClient.invalidateQueries({ queryKey: ["reminder-deliveries"] });
   };
 
   const deleteCaseMut = useMutation({

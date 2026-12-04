@@ -347,6 +347,12 @@ def _delete_cases_cascade(
     deadline_ids = [d.id for d in deadlines if d.id is not None]
     schedules = list(session.exec(select(ScheduleItem).where(col(ScheduleItem.case_id).in_(case_ids))).all())
     schedule_ids = [s.id for s in schedules if s.id is not None]
+    triages = list(
+        session.exec(
+            select(InboxTriageItem).where(col(InboxTriageItem.matched_case_id).in_(case_ids))
+        ).all()
+    )
+    triage_ids = [t.id for t in triages if t.id is not None]
 
     if deadline_ids:
         for delivery in session.exec(
@@ -362,6 +368,15 @@ def _delete_cases_cascade(
             select(ReminderDelivery).where(
                 ReminderDelivery.source_type == "schedule",
                 col(ReminderDelivery.source_id).in_(schedule_ids),
+            )
+        ).all():
+            session.delete(delivery)
+
+    if triage_ids:
+        for delivery in session.exec(
+            select(ReminderDelivery).where(
+                ReminderDelivery.source_type == "triage_alert",
+                col(ReminderDelivery.source_id).in_(triage_ids),
             )
         ).all():
             session.delete(delivery)
@@ -382,9 +397,7 @@ def _delete_cases_cascade(
     for member in session.exec(select(CaseMember).where(col(CaseMember.case_id).in_(case_ids))).all():
         session.delete(member)
 
-    for triage in session.exec(
-        select(InboxTriageItem).where(col(InboxTriageItem.matched_case_id).in_(case_ids))
-    ).all():
+    for triage in triages:
         triage.matched_case_id = None
         session.add(triage)
 

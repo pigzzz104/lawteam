@@ -23,6 +23,7 @@ from app.models.entities import (
     ReminderDelivery,
     ScheduleItem,
     SystemRole,
+    TriageStatus,
     User,
 )
 from app.services.reminder_scheduler import evaluate_due_reminders
@@ -176,6 +177,8 @@ def list_reminder_deliveries(
             elif row.source_type == "triage_alert":
                 tr = triage_map.get(row.source_id)
                 if tr is None:
+                    continue
+                if tr.status == TriageStatus.CONFIRMED and tr.matched_case_id is None:
                     continue
                 if tr.matched_case_id in private_other_cases:
                     continue

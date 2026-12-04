@@ -382,6 +382,48 @@ def test_delete_case_single_and_rbac_cascade(client: TestClient, isolated_cases_
         )
         assert up_resp.status_code == 201, up_resp.text
 
+        # Seed deadline, schedule, and triage_alert ReminderDelivery rows linked to this case
+        from datetime import datetime, timezone
+        from app.models.entities import InboxTriageItem, ReminderDelivery, TriageStatus
+
+        dl_id = ev_resp.json()["derived_deadlines"][0]["id"]
+        sched_id = sched_resp.json()["id"]
+        triage_id: int | None = None
+        delivery_ids: list[int] = []
+        with Session(engine) as s:
+            tr = InboxTriageItem(
+                owner_user_id=by_name["lead_lawyer"],
+                matched_case_id=team_id,
+                item_type="judicial_stage_and_doc",
+                status=TriageStatus.CONFIRMED,
+                extracted_payload={"doc_title_hint": "待删案件传票"},
+            )
+            s.add(tr)
+            s.flush()
+            assert tr.id is not None
+            triage_id = tr.id
+            now_utc = datetime.now(timezone.utc)
+            for stype, sid in (
+                ("deadline", dl_id),
+                ("schedule", sched_id),
+                ("triage_alert", triage_id),
+            ):
+                rd = ReminderDelivery(
+                    idempotency_key=f"del_case_test:{team_id}:{stype}:{sid}",
+                    source_type=stype,
+                    source_id=sid,
+                    recipient_user_ids=[by_name["lead_lawyer"]],
+                    sent_user_ids=[by_name["lead_lawyer"]],
+                    scheduled_at=now_utc,
+                    sent_at=now_utc,
+                    status="sent",
+                )
+                s.add(rd)
+                s.flush()
+                assert rd.id is not None
+                delivery_ids.append(rd.id)
+            s.commit()
+
         # Check can_manage flags in list
         asst_list = client.get("/api/cases", headers=assistant_headers).json()
         asst_item = next(c for c in asst_list if c["id"] == team_id)
@@ -396,12 +438,22 @@ def test_delete_case_single_and_rbac_cascade(client: TestClient, isolated_cases_
         # Even ADMIN cannot delete another lawyer's PRIVATE case
         assert client.delete(f"/api/cases/{priv_id}", headers=admin_headers).status_code == 403
 
-        # Lead lawyer deletes TEAM case -> succeeds and removes folder + child rows
+        # Lead lawyer deletes TEAM case -> succeeds and removes folder + child rows + ALL delivery rows
         del_resp = client.delete(f"/api/cases/{team_id}", headers=lawyer_headers)
         assert del_resp.status_code == 200, del_resp.text
         assert del_resp.json()["deleted_id"] == team_id
         assert client.get(f"/api/cases/{team_id}", headers=lawyer_headers).status_code == 404
         assert not team_folder.exists()
+        with Session(engine) as s:
+            remaining = s.exec(
+                select(ReminderDelivery).where(ReminderDelivery.id.in_(delivery_ids))  # type: ignore[union-attr]
+            ).all()
+            assert remaining == []
+            if triage_id is not None:
+                tr_row = s.get(InboxTriageItem, triage_id)
+                if tr_row is not None:
+                    s.delete(tr_row)
+                    s.commit()
     finally:
         _cleanup_case(team_id)
         _cleanup_case(priv_id)
