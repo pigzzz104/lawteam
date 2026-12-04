@@ -126,6 +126,7 @@ export interface CaseListItem {
   client_name: string;
   opponent_name: string | null;
   handling_agency: string | null;
+  judge_or_officer_name: string | null;
   is_foreign_related: boolean;
   custody_status: string | null;
   custody_place: string | null;

@@ -129,6 +129,7 @@ class CaseListItem(BaseModel):
     client_name: str
     opponent_name: Optional[str]
     handling_agency: Optional[str]
+    judge_or_officer_name: Optional[str] = None
     is_foreign_related: bool
     custody_status: Optional[str]
     custody_place: Optional[str]
@@ -280,6 +281,7 @@ def list_cases(
                 client_name=c.client_name,
                 opponent_name=c.opponent_name,
                 handling_agency=c.handling_agency,
+                judge_or_officer_name=c.judge_or_officer_name,
                 is_foreign_related=c.is_foreign_related,
                 custody_status=c.custody_status,
                 custody_place=c.custody_place,

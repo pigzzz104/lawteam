@@ -44,6 +44,7 @@ from app.services.sms_normalizer import compute_sms_hashes, NormalizedSmsPayload
 from app.services.sms_parser import CaseMatchResult, match_case_with_confidence
 from app.services.triage_archiver import (
     apply_triage_to_case,
+    extract_judge_info_from_payload,
     mark_triage_ignored,
     reopen_triage_item,
 )
@@ -578,6 +579,9 @@ def confirm_triage_item(
             )
             new_case_folder_to_create = folder_rel_path
 
+            extracted_judge, extracted_phone = extract_judge_info_from_payload(
+                item.extracted_payload
+            )
             target_case = Case(
                 case_title=cc.case_title.strip(),
                 case_number=cc.case_number.strip() if cc.case_number else None,
@@ -589,6 +593,8 @@ def confirm_triage_item(
                 owner_id=current_user.id,
                 client_name=cc.client_name.strip(),
                 handling_agency=cc.handling_agency,
+                judge_or_officer_name=extracted_judge,
+                judge_or_officer_phone=extracted_phone,
                 crime_type=resolved_crime_type,
                 charge_name=resolved_charge_name,
                 folder_rel_path=folder_rel_path,

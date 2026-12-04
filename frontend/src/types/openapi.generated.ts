@@ -1474,6 +1474,8 @@ export interface components {
             is_archived: boolean;
             /** Is Foreign Related */
             is_foreign_related: boolean;
+            /** Judge Or Officer Name */
+            judge_or_officer_name?: string | null;
             /** Members */
             members: components["schemas"]["CaseMemberRead"][];
             /** Next Deadline Date */

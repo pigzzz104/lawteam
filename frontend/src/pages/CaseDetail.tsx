@@ -741,7 +741,14 @@ export function CaseDetail() {
     { key: "audit", label: "操作日志" },
   ];
 
-  const currentStageIndex = stageChoices.indexOf(c.current_stage);
+  const stepperStages =
+    stageChoices.length > 0
+      ? stageChoices.includes(c.current_stage)
+        ? stageChoices
+        : [...stageChoices, c.current_stage]
+      : [];
+  const showStageStepper = stepperStages.length > 1;
+  const currentStageIndex = stepperStages.indexOf(c.current_stage);
   const nextDeadline = openDeadlines[0] ?? null;
   const nextDeadlineCountdown = nextDeadline
     ? getDeadlineCountdownMeta(nextDeadline.due_date, nextDeadline.is_completed)
@@ -771,22 +778,24 @@ export function CaseDetail() {
         title={c.case_title}
         actions={
           <>
-            <MdSelect
-              id="case-stage-select"
-              aria-label="当前阶段"
-              value={c.current_stage}
-              onChange={(e) => updateCaseMut.mutate({ current_stage: e.target.value })}
-              className="py-1.5 text-sm font-medium rounded-full"
-            >
-              {!stageChoices.includes(c.current_stage) && (
-                <option value={c.current_stage}>{c.current_stage}</option>
-              )}
-              {stageChoices.map((sg) => (
-                <option key={sg} value={sg}>
-                  {sg}
-                </option>
-              ))}
-            </MdSelect>
+            {!showStageStepper && (
+              <MdSelect
+                id="case-stage-select"
+                aria-label="当前阶段"
+                value={c.current_stage}
+                onChange={(e) => updateCaseMut.mutate({ current_stage: e.target.value })}
+                className="py-1.5 text-sm font-medium rounded-full"
+              >
+                {!stageChoices.includes(c.current_stage) && (
+                  <option value={c.current_stage}>{c.current_stage}</option>
+                )}
+                {stageChoices.map((sg) => (
+                  <option key={sg} value={sg}>
+                    {sg}
+                  </option>
+                ))}
+              </MdSelect>
+            )}
 
             <button type="button" onClick={openEditCaseModal} className="lt-btn-secondary">
               <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -848,7 +857,7 @@ export function CaseDetail() {
           {(c.is_foreign_related ||
             (c.case_category === "criminal" && c.charge_name) ||
             c.custody_status ||
-            detail.stale_warning ||
+            (!showStageStepper && detail.stale_warning) ||
             c.is_archived) && (
             <div className="flex flex-wrap items-center gap-2">
               {c.is_archived && (
@@ -868,7 +877,7 @@ export function CaseDetail() {
                 </span>
               )}
               <CustodyBadge status={c.custody_status} place={c.custody_place} />
-              {detail.stale_warning && (
+              {!showStageStepper && detail.stale_warning && (
                 <span className="inline-flex items-center gap-1 rounded-full border border-[var(--md-sys-color-warning-outline)] bg-[var(--md-sys-color-warning-container)] px-2.5 py-0.5 text-xs font-semibold text-[var(--md-sys-color-on-warning-container)] tabular-nums">
                   <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                   停留 {detail.stage_days_elapsed} 天
@@ -878,13 +887,13 @@ export function CaseDetail() {
           )}
         </div>
 
-        {/* Visual Stage Progress Stepper */}
-        {stageChoices.length > 1 && (
+        {/* Single Unified Stage Progress Stepper */}
+        {showStageStepper && (
           <nav
             aria-label="案件程序阶段进度"
             className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]"
           >
-            {stageChoices.map((sg, idx) => {
+            {stepperStages.map((sg, idx) => {
               const isCurrent = sg === c.current_stage;
               const isPast = currentStageIndex >= 0 && idx < currentStageIndex;
               return (
@@ -901,21 +910,30 @@ export function CaseDetail() {
                     }
                     className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs transition-colors ${
                       isCurrent
-                        ? "bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-semibold shadow-sm"
+                        ? detail.stale_warning
+                          ? "border border-[var(--md-sys-color-warning-outline)] bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)] font-semibold shadow-sm"
+                          : "bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-semibold shadow-sm"
                         : isPast
                           ? "bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-medium hover:bg-[#cdddf8]"
                           : "bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface-variant)] border border-[var(--md-sys-color-outline-variant)] hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-on-surface)]"
                     }`}
                   >
                     {isPast && <Check className="h-3 w-3 shrink-0" aria-hidden="true" />}
+                    {isCurrent && detail.stale_warning && (
+                      <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    )}
                     <span>{sg}</span>
                     {isCurrent && (
-                      <span className="rounded-full bg-white/20 px-1.5 py-0 text-[10.5px] font-medium tabular-nums">
+                      <span
+                        className={`rounded-full px-1.5 py-0 text-[10.5px] font-medium tabular-nums ${
+                          detail.stale_warning ? "bg-black/10" : "bg-white/20"
+                        }`}
+                      >
                         {detail.stage_days_elapsed}天
                       </span>
                     )}
                   </button>
-                  {idx < stageChoices.length - 1 && (
+                  {idx < stepperStages.length - 1 && (
                     <span
                       aria-hidden="true"
                       className={`h-[1.5px] w-3.5 rounded-full ${
@@ -931,7 +949,7 @@ export function CaseDetail() {
           </nav>
         )}
 
-        <dl className="grid grid-cols-2 lg:grid-cols-4 gap-4 border-t border-border/60 pt-4 text-sm">
+        <dl className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 border-t border-border/60 pt-4 text-sm">
           <div>
             <dt className="text-xs text-[var(--md-sys-color-on-surface-variant)]">委托人</dt>
             <dd className="mt-0.5 font-semibold">
@@ -943,12 +961,16 @@ export function CaseDetail() {
             <dd className="mt-0.5 font-medium">{c.opponent_name || "—"}</dd>
           </div>
           <div>
-            <dt className="text-xs text-[var(--md-sys-color-on-surface-variant)]">承办机关与法官</dt>
+            <dt className="text-xs text-[var(--md-sys-color-on-surface-variant)]">承办机关</dt>
+            <dd className="mt-0.5 font-medium">{c.handling_agency || "—"}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-[var(--md-sys-color-on-surface-variant)]">承办法官</dt>
             <dd className="mt-0.5 font-medium">
-              <span>{c.handling_agency || "—"}</span>
-              {(c.judge_or_officer_name || c.judge_or_officer_phone) && (
+              <span>{c.judge_or_officer_name || "—"}</span>
+              {c.judge_or_officer_phone && (
                 <span className="block text-xs text-[var(--md-sys-color-on-surface-variant)] mt-0.5 tabular-nums">
-                  {[c.judge_or_officer_name, c.judge_or_officer_phone].filter(Boolean).join(" · ")}
+                  {c.judge_or_officer_phone}
                 </span>
               )}
             </dd>

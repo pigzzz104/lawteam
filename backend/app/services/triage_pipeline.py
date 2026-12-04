@@ -813,6 +813,8 @@ def _merge_court_pdf_metadata(
             updated["judge_name"] = doc["judge_name"]
         if not updated.get("clerk_name") and doc.get("clerk_name"):
             updated["clerk_name"] = doc["clerk_name"]
+        if not updated.get("judge_phone") and doc.get("judge_phone"):
+            updated["judge_phone"] = doc["judge_phone"]
         if doc.get("authority_specified_days") and not updated.get("authority_specified_days"):
             updated["authority_specified_days"] = doc["authority_specified_days"]
         if doc.get("doc_event_type"):

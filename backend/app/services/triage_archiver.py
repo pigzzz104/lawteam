@@ -133,6 +133,41 @@ def infer_procedure_subtype_from_case_number(
     return None
 
 
+def extract_judge_info_from_payload(
+    payload: dict[str, Any] | None,
+) -> tuple[Optional[str], Optional[str]]:
+    """Extract formatted judge/clerk name and phone from triage extracted_payload."""
+    if not isinstance(payload, dict):
+        return None, None
+
+    judge_name = str(payload.get("judge_name") or "").strip()
+    clerk_name = str(payload.get("clerk_name") or "").strip()
+    judge_phone = str(payload.get("judge_phone") or "").strip()
+
+    parsed_docs = payload.get("parsed_docs")
+    if isinstance(parsed_docs, list):
+        for doc in parsed_docs:
+            if not isinstance(doc, dict):
+                continue
+            if not judge_name and doc.get("judge_name"):
+                judge_name = str(doc["judge_name"]).strip()
+            if not clerk_name and doc.get("clerk_name"):
+                clerk_name = str(doc["clerk_name"]).strip()
+            if not judge_phone and doc.get("judge_phone"):
+                judge_phone = str(doc["judge_phone"]).strip()
+
+    if judge_name and clerk_name:
+        formatted_name: Optional[str] = f"{judge_name}（书记员：{clerk_name}）"
+    elif judge_name:
+        formatted_name = judge_name
+    elif clerk_name:
+        formatted_name = f"书记员：{clerk_name}"
+    else:
+        formatted_name = None
+
+    return formatted_name, (judge_phone or None)
+
+
 def auto_create_case_for_triage(
     session: Session,
     *,
@@ -194,6 +229,7 @@ def auto_create_case_for_triage(
     client_name = client_raw if len(client_raw) >= 2 else "待补充委托人"
     cause_of_action = str(payload.get("cause_of_action") or "").strip()
     agency = str(payload.get("agency") or "").strip() or None
+    judge_name, judge_phone = extract_judge_info_from_payload(payload)
     if client_name != "待补充委托人":
         case_title = client_name
     elif cause_of_action:
@@ -239,6 +275,8 @@ def auto_create_case_for_triage(
             owner_id=owner.id,
             client_name=client_name,
             handling_agency=agency,
+            judge_or_officer_name=judge_name,
+            judge_or_officer_phone=judge_phone,
             crime_type=ALLOWED_CRIME_TYPES[0] if case_cat == CaseCategory.CRIMINAL else None,
             folder_rel_path=folder_rel_path,
             created_at=now,
@@ -444,6 +482,15 @@ def apply_triage_to_case(
             extracted["previous_case_stage"] = previous_stage
             target_case.current_stage = resolved_stage
             target_case.stage_entered_at = now
+        extracted_judge, extracted_phone = extract_judge_info_from_payload(extracted)
+        if not target_case.judge_or_officer_name and extracted_judge:
+            target_case.judge_or_officer_name = extracted_judge
+        if not target_case.judge_or_officer_phone and extracted_phone:
+            target_case.judge_or_officer_phone = extracted_phone
+        if not target_case.handling_agency:
+            extracted_agency = str(extracted.get("agency") or "").strip()
+            if extracted_agency:
+                target_case.handling_agency = extracted_agency
         target_case.updated_at = now
         session.add(target_case)
 

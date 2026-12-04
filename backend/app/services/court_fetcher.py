@@ -72,6 +72,9 @@ _CN_NUM_VALUES = {
 }
 _JUDGE_RE = re.compile(r"(?:审\s*判\s*员|审\s*判\s*长|承办法官)[：:\s]*([\u4e00-\u9fa5](?:[ \t]?[\u4e00-\u9fa5]){1,4})")
 _CLERK_RE = re.compile(r"书\s*记\s*员[：:\s]*([\u4e00-\u9fa5](?:[ \t]?[\u4e00-\u9fa5]){1,4})")
+_CONTACT_PHONE_RE = re.compile(
+    r"(?:联系电话|法官电话|书记员电话|办案电话|电话)[：:\s]*((?:\d{3,4}[-－—]?)?\d{7,8}|1[3-9]\d{9})"
+)
 _SUMMONS_REASON_RE = re.compile(r"传\s*唤\s*事\s*由[：:\s]*([^\r\n]{2,30})")
 _CAUSE_OF_ACTION_RE = re.compile(r"案\s*由[：:\s]*([^\r\n]{2,40})")
 _CAUSE_IN_PROSE_RE = re.compile(r"([\u4e00-\u9fa5]{2,20}纠纷)一案")
@@ -222,6 +225,7 @@ def _extract_court_fields_from_text(
         "authority_specified_days": None,
         "judge_name": None,
         "clerk_name": None,
+        "judge_phone": None,
         "has_text": has_text,
         "is_scanned": is_scanned,
         "ocr_used": ocr_used,
@@ -297,6 +301,10 @@ def _extract_court_fields_from_text(
         m_clerk = _CLERK_RE.search(text)
         if m_clerk:
             doc_info["clerk_name"] = re.sub(r"[ \t]+", "", m_clerk.group(1))
+
+        m_phone = _CONTACT_PHONE_RE.search(text)
+        if m_phone:
+            doc_info["judge_phone"] = m_phone.group(1).replace("－", "-").replace("—", "-")
 
         m_reason = _SUMMONS_REASON_RE.search(text)
         if m_reason:

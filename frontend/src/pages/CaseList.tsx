@@ -302,9 +302,9 @@ export function CaseList() {
                       <span> vs {c.opponent_name}</span>
                     ) : null}
                   </p>
-                  {c.handling_agency && (
+                  {(c.handling_agency || c.judge_or_officer_name) && (
                     <p className="truncate text-xs">
-                      {c.handling_agency}
+                      {[c.handling_agency, c.judge_or_officer_name].filter(Boolean).join(" · ")}
                     </p>
                   )}
                 </div>
