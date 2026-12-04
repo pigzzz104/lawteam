@@ -22,6 +22,7 @@ import { PageHeader } from "@/components/PageHeader";
 import {
   ConfirmDialog,
   MdColorSwatches,
+  MdHelpPopover,
   MdRadioGroup,
   MdSegmentedButton,
   MdSelect,
@@ -417,12 +418,21 @@ export function PersonalSettings() {
             <h2 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">提醒推送</h2>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 items-start">
               <div>
-                <label
-                  htmlFor="settings-notify-channel"
-                  className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]"
-                >
-                  提醒通道
-                </label>
+                <div className="mb-1.5 flex min-h-5 items-center gap-1">
+                  <label
+                    htmlFor="settings-notify-channel"
+                    className="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]"
+                  >
+                    提醒通道
+                  </label>
+                  {channelMeta?.notes && (
+                    <MdHelpPopover
+                      triggerLabel={`${channelMeta.shortLabel} 注意事项`}
+                      title={channelMeta.notes.title}
+                      items={channelMeta.notes.items}
+                    />
+                  )}
+                </div>
                 <MdSelect
                   id="settings-notify-channel"
                   value={notifyChannel}
@@ -437,12 +447,14 @@ export function PersonalSettings() {
               </div>
 
               <div>
-                <label
-                  htmlFor="settings-notify-target"
-                  className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]"
-                >
-                  {channelMeta?.targetLabel || "接收账号/密钥"}
-                </label>
+                <div className="mb-1.5 flex min-h-5 items-center">
+                  <label
+                    htmlFor="settings-notify-target"
+                    className="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]"
+                  >
+                    {channelMeta?.targetLabel || "接收账号/密钥"}
+                  </label>
+                </div>
                 <input
                   id="settings-notify-target"
                   value={notifyChannel === "wecom" ? wecomUserid : notifyTarget}

@@ -173,6 +173,10 @@ export const NOTIFY_CHANNEL_META: Record<
     targetLabel: string;
     targetPlaceholder: string;
     hint: string;
+    notes?: {
+      title: string;
+      items: string[];
+    };
   }
 > = {
   wecom: {
@@ -198,6 +202,15 @@ export const NOTIFY_CHANNEL_META: Record<
     targetLabel: "PushPlus Token",
     targetPlaceholder: "32 位个人 Token",
     hint: "关注 PushPlus 公众号获取 Token",
+    notes: {
+      title: "PushPlus 使用注意事项",
+      items: [
+        "前置条件：需先在 PushPlus 官网完成实名认证，并关注「pushplus 推送加」微信服务号，将 32 位个人 Token 填入右侧。",
+        "避免被微信折叠：在微信中进入「pushplus 推送加」服务号主页 → 点击右上角人像图标 → 右上角「...」→ 开启「置顶公众号」，并确认关闭「消息免打扰」。置顶后消息会脱离「服务号」折叠夹，常驻聊天列表顶部并正常弹窗提醒。",
+        "通知权限检查：若新版微信中「服务号」本身被静音，请同时确认手机系统与微信的通知权限已开启。",
+        "频控限制：实名免费账号 1 分钟最多 5 条、相同内容 1 小时内最多 3 条、微信渠道每日上限 200 条。",
+      ],
+    },
   },
   webhook: {
     label: "自定义 Webhook",

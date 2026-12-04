@@ -4,7 +4,7 @@ import { BellRing, Edit3, Plus, ShieldCheck, Users } from "lucide-react";
 import { remindersApi, usersApi } from "@/api/client";
 import { ModalDialog } from "@/components/ModalDialog";
 import { PageHeader } from "@/components/PageHeader";
-import { MdColorSwatches, MdSelect, MdSwitch } from "@/components/ui";
+import { MdColorSwatches, MdHelpPopover, MdSelect, MdSwitch } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
 import {
   NOTIFY_CHANNEL_META,
@@ -428,9 +428,18 @@ export function TeamAdmin() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label htmlFor="tm-ch" className="block text-xs font-semibold mb-1">
-                默认提醒通道
-              </label>
+              <div className="mb-1 flex min-h-5 items-center gap-1">
+                <label htmlFor="tm-ch" className="block text-xs font-semibold">
+                  默认提醒通道
+                </label>
+                {NOTIFY_CHANNEL_META[notifyChannel]?.notes && (
+                  <MdHelpPopover
+                    triggerLabel={`${NOTIFY_CHANNEL_META[notifyChannel].shortLabel} 注意事项`}
+                    title={NOTIFY_CHANNEL_META[notifyChannel].notes.title}
+                    items={NOTIFY_CHANNEL_META[notifyChannel].notes.items}
+                  />
+                )}
+              </div>
               <MdSelect
                 id="tm-ch"
                 value={notifyChannel}
@@ -444,9 +453,11 @@ export function TeamAdmin() {
               </MdSelect>
             </div>
             <div>
-              <label htmlFor="tm-target" className="block text-xs font-semibold mb-1">
-                {NOTIFY_CHANNEL_META[notifyChannel]?.targetLabel ?? "接收账号/密钥"}
-              </label>
+              <div className="mb-1 flex min-h-5 items-center">
+                <label htmlFor="tm-target" className="block text-xs font-semibold">
+                  {NOTIFY_CHANNEL_META[notifyChannel]?.targetLabel ?? "接收账号/密钥"}
+                </label>
+              </div>
               <input
                 id="tm-target"
                 type="text"
