@@ -91,6 +91,7 @@ interface ReminderOffsetsEditorProps {
   onNotifyTimeChange?: (nextTime: string) => void;
   disabled?: boolean;
   compact?: boolean;
+  layout?: "inline" | "grid" | "stack";
 }
 
 export function ReminderOffsetsEditor({
@@ -101,6 +102,7 @@ export function ReminderOffsetsEditor({
   onNotifyTimeChange,
   disabled = false,
   compact = false,
+  layout = "inline",
 }: ReminderOffsetsEditorProps) {
   const presets = mode === "days" ? DAY_PRESETS : MINUTE_PRESETS;
   const presetValues = new Set(presets.map((p) => p.value));
@@ -238,12 +240,15 @@ export function ReminderOffsetsEditor({
   };
 
   const showEditableTime = mode === "days" && Boolean(onNotifyTimeChange);
-  const textClass = compact ? "text-xs" : "text-sm";
-  const controlClass = compact ? "py-1.5 text-xs" : "text-sm";
-  const presetWidth = compact ? "w-44" : "w-48";
-  const numWidth = compact ? "w-16" : "w-20";
-  const unitWidth = compact ? "w-20" : "w-24";
-  const timeWidth = compact ? "w-28" : "w-32";
+  const fillRow = layout === "grid" || layout === "stack";
+  const textClass = "text-sm";
+  const controlClass = compact ? "py-1.5" : "";
+  const presetWidth = fillRow ? "flex-1 min-w-0" : "w-48 shrink-0";
+  const numWidth = fillRow ? "w-20 shrink-0" : "w-20";
+  const unitWidth = fillRow ? "flex-1 min-w-0" : "w-24 shrink-0";
+  const timeWidth = "w-32 shrink-0";
+  const listClass =
+    layout === "grid" ? "grid grid-cols-1 sm:grid-cols-2 gap-3" : "space-y-2";
 
   return (
     <div className="space-y-2.5">
@@ -273,9 +278,12 @@ export function ReminderOffsetsEditor({
         </div>
       ) : (
         <>
-          <div className="space-y-2">
+          <div className={listClass}>
             {rows.map((row, idx) => (
-              <div key={row.uid} className={`flex flex-wrap items-center gap-2 ${textClass}`}>
+              <div
+                key={row.uid}
+                className={`flex items-center gap-2 ${fillRow ? "min-w-0" : "flex-wrap"} ${textClass}`}
+              >
                 {row.isCustom ? (
                   <>
                     <span className="shrink-0 text-[var(--md-sys-color-on-surface-variant)]">
@@ -305,7 +313,7 @@ export function ReminderOffsetsEditor({
                       onChange={(e) =>
                         commitCustomRow(row.uid, e.target.value as DayUnit | MinuteUnit)
                       }
-                      wrapperClassName={`${unitWidth} shrink-0`}
+                      wrapperClassName={unitWidth}
                       className={controlClass}
                     >
                       {mode === "days" ? (
@@ -329,7 +337,7 @@ export function ReminderOffsetsEditor({
                     value={String(row.value)}
                     aria-label={`提醒时间 ${idx + 1}`}
                     onChange={(e) => handlePresetChange(row.uid, e.target.value)}
-                    wrapperClassName={`${presetWidth} shrink-0`}
+                    wrapperClassName={presetWidth}
                     className={controlClass}
                   >
                     {presets.map((p) => (
@@ -349,7 +357,7 @@ export function ReminderOffsetsEditor({
                     disabled={disabled}
                     value={notifyTime || "09:00"}
                     onChange={(e) => onNotifyTimeChange?.(e.target.value || "09:00")}
-                    className={`lt-input ${timeWidth} shrink-0 tabular-nums ${controlClass}`}
+                    className={`lt-input ${timeWidth} tabular-nums ${controlClass}`}
                   />
                 )}
 
@@ -371,7 +379,7 @@ export function ReminderOffsetsEditor({
               type="button"
               disabled={disabled}
               onClick={handleAddRow}
-              className={`inline-flex items-center gap-1 pt-0.5 font-medium text-[var(--md-sys-color-primary)] hover:underline disabled:opacity-50 ${textClass}`}
+              className="inline-flex items-center gap-1 pt-0.5 text-xs font-medium text-[var(--md-sys-color-primary)] hover:underline disabled:opacity-50"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>添加提醒</span>

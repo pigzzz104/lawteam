@@ -2387,7 +2387,7 @@ export function CaseDetail() {
             </div>
             <ReminderOffsetsEditor
               mode="days"
-              compact
+              layout="grid"
               notifyTime={user?.deadline_notify_time || "09:00"}
               value={dlOffsets}
               onChange={setDlOffsets}

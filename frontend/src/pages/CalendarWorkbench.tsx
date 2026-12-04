@@ -1153,6 +1153,7 @@ export function CalendarWorkbench() {
                               <ReminderOffsetsEditor
                                 mode="minutes"
                                 compact
+                                layout="stack"
                                 disabled={updateScheduleMut.isPending}
                                 value={selectedEvent.reminder_offsets_minutes ?? []}
                                 onChange={(next) =>
@@ -1408,6 +1409,7 @@ export function CalendarWorkbench() {
                             <ReminderOffsetsEditor
                               mode="days"
                               compact
+                              layout="stack"
                               disabled={updateDeadlineMut.isPending}
                               notifyTime={user?.deadline_notify_time || "09:00"}
                               value={
@@ -1774,7 +1776,7 @@ export function CalendarWorkbench() {
             </div>
             <ReminderOffsetsEditor
               mode={createKind === "schedule" ? "minutes" : "days"}
-              compact
+              layout="grid"
               notifyTime={user?.deadline_notify_time || "09:00"}
               value={createKind === "schedule" ? newSchedOffsets : newDlOffsets}
               onChange={createKind === "schedule" ? setNewSchedOffsets : setNewDlOffsets}
