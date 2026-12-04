@@ -57,7 +57,11 @@ function decomposeMinuteValue(minutes: number): { amount: string; unit: MinuteUn
   return { amount: String(Math.max(0, minutes)), unit: "minute" };
 }
 
-function composeValue(mode: "days" | "minutes", rawAmount: string, unit: DayUnit | MinuteUnit): number {
+function composeValue(
+  mode: "days" | "minutes",
+  rawAmount: string,
+  unit: DayUnit | MinuteUnit
+): number {
   const n = Number.parseInt(rawAmount.trim(), 10);
   const safe = Number.isNaN(n) || n < 0 ? 0 : n;
   if (mode === "days") {
@@ -84,6 +88,7 @@ interface ReminderOffsetsEditorProps {
   value: number[];
   onChange: (next: number[]) => void;
   notifyTime?: string;
+  onNotifyTimeChange?: (nextTime: string) => void;
   disabled?: boolean;
   compact?: boolean;
 }
@@ -93,6 +98,7 @@ export function ReminderOffsetsEditor({
   value,
   onChange,
   notifyTime,
+  onNotifyTimeChange,
   disabled = false,
   compact = false,
 }: ReminderOffsetsEditorProps) {
@@ -231,14 +237,30 @@ export function ReminderOffsetsEditor({
     }
   };
 
-  const inputPad = compact ? "py-1.5 text-xs" : "";
-  const timeHint = mode === "days" && notifyTime ? ` ${notifyTime}` : "";
+  const showEditableTime = mode === "days" && Boolean(onNotifyTimeChange);
+  const textClass = compact ? "text-xs" : "text-sm";
+  const controlClass = compact ? "py-1.5 text-xs" : "text-sm";
+  const presetWidth = compact ? "w-44" : "w-48";
+  const numWidth = compact ? "w-16" : "w-20";
+  const unitWidth = compact ? "w-20" : "w-24";
+  const timeWidth = compact ? "w-28" : "w-32";
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2.5">
       {rows.length === 0 ? (
-        <div className="flex items-center justify-between gap-2 py-0.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
-          <span>不提醒</span>
+        <div className={`flex flex-wrap items-center gap-3 ${textClass}`}>
+          {showEditableTime && (
+            <input
+              id="settings-deadline-time"
+              type="time"
+              aria-label="每日提醒时间"
+              disabled={disabled}
+              value={notifyTime || "09:00"}
+              onChange={(e) => onNotifyTimeChange?.(e.target.value || "09:00")}
+              className={`lt-input ${timeWidth} tabular-nums ${controlClass}`}
+            />
+          )}
+          <span className="text-[var(--md-sys-color-on-surface-variant)]">不提醒</span>
           <button
             type="button"
             disabled={disabled}
@@ -253,10 +275,10 @@ export function ReminderOffsetsEditor({
         <>
           <div className="space-y-2">
             {rows.map((row, idx) => (
-              <div key={row.uid} className="flex items-center gap-2">
+              <div key={row.uid} className={`flex flex-wrap items-center gap-2 ${textClass}`}>
                 {row.isCustom ? (
-                  <div className="flex flex-1 min-w-0 items-center gap-1.5">
-                    <span className="shrink-0 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                  <>
+                    <span className="shrink-0 text-[var(--md-sys-color-on-surface-variant)]">
                       提前
                     </span>
                     <input
@@ -274,57 +296,61 @@ export function ReminderOffsetsEditor({
                           commitCustomRow(row.uid);
                         }
                       }}
-                      className={`lt-input w-20 tabular-nums ${inputPad}`}
+                      className={`lt-input ${numWidth} tabular-nums ${controlClass}`}
                     />
-                    <div className="w-24 shrink-0">
-                      <MdSelect
-                        disabled={disabled}
-                        value={row.unit}
-                        aria-label={`自定义提醒单位 ${idx + 1}`}
-                        onChange={(e) =>
-                          commitCustomRow(row.uid, e.target.value as DayUnit | MinuteUnit)
-                        }
-                        className={inputPad}
-                      >
-                        {mode === "days" ? (
-                          <>
-                            <option value="day">天</option>
-                            <option value="week">周</option>
-                          </>
-                        ) : (
-                          <>
-                            <option value="minute">分钟</option>
-                            <option value="hour">小时</option>
-                            <option value="day">天</option>
-                            <option value="week">周</option>
-                          </>
-                        )}
-                      </MdSelect>
-                    </div>
-                    {timeHint && (
-                      <span className="hidden sm:inline shrink-0 text-xs tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
-                        {timeHint}
-                      </span>
-                    )}
-                  </div>
-                ) : (
-                  <div className="flex-1 min-w-0">
                     <MdSelect
                       disabled={disabled}
-                      value={String(row.value)}
-                      aria-label={`提醒时间 ${idx + 1}`}
-                      onChange={(e) => handlePresetChange(row.uid, e.target.value)}
-                      className={inputPad}
+                      value={row.unit}
+                      aria-label={`自定义提醒单位 ${idx + 1}`}
+                      onChange={(e) =>
+                        commitCustomRow(row.uid, e.target.value as DayUnit | MinuteUnit)
+                      }
+                      wrapperClassName={`${unitWidth} shrink-0`}
+                      className={controlClass}
                     >
-                      {presets.map((p) => (
-                        <option key={p.value} value={String(p.value)}>
-                          {p.label}
-                          {timeHint}
-                        </option>
-                      ))}
-                      <option value="custom">自定义...</option>
+                      {mode === "days" ? (
+                        <>
+                          <option value="day">天</option>
+                          <option value="week">周</option>
+                        </>
+                      ) : (
+                        <>
+                          <option value="minute">分钟</option>
+                          <option value="hour">小时</option>
+                          <option value="day">天</option>
+                          <option value="week">周</option>
+                        </>
+                      )}
                     </MdSelect>
-                  </div>
+                  </>
+                ) : (
+                  <MdSelect
+                    disabled={disabled}
+                    value={String(row.value)}
+                    aria-label={`提醒时间 ${idx + 1}`}
+                    onChange={(e) => handlePresetChange(row.uid, e.target.value)}
+                    wrapperClassName={`${presetWidth} shrink-0`}
+                    className={controlClass}
+                  >
+                    {presets.map((p) => (
+                      <option key={p.value} value={String(p.value)}>
+                        {p.label}
+                      </option>
+                    ))}
+                    <option value="custom">自定义...</option>
+                  </MdSelect>
+                )}
+
+                {showEditableTime && (
+                  <input
+                    id={idx === 0 ? "settings-deadline-time" : undefined}
+                    type="time"
+                    aria-label={`每日提醒时间 ${idx + 1}`}
+                    disabled={disabled}
+                    value={notifyTime || "09:00"}
+                    onChange={(e) => onNotifyTimeChange?.(e.target.value || "09:00")}
+                    className={`lt-input ${timeWidth} shrink-0 tabular-nums ${controlClass}`}
+                  />
                 )}
 
                 <button
@@ -345,7 +371,7 @@ export function ReminderOffsetsEditor({
               type="button"
               disabled={disabled}
               onClick={handleAddRow}
-              className="inline-flex items-center gap-1 pt-0.5 text-xs font-medium text-[var(--md-sys-color-primary)] hover:underline disabled:opacity-50"
+              className={`inline-flex items-center gap-1 pt-0.5 font-medium text-[var(--md-sys-color-primary)] hover:underline disabled:opacity-50 ${textClass}`}
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>添加提醒</span>
