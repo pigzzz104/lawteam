@@ -898,7 +898,7 @@ export function CalendarWorkbench() {
         {selectedEvent && (
           <aside
             ref={detailAsideRef}
-            className="xl:col-span-4 lt-card p-5 space-y-4 xl:sticky xl:top-20"
+            className="xl:col-span-4 lt-card p-5 space-y-4 xl:sticky xl:top-2"
           >
             {(() => {
               const parts = getCalendarDisplayParts(selectedEvent);

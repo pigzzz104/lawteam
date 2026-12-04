@@ -312,10 +312,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen bg-[var(--md-sys-color-surface)] flex">
-      {/* Desktop Sticky Animated Sidebar / Rail */}
+    <div className="h-dvh overflow-hidden bg-[var(--md-sys-color-surface)] flex">
+      {/* Desktop Animated Sidebar / Rail */}
       <aside
-        className={`lt-sidebar hidden lg:block shrink-0 sticky top-0 z-30 h-screen shadow-[2px_0_20px_rgb(15_23_42/0.055),1px_0_4px_rgb(15_23_42/0.03)] ${
+        className={`lt-sidebar hidden lg:block shrink-0 z-30 h-full shadow-[2px_0_20px_rgb(15_23_42/0.055),1px_0_4px_rgb(15_23_42/0.03)] ${
           desktopCollapsed ? "w-[4.5rem]" : "w-60"
         }`}
       >
@@ -344,8 +344,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       </dialog>
 
       {/* Content Area */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between bg-[#f8f9fc]/90 backdrop-blur-xl shadow-[0_2px_14px_rgb(15_23_42/0.05),0_1px_3px_rgb(15_23_42/0.025)] px-3 lg:hidden">
+      <div className="flex min-w-0 min-h-0 flex-1 flex-col overflow-hidden">
+        <header className="relative z-30 flex h-14 shrink-0 items-center justify-between bg-[#f8f9fc]/90 backdrop-blur-xl shadow-[0_2px_14px_rgb(15_23_42/0.05),0_1px_3px_rgb(15_23_42/0.025)] px-3 lg:hidden">
           <button
             type="button"
             aria-expanded={mobileNavOpen}
@@ -374,7 +374,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 flex flex-col min-w-0">{children}</main>
+        <main className="lt-main flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">{children}</main>
       </div>
     </div>
   );

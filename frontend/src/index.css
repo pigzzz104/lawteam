@@ -129,8 +129,53 @@
     background-color: var(--md-sys-color-outline-variant);
   }
 
+  .lt-main > div:not(.lt-page-body) {
+    display: flex;
+    flex: 1 1 0%;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+
   .lt-page-body {
-    @apply mx-auto w-full max-w-[1600px] p-4 sm:p-6 lg:p-8 space-y-5;
+    @apply w-full flex-1 min-h-0 overflow-y-auto overscroll-y-contain py-4 sm:py-6 lg:py-8 space-y-5;
+    padding-inline: max(1rem, calc((100% - 1600px) / 2 + 1rem));
+    --lt-scrollbar-thumb: rgb(75 85 99 / 0.42);
+    --lt-scrollbar-track: transparent;
+    scrollbar-width: thin;
+    scrollbar-color: var(--lt-scrollbar-thumb) var(--lt-scrollbar-track);
+  }
+
+  @media (min-width: 640px) {
+    .lt-page-body {
+      padding-inline: max(1.5rem, calc((100% - 1600px) / 2 + 1.5rem));
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .lt-page-body {
+      padding-inline: max(2rem, calc((100% - 1600px) / 2 + 2rem));
+    }
+  }
+
+  @supports not (scrollbar-color: auto) {
+    .lt-page-body {
+      scrollbar-width: auto;
+    }
+
+    .lt-page-body::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    .lt-page-body::-webkit-scrollbar-thumb {
+      background: var(--lt-scrollbar-thumb);
+      border-radius: 9999px;
+    }
+
+    .lt-page-body::-webkit-scrollbar-track {
+      background: var(--lt-scrollbar-track);
+    }
   }
 
   .lt-card {
