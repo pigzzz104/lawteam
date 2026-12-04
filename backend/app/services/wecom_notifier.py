@@ -289,25 +289,68 @@ def _send_personal_channel(
 
     try:
         if channel == "wxpusher":
-            if ":" in target:
-                app_token, uid = target.split(":", 1)
-            else:
-                app_token, uid = settings.wxpusher_app_token.strip(), target
-            if not app_token or not _SAFE_TOKEN_RE.match(uid):
-                raise RuntimeError("WxPusher requires valid appToken and UID")
-            data = _post_json(
-                "https://wxpusher.zjiecode.com/api/send/message",
-                {
-                    "appToken": app_token,
-                    "content": f"{title}\n\n{markdown_body}",
-                    "summary": title[:100],
-                    "contentType": 3,
-                    "uids": [uid],
-                    **({"url": url} if url else {}),
-                },
+            wx_content = (
+                f"{title}\n\n{markdown_body}".strip() if title else markdown_body.strip()
             )
-            if isinstance(data, dict) and not data.get("success", True):
-                raise RuntimeError(f"WxPusher error: {data.get('msg') or data}")
+            wx_content = (wx_content or "LawTeam-OS 提醒")[:40000]
+            wx_summary = (title or "LawTeam-OS 提醒")[:100]
+            wx_url_field: dict[str, Any] = {"url": url[:1000]} if url else {}
+
+            if target.startswith("SPT_"):
+                if not _SAFE_TOKEN_RE.match(target):
+                    raise RuntimeError("WxPusher SPT 格式不正确")
+                data = _post_json(
+                    "https://wxpusher.zjiecode.com/api/send/message/simple-push",
+                    {
+                        "content": wx_content,
+                        "summary": wx_summary,
+                        "contentType": 3,
+                        "spt": target,
+                        **wx_url_field,
+                    },
+                )
+            else:
+                if ":" in target:
+                    raw_token, raw_uid = target.split(":", 1)
+                    app_token, uid = raw_token.strip(), raw_uid.strip()
+                else:
+                    app_token, uid = settings.wxpusher_app_token.strip(), target
+                if not app_token:
+                    raise RuntimeError(
+                        "WxPusher 缺少 appToken：请直接填写 SPT_ 极简令牌，或使用 AT_xxx:UID_xxx 格式"
+                    )
+                if not _SAFE_TOKEN_RE.match(app_token) or not _SAFE_TOKEN_RE.match(uid):
+                    raise RuntimeError("WxPusher appToken 或 UID 格式不正确")
+                data = _post_json(
+                    "https://wxpusher.zjiecode.com/api/send/message",
+                    {
+                        "appToken": app_token,
+                        "content": wx_content,
+                        "summary": wx_summary,
+                        "contentType": 3,
+                        "uids": [uid],
+                        **wx_url_field,
+                    },
+                )
+
+            if not isinstance(data, dict) or data.get("code") != 1000 or data.get("success") is not True:
+                wx_code = data.get("code") if isinstance(data, dict) else None
+                wx_msg = data.get("msg") if isinstance(data, dict) else None
+                raise RuntimeError(f"WxPusher 推送失败 (code={wx_code}): {wx_msg or data}")
+
+            items = data.get("data")
+            if isinstance(items, list):
+                failed_items = [
+                    it
+                    for it in items
+                    if isinstance(it, dict) and it.get("code") not in (None, 1000)
+                ]
+                if failed_items:
+                    reasons = "; ".join(
+                        f"code={it.get('code')} {it.get('status') or ''}".strip()
+                        for it in failed_items
+                    )
+                    raise RuntimeError(f"WxPusher 接收目标失败: {reasons}")
         elif channel == "pushplus":
             if not _SAFE_TOKEN_RE.match(target):
                 raise RuntimeError("PushPlus Token 格式不正确")

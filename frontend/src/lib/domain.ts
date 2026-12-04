@@ -191,9 +191,18 @@ export const NOTIFY_CHANNEL_META: Record<
     label: "WxPusher",
     shortLabel: "WxPusher",
     badge: "个人微信",
-    targetLabel: "WxPusher UID",
-    targetPlaceholder: "如 UID_xxxxxxxx",
-    hint: "关注 WxPusher 服务号获取个人 UID",
+    targetLabel: "WxPusher SPT 或 UID",
+    targetPlaceholder: "SPT_xxx 或 AT_xxx:UID_xxx",
+    hint: "支持 SPT 极简令牌或 AT:UID 标准格式",
+    notes: {
+      title: "WxPusher 使用注意事项",
+      items: [
+        "推荐极简模式（免建应用）：关注「WxPusher 消息推送平台」微信服务号或在其客户端获取以 SPT_ 开头的极简令牌，直接填入右侧即可发送。",
+        "标准应用模式：如已自建 WxPusher 应用，请按「AT_应用令牌:UID_用户ID」格式填写（若服务端已统一配置全局应用令牌，也可仅填 UID_xxx），且接收人须已扫码关注该应用。",
+        "避免被微信折叠：在微信中进入「WxPusher 消息推送平台」服务号主页 → 右上角人像 → 右上角「...」→ 开启「置顶公众号」并关闭「消息免打扰」，防止提醒被折叠漏看。",
+        "频控说明：单应用或单用户连续推送不宜超过 1 次/秒，单条正文上限 40,000 字。",
+      ],
+    },
   },
   pushplus: {
     label: "PushPlus",
