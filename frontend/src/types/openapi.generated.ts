@@ -136,6 +136,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cases/batch-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Batch Delete Cases
+         * @description Atomically validate manage permission on all target cases and delete them.
+         */
+        post: operations["batch_delete_cases_api_cases_batch_delete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cases/{case_id}": {
         parameters: {
             query?: never;
@@ -150,7 +170,11 @@ export interface paths {
         get: operations["get_case_detail_api_cases__case_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Case
+         * @description Delete a single case and its dependent records/files (owner, lead, or team admin).
+         */
+        delete: operations["delete_case_api_cases__case_id__delete"];
         options?: never;
         head?: never;
         /**
@@ -949,7 +973,7 @@ export interface components {
          * @description Canonical audit action identifiers shared across backend and OpenAPI contract.
          * @enum {string}
          */
-        AuditAction: "case.create" | "case.auto_create" | "case.update" | "case.stage_change" | "case.members_replace" | "case.event_create" | "case.event_recalculate" | "case.file_upload" | "deadline.create" | "deadline.override" | "deadline.complete" | "deadline.reopen" | "deadline.delete" | "schedule.create" | "schedule.update" | "schedule.delete" | "inbox.auto_archive" | "inbox.confirm" | "inbox.reopen" | "inbox.ignore" | "inbox.auto_ignore" | "rule.create" | "rule.update" | "rule.delete" | "rule.recalculate" | "triage_policy.update" | "user.create" | "user.update";
+        AuditAction: "case.create" | "case.auto_create" | "case.update" | "case.delete" | "case.stage_change" | "case.members_replace" | "case.event_create" | "case.event_recalculate" | "case.file_upload" | "deadline.create" | "deadline.override" | "deadline.complete" | "deadline.reopen" | "deadline.delete" | "schedule.create" | "schedule.update" | "schedule.delete" | "inbox.auto_archive" | "inbox.confirm" | "inbox.reopen" | "inbox.ignore" | "inbox.auto_ignore" | "rule.create" | "rule.update" | "rule.delete" | "rule.recalculate" | "triage_policy.update" | "user.create" | "user.update";
         /** AuditLogRead */
         AuditLogRead: {
             /** Action */
@@ -1300,6 +1324,18 @@ export interface components {
             /** @default team */
             visibility: components["schemas"]["CaseVisibility"];
         };
+        /** CaseBatchDeleteRequest */
+        CaseBatchDeleteRequest: {
+            /** Case Ids */
+            case_ids: number[];
+        };
+        /** CaseBatchDeleteResponse */
+        CaseBatchDeleteResponse: {
+            /** Deleted Count */
+            deleted_count: number;
+            /** Deleted Ids */
+            deleted_ids: number[];
+        };
         /**
          * CaseCategory
          * @enum {string}
@@ -1353,6 +1389,11 @@ export interface components {
             trial_mode?: string | null;
             /** @default team */
             visibility: components["schemas"]["CaseVisibility"];
+        };
+        /** CaseDeleteResponse */
+        CaseDeleteResponse: {
+            /** Deleted Id */
+            deleted_id: number;
         };
         /** CaseDetailRead */
         CaseDetailRead: {
@@ -1446,6 +1487,11 @@ export interface components {
         };
         /** CaseListItem */
         CaseListItem: {
+            /**
+             * Can Manage
+             * @default false
+             */
+            can_manage: boolean;
             case_category: components["schemas"]["CaseCategory"];
             /** Case Number */
             case_number: string | null;
@@ -2820,6 +2866,39 @@ export interface operations {
             };
         };
     };
+    batch_delete_cases_api_cases_batch_delete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaseBatchDeleteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseBatchDeleteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_case_detail_api_cases__case_id__get: {
         parameters: {
             query?: never;
@@ -2838,6 +2917,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CaseDetailRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_case_api_cases__case_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseDeleteResponse"];
                 };
             };
             /** @description Validation Error */

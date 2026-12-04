@@ -196,10 +196,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
 
   const renderSidebarInner = (compact: boolean, isMobile: boolean) => (
-    <div className="flex h-full flex-col bg-[#eef1f6] text-[var(--md-sys-color-on-surface)] border-r border-black/[0.07]">
+    <div className="flex h-full flex-col overflow-hidden bg-[#f8f9fc]/82 backdrop-blur-xl text-[var(--md-sys-color-on-surface)]">
       {/* Brand Header aligned to exact h-16 (64px) with PageHeader */}
       <div
-        className={`flex h-16 shrink-0 items-center border-b border-black/[0.07] ${
+        className={`flex h-16 shrink-0 items-center ${
           compact ? "justify-center px-2" : "justify-between px-4"
         }`}
       >
@@ -254,9 +254,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {primaryNavItems.map((item) => renderNavLink(item, compact, isMobile))}
         </div>
 
-        <div className="my-3.5 border-t border-black/[0.07]" aria-hidden="true" />
-
-        <div className="space-y-1">
+        <div className="mt-5 space-y-1">
           {secondaryNavItems.map((item) => renderNavLink(item, compact, isMobile))}
         </div>
       </nav>
@@ -311,7 +309,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="min-h-screen bg-[var(--md-sys-color-surface)] flex">
       {/* Desktop Sticky Animated Sidebar / Rail */}
       <aside
-        className={`lt-sidebar hidden lg:block shrink-0 sticky top-0 h-screen overflow-hidden ${
+        className={`lt-sidebar hidden lg:block shrink-0 sticky top-0 z-30 h-screen shadow-[2px_0_20px_rgb(15_23_42/0.055),1px_0_4px_rgb(15_23_42/0.03)] ${
           desktopCollapsed ? "w-[4.5rem]" : "w-60"
         }`}
       >
@@ -341,7 +339,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-black/[0.07] bg-[#eef1f6]/95 backdrop-blur-md px-3 lg:hidden">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between bg-[#f8f9fc]/82 backdrop-blur-xl shadow-[0_2px_14px_rgb(15_23_42/0.05),0_1px_3px_rgb(15_23_42/0.025)] px-3 lg:hidden">
           <button
             type="button"
             aria-expanded={mobileNavOpen}

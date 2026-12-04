@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -51,12 +51,12 @@ import {
   SCHEDULE_CATEGORY_LABELS,
   SERVICE_METHOD_OPTIONS,
   STANDARD_CASE_SUBFOLDERS,
-  diffShanghaiDays,
   formatShanghaiDateTime,
   formatShanghaiTimeRange,
   getCaseAuditActionLabel,
   getDeadlineCountdownMeta,
   getEventTypeLabel,
+  getScheduleCountdownMeta,
   getServiceMethodLabel,
   getTonalColorTokens,
   toShanghaiIsoWithOffset,
@@ -233,6 +233,7 @@ function formatAuditDetail(
 
 export function CaseDetail() {
   const { caseId } = useParams();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const id = Number(caseId);
   const queryClient = useQueryClient();
@@ -309,6 +310,7 @@ export function CaseDetail() {
 
   // Confirmations
   const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
+  const [deleteCaseConfirmOpen, setDeleteCaseConfirmOpen] = useState(false);
   const [deleteSchedTarget, setDeleteSchedTarget] = useState<{ id: number; title: string } | null>(null);
 
   useEffect(() => {
@@ -615,6 +617,20 @@ export function CaseDetail() {
     },
   });
 
+  const deleteCaseMut = useMutation({
+    mutationFn: () => casesApi.remove(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["cases"] });
+      queryClient.invalidateQueries({ queryKey: ["calendar"] });
+      queryClient.invalidateQueries({ queryKey: ["inbox"] });
+      navigate("/cases", { replace: true });
+    },
+    onError: (err: Error) => {
+      setDeleteCaseConfirmOpen(false);
+      setErrorMsg(err.message);
+    },
+  });
+
   const uploadMut = useMutation({
     mutationFn: () => {
       const file = uploadFiles[0];
@@ -817,15 +833,26 @@ export function CaseDetail() {
             )}
 
             {isManager && (
-              <button
-                type="button"
-                disabled={updateCaseMut.isPending}
-                onClick={() => setArchiveConfirmOpen(true)}
-                className="lt-btn-text"
-              >
-                <Archive className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{c.is_archived ? "解除归档" : "结案归档"}</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  disabled={updateCaseMut.isPending}
+                  onClick={() => setArchiveConfirmOpen(true)}
+                  className="lt-btn-text"
+                >
+                  <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{c.is_archived ? "解除归档" : "结案归档"}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={deleteCaseMut.isPending}
+                  onClick={() => setDeleteCaseConfirmOpen(true)}
+                  className="lt-btn-text hover:bg-[var(--md-sys-color-error-container)] hover:text-[var(--md-sys-color-error)]"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>删除</span>
+                </button>
+              </>
             )}
           </>
         }
@@ -1034,7 +1061,7 @@ export function CaseDetail() {
           </div>
         </dl>
 
-        {/* Next-Up Focus Strip (frameless hairline bar) */}
+        {/* Next-Up Focus Strip (frameless two-line layout) */}
         {(nextDeadline || nextSchedule) && (
           <div
             className={`grid gap-3 border-t border-border/60 pt-3 ${
@@ -1045,15 +1072,18 @@ export function CaseDetail() {
               <button
                 type="button"
                 onClick={() => setActiveTab("deadlines")}
-                className="flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 -mx-2 text-left transition-colors hover:bg-[var(--md-sys-color-surface-container-low)]"
+                className="flex flex-col gap-1 rounded-lg px-2 py-1.5 -mx-2 text-left transition-colors hover:bg-[var(--md-sys-color-surface-container-low)]"
               >
-                <div className="min-w-0 flex items-center gap-2 text-sm">
+                <div className="flex flex-wrap items-center gap-2 text-sm">
                   <Clock className="h-4 w-4 shrink-0 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
                   <span className="shrink-0 text-xs text-[var(--md-sys-color-on-surface-variant)]">
                     最近期限
                   </span>
-                  <span className="truncate font-semibold text-[var(--md-sys-color-on-surface)]">
+                  <span className="font-semibold text-[var(--md-sys-color-on-surface)]">
                     {nextDeadline.title}
+                  </span>
+                  <span className={`text-xs tabular-nums ${nextDeadlineCountdown.textClass}`}>
+                    {nextDeadlineCountdown.label}
                   </span>
                   {openDeadlines.length > 1 && (
                     <span className="shrink-0 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
@@ -1061,58 +1091,58 @@ export function CaseDetail() {
                     </span>
                   )}
                 </div>
-                <div className="shrink-0 flex items-center gap-2 text-xs tabular-nums">
-                  <span className="text-[var(--md-sys-color-on-surface-variant)]">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pl-6 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                  <span className="font-medium text-[var(--md-sys-color-on-surface)]">
                     {nextDeadline.due_date}
-                  </span>
-                  <span
-                    className={`font-semibold ${
-                      nextDeadlineCountdown.tone === "overdue" || nextDeadlineCountdown.tone === "today"
-                        ? "text-[var(--md-sys-color-error)]"
-                        : nextDeadlineCountdown.tone === "soon"
-                          ? "text-[var(--md-sys-color-on-warning-container)]"
-                          : "text-[var(--md-sys-color-on-surface-variant)]"
-                    }`}
-                  >
-                    {nextDeadlineCountdown.label}
                   </span>
                 </div>
               </button>
             )}
 
-            {nextSchedule && (
-              <button
-                type="button"
-                onClick={() => setActiveTab("schedules")}
-                className="flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 -mx-2 text-left transition-colors hover:bg-[var(--md-sys-color-surface-container-low)]"
-              >
-                <div className="min-w-0 flex items-center gap-2 text-sm">
-                  <CalendarClock className="h-4 w-4 shrink-0 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
-                  <span className="shrink-0 text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                    {SCHEDULE_CATEGORY_LABELS[nextSchedule.category] || "近期日程"}
-                  </span>
-                  <span className="truncate font-semibold text-[var(--md-sys-color-on-surface)]">
-                    {nextSchedule.title}
-                  </span>
-                  {openSchedules.length > 1 && (
-                    <span className="shrink-0 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                      +{openSchedules.length - 1}
+            {nextSchedule && (() => {
+              const nextSchedCountdown = getScheduleCountdownMeta(nextSchedule.start_time);
+              return (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("schedules")}
+                  className="flex flex-col gap-1 rounded-lg px-2 py-1.5 -mx-2 text-left transition-colors hover:bg-[var(--md-sys-color-surface-container-low)]"
+                >
+                  <div className="flex flex-wrap items-center gap-2 text-sm">
+                    <CalendarClock className="h-4 w-4 shrink-0 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
+                    <span className="shrink-0 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                      {SCHEDULE_CATEGORY_LABELS[nextSchedule.category] || "近期日程"}
                     </span>
-                  )}
-                </div>
-                <div className="shrink-0 flex items-center gap-2 text-xs tabular-nums">
-                  <span className="font-medium text-[var(--md-sys-color-on-surface)]">
-                    {formatShanghaiTimeRange(nextSchedule.start_time, nextSchedule.end_time)}
-                  </span>
-                  {nextSchedule.location && (
-                    <span className="hidden sm:inline-flex items-center gap-1 text-[var(--md-sys-color-primary)] max-w-[180px] truncate">
-                      <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
-                      <span className="truncate">{nextSchedule.location}</span>
+                    <span className="font-semibold text-[var(--md-sys-color-on-surface)]">
+                      {nextSchedule.title}
                     </span>
-                  )}
-                </div>
-              </button>
-            )}
+                    {nextSchedCountdown && (
+                      <span className={`text-xs tabular-nums ${nextSchedCountdown.textClass}`}>
+                        {nextSchedCountdown.label}
+                      </span>
+                    )}
+                    {openSchedules.length > 1 && (
+                      <span className="shrink-0 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                        +{openSchedules.length - 1}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pl-6 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                    <span className="font-medium text-[var(--md-sys-color-on-surface)]">
+                      {formatShanghaiTimeRange(nextSchedule.start_time, nextSchedule.end_time)}
+                    </span>
+                    {nextSchedule.location && (
+                      <>
+                        <span aria-hidden="true" className="lt-vsep" />
+                        <span className="inline-flex items-center gap-1 text-[var(--md-sys-color-primary)]">
+                          <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span>{nextSchedule.location}</span>
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </button>
+              );
+            })()}
           </div>
         )}
       </section>
@@ -1379,12 +1409,6 @@ export function CaseDetail() {
                 <div className="divide-y divide-border/60">
                   {openDeadlines.map((dl) => {
                     const cd = getDeadlineCountdownMeta(dl.due_date, false);
-                    const countdownTextClass =
-                      cd.tone === "overdue" || cd.tone === "today"
-                        ? "font-semibold text-[var(--md-sys-color-error)]"
-                        : cd.tone === "soon"
-                          ? "font-semibold text-[var(--md-sys-color-on-warning-container)]"
-                          : "text-[var(--md-sys-color-on-surface-variant)]";
                     return (
                       <div
                         key={dl.id}
@@ -1404,7 +1428,7 @@ export function CaseDetail() {
                           </div>
                           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
                             <strong className="text-[var(--md-sys-color-on-surface)]">{dl.due_date}</strong>
-                            <span className={countdownTextClass}>{cd.label}</span>
+                            <span className={cd.textClass}>{cd.label}</span>
                             <span aria-hidden="true" className="lt-vsep" />
                             <span>
                               起算 {dl.base_date}
@@ -1424,9 +1448,9 @@ export function CaseDetail() {
                                 : ""}
                             </span>
                           </div>
-                          {(dl.roll_reason || dl.legal_basis || dl.override_reason) && (
+                          {(dl.roll_reason || dl.override_reason) && (
                             <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                              {[dl.legal_basis, dl.roll_reason, dl.override_reason].filter(Boolean).join("；")}
+                              {[dl.roll_reason, dl.override_reason].filter(Boolean).join("；")}
                             </p>
                           )}
                         </div>
@@ -1487,11 +1511,6 @@ export function CaseDetail() {
                               {dl.due_date}
                             </span>
                           </div>
-                          {dl.legal_basis && (
-                            <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                              {dl.legal_basis}
-                            </p>
-                          )}
                         </div>
                         <button
                           type="button"
@@ -1629,17 +1648,7 @@ export function CaseDetail() {
                 {openSchedules.length > 0 && (
                   <div className="divide-y divide-border/60">
                     {openSchedules.map((s) => {
-                      const days = diffShanghaiDays(s.start_time);
-                      const relText =
-                        days === 0
-                          ? "今天"
-                          : days === 1
-                            ? "明天"
-                            : days !== null && days > 1
-                              ? `${days}天后`
-                              : days !== null && days < 0
-                                ? `${Math.abs(days)}天前`
-                                : null;
+                      const schedCd = getScheduleCountdownMeta(s.start_time);
                       return (
                         <div
                           key={s.id}
@@ -1654,9 +1663,9 @@ export function CaseDetail() {
                               <span className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
                                 {SCHEDULE_CATEGORY_LABELS[s.category] || s.category}
                               </span>
-                              {relText && (
-                                <span className="text-xs font-medium text-[var(--md-sys-color-primary)] tabular-nums">
-                                  {relText}
+                              {schedCd && (
+                                <span className={`text-xs tabular-nums ${schedCd.textClass}`}>
+                                  {schedCd.label}
                                 </span>
                               )}
                             </div>
@@ -2623,6 +2632,17 @@ export function CaseDetail() {
         loading={deleteSchedMut.isPending}
         title="删除日程安排"
         description={`确定删除日程「${deleteSchedTarget?.title ?? ""}」吗？删除后不可撤销。`}
+        confirmLabel="确认删除"
+        tone="danger"
+      />
+
+      <ConfirmDialog
+        open={deleteCaseConfirmOpen}
+        onClose={() => setDeleteCaseConfirmOpen(false)}
+        onConfirm={() => deleteCaseMut.mutate()}
+        loading={deleteCaseMut.isPending}
+        title="删除案件"
+        description={`确定永久删除案件「${c.case_title}」吗？该案件关联的法定期限、日程安排及归档文书将一并清除，不可撤销。`}
         confirmLabel="确认删除"
         tone="danger"
       />

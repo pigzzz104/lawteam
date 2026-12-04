@@ -302,3 +302,171 @@ def test_file_bridge_security_guards(isolated_cases_root: Path):
         file_bridge.resolve_safe_path("../outside")
     with pytest.raises(file_bridge.PathSecurityError):
         file_bridge.resolve_safe_path("/tmp/abs")
+
+
+def test_delete_case_single_and_rbac_cascade(client: TestClient, isolated_cases_root: Path):
+    admin_headers = _login(client, "partner_admin")
+    lawyer_headers = _login(client, "lead_lawyer")
+    assistant_headers = _login(client, "legal_assistant")
+
+    users = client.get("/api/users", headers=lawyer_headers).json()
+    by_name = {u["username"]: u["id"] for u in users}
+
+    # 1. Create a TEAM case with co-counsel, event/deadline, schedule, and uploaded file
+    team_resp = client.post(
+        "/api/cases",
+        headers=lawyer_headers,
+        json={
+            "case_title": "待删除协同案件",
+            "case_number": "(2026)沪01民初9001号",
+            "case_category": "civil",
+            "visibility": "team",
+            "client_name": "测试甲公司",
+            "members": [
+                {"user_id": by_name["lead_lawyer"], "role_in_case": "lead"},
+                {"user_id": by_name["legal_assistant"], "role_in_case": "co"},
+            ],
+        },
+    )
+    assert team_resp.status_code == 201, team_resp.text
+    team_case = team_resp.json()["case"]
+    team_id = team_case["id"]
+    team_folder = isolated_cases_root / team_case["folder_rel_path"]
+    assert team_folder.is_dir()
+
+    # Create a PRIVATE case owned by lead_lawyer
+    priv_resp = client.post(
+        "/api/cases",
+        headers=lawyer_headers,
+        json={
+            "case_title": "待删除私密案件",
+            "case_category": "civil",
+            "visibility": "private",
+            "client_name": "私密当事人",
+        },
+    )
+    assert priv_resp.status_code == 201, priv_resp.text
+    priv_id = priv_resp.json()["case"]["id"]
+
+    try:
+        # Attach event (creates deadline), schedule, and file
+        ev_resp = client.post(
+            f"/api/cases/{team_id}/events",
+            headers=lawyer_headers,
+            json={
+                "event_type": "pleading_served",
+                "event_date": "2026-11-17",
+                "service_method": "electronic",
+            },
+        )
+        assert ev_resp.status_code == 201, ev_resp.text
+
+        sched_resp = client.post(
+            "/api/schedules",
+            headers=lawyer_headers,
+            json={
+                "case_id": team_id,
+                "category": "hearing",
+                "title": "庭询谈话",
+                "start_time": "2026-12-20T09:30:00+08:00",
+                "end_time": "2026-12-20T11:00:00+08:00",
+            },
+        )
+        assert sched_resp.status_code == 201, sched_resp.text
+
+        up_resp = client.post(
+            f"/api/cases/{team_id}/files/upload",
+            headers=lawyer_headers,
+            data={"subfolder": "01_司法与程序文书"},
+            files={"file": ("sum.pdf", b"%PDF-1.4 delete-test", "application/pdf")},
+        )
+        assert up_resp.status_code == 201, up_resp.text
+
+        # Check can_manage flags in list
+        asst_list = client.get("/api/cases", headers=assistant_headers).json()
+        asst_item = next(c for c in asst_list if c["id"] == team_id)
+        assert asst_item["can_manage"] is False
+
+        lead_list = client.get("/api/cases", headers=lawyer_headers).json()
+        lead_item = next(c for c in lead_list if c["id"] == team_id)
+        assert lead_item["can_manage"] is True
+
+        # Co-counsel cannot delete TEAM case
+        assert client.delete(f"/api/cases/{team_id}", headers=assistant_headers).status_code == 403
+        # Even ADMIN cannot delete another lawyer's PRIVATE case
+        assert client.delete(f"/api/cases/{priv_id}", headers=admin_headers).status_code == 403
+
+        # Lead lawyer deletes TEAM case -> succeeds and removes folder + child rows
+        del_resp = client.delete(f"/api/cases/{team_id}", headers=lawyer_headers)
+        assert del_resp.status_code == 200, del_resp.text
+        assert del_resp.json()["deleted_id"] == team_id
+        assert client.get(f"/api/cases/{team_id}", headers=lawyer_headers).status_code == 404
+        assert not team_folder.exists()
+    finally:
+        _cleanup_case(team_id)
+        _cleanup_case(priv_id)
+
+
+def test_batch_delete_cases_atomic_rbac(client: TestClient, isolated_cases_root: Path):
+    admin_headers = _login(client, "partner_admin")
+    lawyer_headers = _login(client, "lead_lawyer")
+
+    c1 = client.post(
+        "/api/cases",
+        headers=admin_headers,
+        json={
+            "case_title": "批量删测试一",
+            "case_category": "civil",
+            "visibility": "team",
+            "client_name": "客户A",
+        },
+    ).json()["case"]
+    c2 = client.post(
+        "/api/cases",
+        headers=admin_headers,
+        json={
+            "case_title": "批量删测试二",
+            "case_category": "civil",
+            "visibility": "team",
+            "client_name": "客户B",
+        },
+    ).json()["case"]
+    priv = client.post(
+        "/api/cases",
+        headers=lawyer_headers,
+        json={
+            "case_title": "律师私密案不可被管理员批删",
+            "case_category": "civil",
+            "visibility": "private",
+            "client_name": "私密客户C",
+        },
+    ).json()["case"]
+
+    try:
+        # Admin tries to batch-delete [c1, priv]: must fail atomically with 403, leaving c1 intact!
+        denied = client.post(
+            "/api/cases/batch-delete",
+            headers=admin_headers,
+            json={"case_ids": [c1["id"], priv["id"]]},
+        )
+        assert denied.status_code == 403
+        assert client.get(f"/api/cases/{c1['id']}", headers=admin_headers).status_code == 200
+
+        # Admin batch-deletes [c1, c2, c1] (with duplicate ID) -> succeeds cleanly
+        ok = client.post(
+            "/api/cases/batch-delete",
+            headers=admin_headers,
+            json={"case_ids": [c1["id"], c2["id"], c1["id"]]},
+        )
+        assert ok.status_code == 200, ok.text
+        data = ok.json()
+        assert data["deleted_count"] == 2
+        assert set(data["deleted_ids"]) == {c1["id"], c2["id"]}
+        assert client.get(f"/api/cases/{c1['id']}", headers=admin_headers).status_code == 404
+        assert client.get(f"/api/cases/{c2['id']}", headers=admin_headers).status_code == 404
+        assert not (isolated_cases_root / c1["folder_rel_path"]).exists()
+        assert not (isolated_cases_root / c2["folder_rel_path"]).exists()
+    finally:
+        _cleanup_case(c1["id"])
+        _cleanup_case(c2["id"])
+        _cleanup_case(priv["id"])

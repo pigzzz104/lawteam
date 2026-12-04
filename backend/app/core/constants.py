@@ -31,6 +31,7 @@ class AuditAction(str, Enum):
     CASE_CREATE = "case.create"
     CASE_AUTO_CREATE = "case.auto_create"
     CASE_UPDATE = "case.update"
+    CASE_DELETE = "case.delete"
     CASE_STAGE_CHANGE = "case.stage_change"
     CASE_MEMBERS_REPLACE = "case.members_replace"
     CASE_EVENT_CREATE = "case.event_create"

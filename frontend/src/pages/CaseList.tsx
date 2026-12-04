@@ -5,11 +5,13 @@ import {
   AlertTriangle,
   Archive,
   Briefcase,
+  CheckSquare,
   Clock,
   FolderOpen,
   Lock,
   Plus,
   Search,
+  Trash2,
   Users,
 } from "lucide-react";
 import { casesApi, rulesApi, usersApi } from "@/api/client";
@@ -17,6 +19,7 @@ import { ModalDialog } from "@/components/ModalDialog";
 import { PageHeader } from "@/components/PageHeader";
 import { CustodyBadge } from "@/components/StatusBadges";
 import {
+  ConfirmDialog,
   MdCheckbox,
   MdRadioGroup,
   MdSelect,
@@ -28,7 +31,7 @@ import {
   CRIME_TYPE_OPTIONS,
   CUSTODY_STATUS_OPTIONS,
 } from "@/lib/domain";
-import type { CaseCategory, CaseMemberRole, CaseVisibility } from "@/types/api";
+import type { CaseCategory, CaseListItem, CaseMemberRole, CaseVisibility } from "@/types/api";
 
 export function CaseList() {
   const { user } = useAuth();
@@ -39,6 +42,13 @@ export function CaseList() {
   const [searchText, setSearchText] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const [staleOnly, setStaleOnly] = useState(false);
+
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [deleteTarget, setDeleteTarget] = useState<CaseListItem | null>(null);
+  const [batchDeleteConfirmOpen, setBatchDeleteConfirmOpen] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [caseTitle, setCaseTitle] = useState("");
@@ -143,6 +153,74 @@ export function CaseList() {
     return rows.filter((r) => r.stale_warning);
   }, [casesQuery.data, staleOnly]);
 
+  const manageableCases = useMemo(
+    () => filteredCases.filter((c) => c.can_manage),
+    [filteredCases]
+  );
+
+  const manageableIdSet = useMemo(
+    () => new Set(manageableCases.map((c) => c.id)),
+    [manageableCases]
+  );
+
+  const activeSelectedIds = useMemo(
+    () => selectedIds.filter((id) => manageableIdSet.has(id)),
+    [selectedIds, manageableIdSet]
+  );
+
+  const allManageableSelected =
+    manageableCases.length > 0 && activeSelectedIds.length === manageableCases.length;
+
+  const toggleSelectId = (caseId: number) => {
+    setSelectedIds((prev) =>
+      prev.includes(caseId) ? prev.filter((id) => id !== caseId) : [...prev, caseId]
+    );
+  };
+
+  const toggleSelectAll = (checked: boolean) => {
+    setSelectedIds(checked ? manageableCases.map((c) => c.id) : []);
+  };
+
+  const invalidateAfterDelete = () => {
+    queryClient.invalidateQueries({ queryKey: ["cases"] });
+    queryClient.invalidateQueries({ queryKey: ["calendar"] });
+    queryClient.invalidateQueries({ queryKey: ["inbox"] });
+  };
+
+  const deleteCaseMut = useMutation({
+    mutationFn: (caseId: number) => casesApi.remove(caseId),
+    onSuccess: (_res, deletedId) => {
+      const title = deleteTarget?.case_title;
+      setDeleteTarget(null);
+      setSelectedIds((prev) => prev.filter((id) => id !== deletedId));
+      setActionError(null);
+      setFeedback(title ? `已删除案件「${title}」` : "案件已删除");
+      invalidateAfterDelete();
+    },
+    onError: (err: Error) => {
+      setDeleteTarget(null);
+      setFeedback(null);
+      setActionError(err.message);
+    },
+  });
+
+  const batchDeleteMut = useMutation({
+    mutationFn: (caseIds: number[]) => casesApi.batchDelete(caseIds),
+    onSuccess: (res) => {
+      setBatchDeleteConfirmOpen(false);
+      setSelectionMode(false);
+      setSelectedIds([]);
+      setActionError(null);
+      setFeedback(`已删除 ${res.deleted_count} 个案件`);
+      invalidateAfterDelete();
+    },
+    onError: (err: Error) => {
+      setBatchDeleteConfirmOpen(false);
+      setFeedback(null);
+      setActionError(err.message);
+    },
+  });
+
   const toggleMember = (userId: number, role: CaseMemberRole) => {
     setSelectedMembers((prev) => {
       const exists = prev.find((m) => m.user_id === userId);
@@ -161,14 +239,77 @@ export function CaseList() {
       <PageHeader
         title="案件管理"
         actions={
-          <button type="button" onClick={openCreateModal} className="lt-btn-primary">
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>新建案件</span>
-          </button>
+          selectionMode ? (
+            <>
+              <MdCheckbox
+                checked={allManageableSelected}
+                disabled={manageableCases.length === 0}
+                onChange={toggleSelectAll}
+                label={
+                  <span className="text-[13px] font-medium tabular-nums">
+                    全选 ({manageableCases.length})
+                  </span>
+                }
+              />
+              <button
+                type="button"
+                disabled={activeSelectedIds.length === 0 || batchDeleteMut.isPending}
+                onClick={() => setBatchDeleteConfirmOpen(true)}
+                className="lt-btn-danger"
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                <span className="tabular-nums">
+                  删除所选{activeSelectedIds.length > 0 ? ` (${activeSelectedIds.length})` : ""}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectionMode(false);
+                  setSelectedIds([]);
+                }}
+                className="lt-btn-secondary"
+              >
+                取消
+              </button>
+            </>
+          ) : (
+            <>
+              {manageableCases.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFeedback(null);
+                    setActionError(null);
+                    setSelectionMode(true);
+                    setSelectedIds([]);
+                  }}
+                  className="lt-btn-secondary"
+                >
+                  <CheckSquare className="h-4 w-4" aria-hidden="true" />
+                  <span>批量选择</span>
+                </button>
+              )}
+              <button type="button" onClick={openCreateModal} className="lt-btn-primary">
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>新建案件</span>
+              </button>
+            </>
+          )
         }
       />
 
       <div className="lt-page-body">
+      {feedback && (
+        <div role="status" className="lt-alert-success">
+          {feedback}
+        </div>
+      )}
+      {actionError && (
+        <div role="alert" className="lt-alert-error">
+          {actionError}
+        </div>
+      )}
 
       <search className="space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center gap-3">
@@ -251,102 +392,170 @@ export function CaseList() {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {filteredCases.map((c) => (
-            <Link
-              key={c.id}
-              to={`/cases/${c.id}`}
-              className="group lt-card flex flex-col justify-between p-5 hover:border-[var(--md-sys-color-primary)] hover:shadow-md transition-[border-color,box-shadow]"
-            >
-              <div className="space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                    <span className="font-semibold text-[var(--md-sys-color-primary)]">
-                      {CASE_CATEGORY_META[c.case_category].label}
-                    </span>
-                    <span aria-hidden="true" className="lt-vsep" />
-                    <span>{c.procedure_subtype}</span>
-                    {c.visibility === "private" && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--md-sys-color-surface-container)] px-2 py-0.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                        <Lock className="h-3 w-3" aria-hidden="true" />
-                        私密
+          {filteredCases.map((c) => {
+            const isSelected = activeSelectedIds.includes(c.id);
+            const cardBody = (
+              <>
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                      {selectionMode && c.can_manage && (
+                        <span
+                          onClick={(e) => e.stopPropagation()}
+                          className="inline-flex items-center -ml-0.5 mr-0.5"
+                        >
+                          <MdCheckbox
+                            checked={isSelected}
+                            onChange={() => toggleSelectId(c.id)}
+                            aria-label={`选择案件「${c.case_title}」`}
+                          />
+                        </span>
+                      )}
+                      <span className="font-semibold text-[var(--md-sys-color-primary)]">
+                        {CASE_CATEGORY_META[c.case_category].label}
                       </span>
+                      <span aria-hidden="true" className="lt-vsep" />
+                      <span>{c.procedure_subtype}</span>
+                      {c.visibility === "private" && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--md-sys-color-surface-container)] px-2 py-0.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                          <Lock className="h-3 w-3" aria-hidden="true" />
+                          私密
+                        </span>
+                      )}
+                      {c.is_archived && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--md-sys-color-surface-container-high)] px-2 py-0.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                          <Archive className="h-3 w-3" aria-hidden="true" />
+                          已归档
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {c.stale_warning && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[var(--md-sys-color-warning-outline)] bg-[var(--md-sys-color-warning-container)] px-2.5 py-0.5 text-xs font-semibold text-[var(--md-sys-color-on-warning-container)] shrink-0 tabular-nums">
+                          <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                          停滞 {c.stage_days_elapsed} 天
+                        </span>
+                      )}
+                      {!selectionMode && c.can_manage && (
+                        <button
+                          type="button"
+                          aria-label={`删除案件「${c.case_title}」`}
+                          title="删除案件"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setDeleteTarget(c);
+                          }}
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] opacity-45 group-hover:opacity-100 focus-visible:opacity-100 transition-[opacity,background-color,color] hover:bg-[var(--md-sys-color-error-container)] hover:text-[var(--md-sys-color-error)]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div>
+                    <h2 className="text-base font-bold text-[var(--md-sys-color-on-surface)] group-hover:text-[var(--md-sys-color-primary)] line-clamp-2">
+                      {c.case_title}
+                    </h2>
+                    <p className="mt-0.5 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                      {c.case_number || "未填写案号"}
+                    </p>
+                  </div>
+
+                  <div className="space-y-1 text-sm text-[var(--md-sys-color-on-surface-variant)]">
+                    <p>
+                      <span className="font-medium text-[var(--md-sys-color-on-surface)]">{c.client_name}</span>
+                      {c.opponent_name ? (
+                        <span> vs {c.opponent_name}</span>
+                      ) : null}
+                    </p>
+                    {(c.handling_agency || c.judge_or_officer_name) && (
+                      <p className="truncate text-xs">
+                        {[c.handling_agency, c.judge_or_officer_name].filter(Boolean).join(" · ")}
+                      </p>
                     )}
-                    {c.is_archived && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--md-sys-color-surface-container-high)] px-2 py-0.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                        <Archive className="h-3 w-3" aria-hidden="true" />
-                        已归档
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                    <span className="inline-flex items-center gap-1.5 font-medium text-[var(--md-sys-color-on-surface)] tabular-nums">
+                      <Clock className="h-3.5 w-3.5 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
+                      <span>{c.current_stage}</span>
+                      <span aria-hidden="true" className="lt-vsep" />
+                      <span className="font-normal text-[var(--md-sys-color-on-surface-variant)]">
+                        {c.stage_days_elapsed} 天
+                      </span>
+                    </span>
+                    <CustodyBadge status={c.custody_status} place={c.custody_place} />
+                  </div>
+                </div>
+
+                <div className="mt-4 flex items-center justify-between border-t border-border/60 pt-3 text-xs">
+                  <div className="flex items-center gap-1.5 text-[var(--md-sys-color-on-surface-variant)]">
+                    <Users className="h-3.5 w-3.5 text-[var(--md-sys-color-on-surface-variant)]" aria-hidden="true" />
+                    <span className="truncate max-w-[160px]">
+                      {c.members.map((m) => m.full_name).join("、") || "仅本人"}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0 tabular-nums">
+                    {c.open_deadlines_count > 0 ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--md-sys-color-error-container)] px-2.5 py-0.5 font-semibold text-[var(--md-sys-color-on-error-container)] border border-error/25">
+                        <span>{c.open_deadlines_count} 项未办结</span>
+                        {c.next_deadline_date ? (
+                          <span className="font-normal opacity-80">{c.next_deadline_date}</span>
+                        ) : null}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[var(--md-sys-color-on-surface-variant)]">
+                        <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                        无未办结期限
                       </span>
                     )}
                   </div>
-                  {c.stale_warning && (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-[var(--md-sys-color-warning-outline)] bg-[var(--md-sys-color-warning-container)] px-2.5 py-0.5 text-xs font-semibold text-[var(--md-sys-color-on-warning-container)] shrink-0 tabular-nums">
-                      <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                      停滞 {c.stage_days_elapsed} 天
-                    </span>
-                  )}
                 </div>
+              </>
+            );
 
-                <div>
-                  <h2 className="text-base font-bold text-[var(--md-sys-color-on-surface)] group-hover:text-[var(--md-sys-color-primary)] line-clamp-2">
-                    {c.case_title}
-                  </h2>
-                  <p className="mt-0.5 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                    {c.case_number || "未填写案号"}
-                  </p>
+            if (selectionMode) {
+              return (
+                <div
+                  key={c.id}
+                  role={c.can_manage ? "button" : undefined}
+                  tabIndex={c.can_manage ? 0 : undefined}
+                  aria-pressed={c.can_manage ? isSelected : undefined}
+                  onClick={() => {
+                    if (c.can_manage) toggleSelectId(c.id);
+                  }}
+                  onKeyDown={(e) => {
+                    if (!c.can_manage) return;
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      toggleSelectId(c.id);
+                    }
+                  }}
+                  className={`group lt-card flex flex-col justify-between p-5 transition-[border-color,box-shadow,opacity] ${
+                    !c.can_manage
+                      ? "opacity-55 cursor-not-allowed"
+                      : isSelected
+                        ? "cursor-pointer border-[var(--md-sys-color-primary)] shadow-[0_0_0_1px_var(--md-sys-color-primary)]"
+                        : "cursor-pointer hover:border-[var(--md-sys-color-primary)]"
+                  }`}
+                >
+                  {cardBody}
                 </div>
+              );
+            }
 
-                <div className="space-y-1 text-sm text-[var(--md-sys-color-on-surface-variant)]">
-                  <p>
-                    <span className="font-medium text-[var(--md-sys-color-on-surface)]">{c.client_name}</span>
-                    {c.opponent_name ? (
-                      <span> vs {c.opponent_name}</span>
-                    ) : null}
-                  </p>
-                  {(c.handling_agency || c.judge_or_officer_name) && (
-                    <p className="truncate text-xs">
-                      {[c.handling_agency, c.judge_or_officer_name].filter(Boolean).join(" · ")}
-                    </p>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                  <span className="inline-flex items-center gap-1.5 font-medium text-[var(--md-sys-color-on-surface)] tabular-nums">
-                    <Clock className="h-3.5 w-3.5 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
-                    <span>{c.current_stage}</span>
-                    <span aria-hidden="true" className="lt-vsep" />
-                    <span className="font-normal text-[var(--md-sys-color-on-surface-variant)]">
-                      {c.stage_days_elapsed} 天
-                    </span>
-                  </span>
-                  <CustodyBadge status={c.custody_status} place={c.custody_place} />
-                </div>
-              </div>
-
-              <div className="mt-4 flex items-center justify-between border-t border-border/60 pt-3 text-xs">
-                <div className="flex items-center gap-1.5 text-[var(--md-sys-color-on-surface-variant)]">
-                  <Users className="h-3.5 w-3.5 text-[var(--md-sys-color-on-surface-variant)]" aria-hidden="true" />
-                  <span className="truncate max-w-[160px]">
-                    {c.members.map((m) => m.full_name).join("、") || "仅本人"}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 shrink-0 tabular-nums">
-                  {c.open_deadlines_count > 0 ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--md-sys-color-error-container)] px-2.5 py-0.5 font-semibold text-[var(--md-sys-color-on-error-container)] border border-error/25">
-                      <span>{c.open_deadlines_count} 项未办结</span>
-                      {c.next_deadline_date ? (
-                        <span className="font-normal opacity-80">{c.next_deadline_date}</span>
-                      ) : null}
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 text-[var(--md-sys-color-on-surface-variant)]">
-                      <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                      无未办结期限
-                    </span>
-                  )}
-                </div>
-              </div>
-            </Link>
-          ))}
+            return (
+              <Link
+                key={c.id}
+                to={`/cases/${c.id}`}
+                className="group lt-card flex flex-col justify-between p-5 hover:border-[var(--md-sys-color-primary)] hover:shadow-md transition-[border-color,box-shadow]"
+              >
+                {cardBody}
+              </Link>
+            );
+          })}
         </div>
       )}
 
@@ -692,6 +901,34 @@ export function CaseList() {
           </div>
         </form>
       </ModalDialog>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          if (deleteTarget) deleteCaseMut.mutate(deleteTarget.id);
+        }}
+        loading={deleteCaseMut.isPending}
+        title="删除案件"
+        description={`确定永久删除案件「${deleteTarget?.case_title ?? ""}」吗？该案件关联的法定期限、日程安排及归档文书将一并清除，不可撤销。`}
+        confirmLabel="确认删除"
+        tone="danger"
+      />
+
+      <ConfirmDialog
+        open={batchDeleteConfirmOpen}
+        onClose={() => setBatchDeleteConfirmOpen(false)}
+        onConfirm={() => {
+          if (activeSelectedIds.length > 0) {
+            batchDeleteMut.mutate(activeSelectedIds);
+          }
+        }}
+        loading={batchDeleteMut.isPending}
+        title="批量删除案件"
+        description={`确定永久删除选中的 ${activeSelectedIds.length} 个案件吗？各案件关联的法定期限、日程安排及归档文书将一并清除，不可撤销。`}
+        confirmLabel={`确认删除 (${activeSelectedIds.length})`}
+        tone="danger"
+      />
       </div>
     </div>
   );

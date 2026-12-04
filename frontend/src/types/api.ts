@@ -136,6 +136,16 @@ export interface CaseListItem {
   members: CaseMemberRead[];
   open_deadlines_count: number;
   next_deadline_date: string | null;
+  can_manage: boolean;
+}
+
+export interface CaseDeleteResponse {
+  deleted_id: number;
+}
+
+export interface CaseBatchDeleteResponse {
+  deleted_ids: number[];
+  deleted_count: number;
 }
 
 export interface CaseEvent {

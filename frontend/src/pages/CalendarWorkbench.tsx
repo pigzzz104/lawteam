@@ -48,6 +48,7 @@ import {
   formatShanghaiDateTime,
   formatShanghaiTimeRange,
   getDeadlineCountdownMeta,
+  getScheduleCountdownMeta,
   getTonalColorTokens,
   normalizeBrandHex,
   toShanghaiIsoWithOffset,
@@ -323,15 +324,9 @@ export function CalendarWorkbench() {
     const isList = arg.view.type.startsWith("list");
     const isDeadline = ev.source_type === "deadline";
     const dlCountdown = isDeadline ? getDeadlineCountdownMeta(ev.due_date || ev.start, ev.is_completed) : null;
+    const schedCountdown = !isDeadline && !ev.is_completed ? getScheduleCountdownMeta(ev.start) : null;
 
     if (isList) {
-      const countdownToneClass =
-        dlCountdown?.tone === "overdue" || dlCountdown?.tone === "today"
-          ? "font-semibold text-[var(--md-sys-color-error)]"
-          : dlCountdown?.tone === "soon"
-            ? "font-semibold text-[var(--md-sys-color-on-warning-container)]"
-            : "text-[var(--md-sys-color-on-surface-variant)]";
-
       return (
         <div className="min-w-0 space-y-0.5 py-0.5">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[13px] leading-snug">
@@ -350,8 +345,13 @@ export function CalendarWorkbench() {
               </span>
             )}
             {dlCountdown && !ev.is_completed && (
-              <span className={`text-xs tabular-nums ${countdownToneClass}`}>
+              <span className={`text-xs tabular-nums ${dlCountdown.textClass}`}>
                 {dlCountdown.label}
+              </span>
+            )}
+            {schedCountdown && (
+              <span className={`text-xs tabular-nums ${schedCountdown.textClass}`}>
+                {schedCountdown.label}
               </span>
             )}
           </div>
@@ -906,23 +906,15 @@ export function CalendarWorkbench() {
               const dlCountdown = isDeadline
                 ? getDeadlineCountdownMeta(selectedEvent.due_date || selectedEvent.start, selectedEvent.is_completed)
                 : null;
-              const schedDays = !isDeadline ? diffShanghaiDays(selectedEvent.start) : null;
-              const schedRelLabel =
-                schedDays === null
-                  ? null
-                  : schedDays === 0
-                    ? "今天"
-                    : schedDays === 1
-                      ? "明天"
-                      : schedDays > 1
-                        ? `${schedDays} 天后`
-                        : `${Math.abs(schedDays)} 天前`;
+              const schedCountdown = !isDeadline
+                ? getScheduleCountdownMeta(selectedEvent.start)
+                : null;
 
               return (
                 <>
-                  <div className="flex items-start justify-between gap-2 border-b border-border/60 pb-3.5">
-                    <div className="min-w-0 space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="space-y-2 border-b border-border/60 pb-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                         <RiskBadge risk={selectedEvent.risk_level} />
                         {selectedEvent.case_category && <CategoryBadge category={selectedEvent.case_category} />}
                         {selectedEvent.is_tentative && (
@@ -936,38 +928,38 @@ export function CalendarWorkbench() {
                           </span>
                         )}
                       </div>
-                      <h2 className="text-base font-bold text-[var(--md-sys-color-on-surface)] leading-snug break-words">
-                        {parts.caseDisplayName ? (
-                          <>
-                            <span>{parts.caseDisplayName}</span>
-                            <span className="mx-1.5 font-normal text-[var(--md-sys-color-outline)]">/</span>
-                            <span>{parts.eventLabel}</span>
-                          </>
-                        ) : (
-                          parts.eventLabel
-                        )}
-                      </h2>
-                      {parts.location && (
-                        <p className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--md-sys-color-primary)]">
-                          <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                          <span>{parts.location}</span>
-                        </p>
-                      )}
-                      {parts.caseNumber && (
-                        <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                          {parts.caseNumber}
-                        </p>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => setSelectedEvent(null)}
+                        aria-label="收起详情"
+                        title="收起详情 (Esc)"
+                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-on-surface)]"
+                      >
+                        <X className="h-4 w-4" aria-hidden="true" />
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedEvent(null)}
-                      aria-label="收起详情"
-                      title="收起详情 (Esc)"
-                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-on-surface)]"
-                    >
-                      <X className="h-4 w-4" aria-hidden="true" />
-                    </button>
+                    <h2 className="text-base font-bold text-[var(--md-sys-color-on-surface)] leading-snug break-words [text-wrap:pretty]">
+                      {parts.caseDisplayName ? (
+                        <>
+                          <span>{parts.caseDisplayName}</span>
+                          <span className="mx-1.5 font-normal text-[var(--md-sys-color-outline)]">/</span>
+                          <span>{parts.eventLabel}</span>
+                        </>
+                      ) : (
+                        parts.eventLabel
+                      )}
+                    </h2>
+                    {parts.location && (
+                      <p className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--md-sys-color-primary)]">
+                        <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>{parts.location}</span>
+                      </p>
+                    )}
+                    {parts.caseNumber && (
+                      <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                        {parts.caseNumber}
+                      </p>
+                    )}
                   </div>
 
                   {actionMsg && (
@@ -996,23 +988,13 @@ export function CalendarWorkbench() {
                             : formatShanghaiTimeRange(selectedEvent.start, selectedEvent.end)}
                         </span>
                         {dlCountdown && (
-                          <span
-                            className={`ml-2 text-xs font-semibold ${
-                              dlCountdown.tone === "overdue" || dlCountdown.tone === "today"
-                                ? "text-[var(--md-sys-color-error)]"
-                                : dlCountdown.tone === "soon"
-                                  ? "text-[var(--md-sys-color-on-warning-container)]"
-                                  : dlCountdown.tone === "completed"
-                                    ? "text-[var(--md-sys-color-tertiary)]"
-                                    : "text-[var(--md-sys-color-on-surface-variant)]"
-                            }`}
-                          >
+                          <span className={`ml-2 text-xs tabular-nums ${dlCountdown.textClass}`}>
                             {dlCountdown.label}
                           </span>
                         )}
-                        {!dlCountdown && schedRelLabel && (
-                          <span className="ml-2 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
-                            {schedRelLabel}
+                        {!dlCountdown && schedCountdown && (
+                          <span className={`ml-2 text-xs tabular-nums ${schedCountdown.textClass}`}>
+                            {schedCountdown.label}
                           </span>
                         )}
                       </dd>
@@ -1033,14 +1015,6 @@ export function CalendarWorkbench() {
                       <div className="flex justify-between gap-3">
                         <dt className="text-[var(--md-sys-color-on-surface-variant)] shrink-0">顺延说明</dt>
                         <dd className="text-right text-[var(--md-sys-color-on-surface)]">{selectedEvent.roll_reason}</dd>
-                      </div>
-                    )}
-                    {selectedEvent.legal_basis && (
-                      <div className="flex justify-between gap-3">
-                        <dt className="text-[var(--md-sys-color-on-surface-variant)] shrink-0">法律依据</dt>
-                        <dd className="text-right text-[var(--md-sys-color-primary)] font-medium">
-                          {selectedEvent.legal_basis}
-                        </dd>
                       </div>
                     )}
                     {selectedEvent.owner_name && (

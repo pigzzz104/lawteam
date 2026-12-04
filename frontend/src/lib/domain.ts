@@ -360,6 +360,7 @@ export const CASE_AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   "case.create": "新建案件",
   "case.auto_create": "自动建案",
   "case.update": "更新案件信息",
+  "case.delete": "删除案件",
   "case.stage_change": "推进案件阶段",
   "case.members_replace": "调整办案成员",
   "case.event_create": "录入程序事件",
@@ -516,6 +517,7 @@ export function getDeadlineCountdownMeta(
   days: number | null;
   label: string;
   tone: "completed" | "overdue" | "today" | "soon" | "upcoming";
+  textClass: string;
   badgeClass: string;
 } {
   if (isCompleted) {
@@ -523,6 +525,7 @@ export function getDeadlineCountdownMeta(
       days: diffShanghaiDays(dueDate),
       label: "已办结",
       tone: "completed",
+      textClass: "font-medium text-[var(--md-sys-color-tertiary)]",
       badgeClass:
         "bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] border-[#bde2d7]",
     };
@@ -533,6 +536,7 @@ export function getDeadlineCountdownMeta(
       days: null,
       label: "—",
       tone: "upcoming",
+      textClass: "font-medium text-[var(--md-sys-color-on-surface-variant)]",
       badgeClass:
         "bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)] border-[var(--md-sys-color-outline-variant)]",
     };
@@ -540,8 +544,9 @@ export function getDeadlineCountdownMeta(
   if (days < 0) {
     return {
       days,
-      label: `已逾期 ${Math.abs(days)} 天`,
+      label: `已逾期${Math.abs(days)}天`,
       tone: "overdue",
+      textClass: "font-semibold text-[var(--md-sys-color-error)]",
       badgeClass:
         "bg-[var(--md-sys-color-error)] text-[var(--md-sys-color-on-error)] border-transparent",
     };
@@ -551,6 +556,7 @@ export function getDeadlineCountdownMeta(
       days: 0,
       label: "今天到期",
       tone: "today",
+      textClass: "font-semibold text-[var(--md-sys-color-error)]",
       badgeClass:
         "bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] border-[#f3b8b3]",
     };
@@ -558,18 +564,55 @@ export function getDeadlineCountdownMeta(
   if (days <= 3) {
     return {
       days,
-      label: `剩 ${days} 天`,
+      label: days === 1 ? "明天" : `${days}天后`,
       tone: "soon",
+      textClass: "font-semibold text-[var(--md-sys-color-on-warning-container)]",
       badgeClass:
         "bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)] border-[var(--md-sys-color-warning-outline)]",
     };
   }
   return {
     days,
-    label: `剩 ${days} 天`,
+    label: `${days}天后`,
     tone: "upcoming",
+    textClass: "font-medium text-[var(--md-sys-color-primary)]",
     badgeClass:
-      "bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface-variant)] border-[var(--md-sys-color-outline-variant)]",
+      "bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border-transparent",
+  };
+}
+
+export function getScheduleCountdownMeta(startIso: string | null | undefined): {
+  days: number;
+  label: string;
+  textClass: string;
+} | null {
+  const days = diffShanghaiDays(startIso);
+  if (days === null) return null;
+  if (days < 0) {
+    return {
+      days,
+      label: `${Math.abs(days)}天前`,
+      textClass: "font-medium text-[var(--md-sys-color-on-surface-variant)]",
+    };
+  }
+  if (days === 0) {
+    return {
+      days: 0,
+      label: "今天",
+      textClass: "font-semibold text-[var(--md-sys-color-error)]",
+    };
+  }
+  if (days <= 3) {
+    return {
+      days,
+      label: days === 1 ? "明天" : `${days}天后`,
+      textClass: "font-semibold text-[var(--md-sys-color-on-warning-container)]",
+    };
+  }
+  return {
+    days,
+    label: `${days}天后`,
+    textClass: "font-medium text-[var(--md-sys-color-primary)]",
   };
 }
 
@@ -603,32 +646,6 @@ export function formatShanghaiTimeRange(
     return `${startDate} ${startTime}–${endTime}`;
   }
   return `${startDate} ${startTime} ~ ${endDate} ${endTime}`;
-}
-
-export function formatMonthDayZh(iso: string | null | undefined): {
-  month: string;
-  day: string;
-  weekday: string;
-} {
-  if (!iso) return { month: "--", day: "--", weekday: "" };
-  const datePart = iso.slice(0, 10);
-  const d = /^\d{4}-\d{2}-\d{2}$/.test(datePart)
-    ? new Date(`${datePart}T12:00:00+08:00`)
-    : new Date(iso);
-  if (Number.isNaN(d.getTime())) return { month: "--", day: "--", weekday: "" };
-  const parts = new Intl.DateTimeFormat("zh-CN", {
-    timeZone: "Asia/Shanghai",
-    month: "numeric",
-    day: "2-digit",
-    weekday: "short",
-  }).formatToParts(d);
-  const map: Record<string, string> = {};
-  for (const p of parts) map[p.type] = p.value;
-  return {
-    month: `${map.month ?? "--"}月`,
-    day: map.day ?? "--",
-    weekday: map.weekday ?? "",
-  };
 }
 
 export async function copyTextSafely(text: string): Promise<boolean> {

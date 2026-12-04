@@ -15,7 +15,7 @@ from fastapi import (
     status,
 )
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlmodel import Session, col, select
 
 from app.config import get_settings
@@ -38,6 +38,10 @@ from app.models.entities import (
     CaseVisibility,
     Deadline,
     Document,
+    InboxTriageItem,
+    ReminderDelivery,
+    ScheduleItem,
+    SystemRole,
     User,
     utcnow,
 )
@@ -139,6 +143,20 @@ class CaseListItem(BaseModel):
     members: list[CaseMemberRead]
     open_deadlines_count: int = 0
     next_deadline_date: Optional[date] = None
+    can_manage: bool = False
+
+
+class CaseDeleteResponse(BaseModel):
+    deleted_id: int
+
+
+class CaseBatchDeleteRequest(BaseModel):
+    case_ids: list[int] = Field(min_length=1, max_length=100)
+
+
+class CaseBatchDeleteResponse(BaseModel):
+    deleted_ids: list[int]
+    deleted_count: int
 
 
 class CaseDetailRead(BaseModel):
@@ -265,6 +283,18 @@ def list_cases(
     for c in cases:
         assert c.id is not None
         elapsed, is_stale = _compute_stage_days(c)
+        case_members = members_map.get(c.id, [])
+        if c.visibility == CaseVisibility.PRIVATE:
+            can_manage = c.owner_id == current_user.id
+        else:
+            can_manage = (
+                current_user.system_role == SystemRole.ADMIN
+                or c.owner_id == current_user.id
+                or any(
+                    m.user_id == current_user.id and m.role_in_case == CaseMemberRole.LEAD
+                    for m in case_members
+                )
+            )
         items.append(
             CaseListItem(
                 id=c.id,
@@ -288,12 +318,147 @@ def list_cases(
                 folder_rel_path=c.folder_rel_path,
                 is_archived=c.is_archived,
                 created_at=c.created_at,
-                members=members_map.get(c.id, []),
+                members=case_members,
                 open_deadlines_count=deadline_counts.get(c.id, 0),
                 next_deadline_date=next_dates.get(c.id),
+                can_manage=can_manage,
             )
         )
     return items
+
+
+def _delete_cases_cascade(
+    session: Session,
+    cases: list[Case],
+    current_user: User,
+) -> list[int]:
+    """Cascade-delete cases and dependent rows atomically, then clean local case folders."""
+    case_ids = [c.id for c in cases if c.id is not None]
+    if not case_ids:
+        return []
+
+    snapshots = [
+        (c.id, c.case_title, c.case_number, c.client_name, c.folder_rel_path)
+        for c in cases
+        if c.id is not None
+    ]
+
+    deadlines = list(session.exec(select(Deadline).where(col(Deadline.case_id).in_(case_ids))).all())
+    deadline_ids = [d.id for d in deadlines if d.id is not None]
+    schedules = list(session.exec(select(ScheduleItem).where(col(ScheduleItem.case_id).in_(case_ids))).all())
+    schedule_ids = [s.id for s in schedules if s.id is not None]
+
+    if deadline_ids:
+        for delivery in session.exec(
+            select(ReminderDelivery).where(
+                ReminderDelivery.source_type == "deadline",
+                col(ReminderDelivery.source_id).in_(deadline_ids),
+            )
+        ).all():
+            session.delete(delivery)
+
+    if schedule_ids:
+        for delivery in session.exec(
+            select(ReminderDelivery).where(
+                ReminderDelivery.source_type == "schedule",
+                col(ReminderDelivery.source_id).in_(schedule_ids),
+            )
+        ).all():
+            session.delete(delivery)
+
+    for dl in deadlines:
+        session.delete(dl)
+    session.flush()
+
+    for ev in session.exec(select(CaseEvent).where(col(CaseEvent.case_id).in_(case_ids))).all():
+        session.delete(ev)
+
+    for sched in schedules:
+        session.delete(sched)
+
+    for doc in session.exec(select(Document).where(col(Document.case_id).in_(case_ids))).all():
+        session.delete(doc)
+
+    for member in session.exec(select(CaseMember).where(col(CaseMember.case_id).in_(case_ids))).all():
+        session.delete(member)
+
+    for triage in session.exec(
+        select(InboxTriageItem).where(col(InboxTriageItem.matched_case_id).in_(case_ids))
+    ).all():
+        triage.matched_case_id = None
+        session.add(triage)
+
+    for log_row in session.exec(select(AuditLog).where(col(AuditLog.case_id).in_(case_ids))).all():
+        log_row.case_id = None
+        session.add(log_row)
+
+    session.flush()
+
+    for c in cases:
+        session.delete(c)
+
+    for cid, title, number, client, _folder in snapshots:
+        record_audit_log(
+            session,
+            actor_user_id=current_user.id,
+            action=AuditAction.CASE_DELETE,
+            entity_type="case",
+            entity_id=cid,
+            case_id=None,
+            detail={
+                "case_title": title,
+                "case_number": number,
+                "client_name": client,
+                "batch": len(snapshots) > 1,
+            },
+        )
+
+    session.commit()
+
+    for _cid, _title, _number, _client, folder_rel_path in snapshots:
+        if folder_rel_path:
+            file_bridge.delete_case_directory(folder_rel_path)
+
+    return case_ids
+
+
+@router.post("/batch-delete", response_model=CaseBatchDeleteResponse)
+def batch_delete_cases(
+    payload: CaseBatchDeleteRequest,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> CaseBatchDeleteResponse:
+    """Atomically validate manage permission on all target cases and delete them."""
+    unique_ids = list(dict.fromkeys(payload.case_ids))
+    targets: list[Case] = []
+    for cid in unique_ids:
+        case = check_case_access(
+            session.get(Case, cid),
+            current_user,
+            session,
+            require_manage=True,
+        )
+        targets.append(case)
+
+    deleted_ids = _delete_cases_cascade(session, targets, current_user)
+    return CaseBatchDeleteResponse(deleted_ids=deleted_ids, deleted_count=len(deleted_ids))
+
+
+@router.delete("/{case_id}", response_model=CaseDeleteResponse)
+def delete_case(
+    case_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> CaseDeleteResponse:
+    """Delete a single case and its dependent records/files (owner, lead, or team admin)."""
+    case = check_case_access(
+        session.get(Case, case_id),
+        current_user,
+        session,
+        require_manage=True,
+    )
+    _delete_cases_cascade(session, [case], current_user)
+    return CaseDeleteResponse(deleted_id=case_id)
 
 
 @router.post("", response_model=CaseDetailRead, status_code=status.HTTP_201_CREATED)

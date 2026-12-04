@@ -338,6 +338,24 @@ def remove_empty_case_directory(folder_rel_path: str) -> bool:
     return True
 
 
+def delete_case_directory(folder_rel_path: str) -> bool:
+    """Safely remove a deleted case's directory tree under CASES_ROOT."""
+    if not folder_rel_path:
+        return False
+    parts = [p for p in Path(folder_rel_path).parts if p not in ("", ".")]
+    if len(parts) < 2 or parts[0] in (UNCLAIMED_INVOICES_DIR, STAGING_TRIAGE_DIR):
+        return False
+    try:
+        root = get_cases_root()
+        case_dir = resolve_safe_path(folder_rel_path, must_exist=True)
+    except (PathSecurityError, FileNotFoundError):
+        return False
+    if not case_dir.is_dir() or case_dir == root or case_dir.parent == root:
+        return False
+    shutil.rmtree(case_dir, ignore_errors=True)
+    return True
+
+
 def format_court_doc_filename(
     *,
     received_date: str,

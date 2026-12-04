@@ -3,7 +3,9 @@ import type {
   AutoTriagePolicy,
   AutoTriagePolicyMode,
   CalendarResponse,
+  CaseBatchDeleteResponse,
   CaseCategory,
+  CaseDeleteResponse,
   CaseDetailRead,
   CaseEventResponse,
   CaseListItem,
@@ -324,6 +326,15 @@ export const casesApi = {
     apiFetch<CaseDetailRead>(`/api/cases/${caseId}`, {
       method: "PATCH",
       body: JSON.stringify(payload),
+    }),
+  remove: (caseId: number) =>
+    apiFetch<CaseDeleteResponse>(`/api/cases/${caseId}`, {
+      method: "DELETE",
+    }),
+  batchDelete: (caseIds: number[]) =>
+    apiFetch<CaseBatchDeleteResponse>("/api/cases/batch-delete", {
+      method: "POST",
+      body: JSON.stringify({ case_ids: caseIds }),
     }),
   replaceMembers: (
     caseId: number,
