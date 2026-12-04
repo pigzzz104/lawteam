@@ -22,6 +22,7 @@ import type {
   InboxConfirmResponse,
   InboxTriageRead,
   NotifyChannel,
+  NotifyPreferences,
   NotifyTargetType,
   PersonalAlertItem,
   ReminderDelivery,
@@ -149,6 +150,7 @@ export const authApi = {
     deadline_notify_time?: string;
     default_schedule_offsets_minutes?: number[];
     default_reminder_rules?: ReminderRule[];
+    notify_preferences?: NotifyPreferences;
   }) =>
     apiFetch<UserSelfRead>("/api/auth/me", {
       method: "PATCH",

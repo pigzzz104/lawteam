@@ -26,6 +26,7 @@ from app.models.entities import (
     TriageStatus,
     User,
 )
+from app.services.notify_formatter import build_sample_notification_context
 from app.services.reminder_scheduler import evaluate_due_reminders
 from app.services.wecom_notifier import dispatch_notification_to_users
 
@@ -190,6 +191,9 @@ def list_reminder_deliveries(
                         or "待确认分拣通知"
                     )
                     visible_entries.append((row, tr.matched_case_id, str(tr_title)))
+            elif row.source_type == "daily_digest":
+                if row.source_id == current_user.id:
+                    visible_entries.append((row, None, "每日晨报汇总"))
 
             if len(visible_entries) >= limit:
                 break
@@ -264,15 +268,19 @@ def send_test_push(
     """Send a test notification to the current user via their configured WeCom/WeChat channel."""
     req = payload or TestPushRequest()
     settings = get_settings()
-    sent_ts = datetime.now(settings.tz).strftime("%Y-%m-%d %H:%M:%S")
+    base_url = settings.frontend_base_url.rstrip("/")
+    sample_ctx = build_sample_notification_context(detail_url=f"{base_url}/calendar")
+    if payload is not None and payload.title != TestPushRequest().title:
+        sample_ctx.title = req.title
+    if payload is not None and payload.message != TestPushRequest().message:
+        sample_ctx.detail_text = req.message
     res = dispatch_notification_to_users(
         users=[current_user],
         title=req.title,
-        markdown_body=(
-            f"- **接收人**：{current_user.full_name}（{current_user.username}）\n"
-            f"- **发送时间**：{sent_ts}\n"
-            f"- **说明**：{req.message}"
-        ),
+        markdown_body=req.message,
+        textcard_url=f"{base_url}/calendar",
+        notification_ctx=sample_ctx,
+        treat_unconfigured_as_error=True,
         settings=settings,
     )
     return TestPushResponse(

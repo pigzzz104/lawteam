@@ -26,18 +26,32 @@ import {
   MdRadioGroup,
   MdSegmentedButton,
   MdSelect,
+  MdSwitch,
   ReminderOffsetsEditor,
 } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
 import {
+  DEFAULT_CUSTOM_BODY_TEMPLATE,
+  DEFAULT_CUSTOM_TITLE_TEMPLATE,
   DELIVERY_STATUS_META,
   NOTIFY_CHANNEL_META,
+  NOTIFY_TEMPLATE_TOKENS,
   SOURCE_TYPE_LABELS,
   copyTextSafely,
   formatShanghaiDateTime,
   normalizeBrandHex,
+  normalizeNotifyPreferences,
+  renderNotificationPreview,
 } from "@/lib/domain";
-import type { CourtAutoFetchMode, NotifyChannel, ReminderRule, TestPushResponse } from "@/types/api";
+import type {
+  CourtAutoFetchMode,
+  NotifyChannel,
+  NotifyEventToggles,
+  NotifyFormatStyle,
+  NotifyPreferences,
+  ReminderRule,
+  TestPushResponse,
+} from "@/types/api";
 
 type SettingsTab = "channel" | "offsets" | "sms" | "deliveries";
 
@@ -65,6 +79,19 @@ const COURT_FETCH_MODE_OPTIONS: Array<{
   },
 ];
 
+
+const NOTIFY_EVENT_ITEMS: Array<{
+  key: keyof NotifyEventToggles;
+  label: string;
+}> = [
+  { key: "deadline_reminder", label: "法定期限提醒" },
+  { key: "deadline_overdue", label: "逾期未办结告警" },
+  { key: "schedule_reminder", label: "日程安排提醒" },
+  { key: "personal_alert", label: "指定时间闹钟" },
+  { key: "triage_manual_fetch", label: "需人工核验取件" },
+  { key: "triage_pending_confirm", label: "待人工确认归档" },
+  { key: "triage_auto_archived", label: "自动归档完成回执" },
+];
 
 export function PersonalSettings() {
   const { user, refreshUser } = useAuth();
@@ -126,10 +153,14 @@ export function PersonalSettings() {
   );
   const [calendarColor, setCalendarColor] = useState(normalizeBrandHex(user?.calendar_color));
 
-  // Tab 2: unified default reminder rules (covers both all-day deadlines and timed schedules)
+  // Tab 2: unified default reminder rules, event toggles, daily digest & message format
   const [reminderRules, setReminderRules] = useState<ReminderRule[]>(
     () => user?.default_reminder_rules ?? []
   );
+  const [notifyPrefs, setNotifyPrefs] = useState<NotifyPreferences>(() =>
+    normalizeNotifyPreferences(user?.notify_preferences)
+  );
+  const [activeTemplateField, setActiveTemplateField] = useState<"title" | "body">("body");
 
   // Tab 3: SMS webhook setup
   const [smsPlatformTab, setSmsPlatformTab] = useState<"ios" | "android" | "mac">(
@@ -157,6 +188,7 @@ export function PersonalSettings() {
     setCourtFetchMode(user.court_auto_fetch_mode || "confirm_before_sign");
     setCalendarColor(normalizeBrandHex(user.calendar_color));
     setReminderRules(user.default_reminder_rules ?? []);
+    setNotifyPrefs(normalizeNotifyPreferences(user.notify_preferences));
   }, [user]);
 
   const savedTargets = extractChannelTargets(user);
@@ -242,17 +274,75 @@ export function PersonalSettings() {
     mutationFn: () =>
       authApi.updateMe({
         default_reminder_rules: reminderRules,
+        notify_preferences: notifyPrefs,
       }),
     onSuccess: async () => {
       await refreshUser();
       setErrorMsg(null);
-      setFeedback("默认提醒时间偏好已保存");
+      setFeedback("提醒规则与推送偏好已保存");
     },
     onError: (err: Error) => {
       setFeedback(null);
       setErrorMsg(err.message);
     },
   });
+
+  const testFormatPushMut = useMutation({
+    mutationFn: async () => {
+      await authApi.updateMe({
+        default_reminder_rules: reminderRules,
+        notify_preferences: notifyPrefs,
+      });
+      await refreshUser();
+      return remindersApi.testPush();
+    },
+    onSuccess: (res) => {
+      setTestResult(res);
+      setErrorMsg(null);
+      setFeedback("已保存格式偏好并发送测试通知");
+    },
+    onError: (err: Error) => {
+      setFeedback(null);
+      setErrorMsg(err.message);
+    },
+  });
+
+  const updateEventToggle = (key: keyof NotifyEventToggles, checked: boolean) => {
+    setNotifyPrefs((prev) => ({
+      ...prev,
+      events: { ...prev.events, [key]: checked },
+    }));
+  };
+
+  const updateFormatField = <K extends keyof NotifyPreferences["message_format"]>(
+    key: K,
+    value: NotifyPreferences["message_format"][K]
+  ) => {
+    setNotifyPrefs((prev) => ({
+      ...prev,
+      message_format: { ...prev.message_format, [key]: value },
+    }));
+  };
+
+  const insertTemplateToken = (token: string) => {
+    setNotifyPrefs((prev) => {
+      const fmt = prev.message_format;
+      if (activeTemplateField === "title") {
+        const cur = fmt.custom_title_template ?? DEFAULT_CUSTOM_TITLE_TEMPLATE;
+        return {
+          ...prev,
+          message_format: { ...fmt, custom_title_template: `${cur}${token}` },
+        };
+      }
+      const cur = fmt.custom_body_template ?? DEFAULT_CUSTOM_BODY_TEMPLATE;
+      return {
+        ...prev,
+        message_format: { ...fmt, custom_body_template: `${cur}${token}` },
+      };
+    });
+  };
+
+  const formatPreview = renderNotificationPreview(notifyPrefs);
 
   const rotateTokenMut = useMutation({
     mutationFn: () => authApi.updateMe({ rotate_sms_token: true }),
@@ -345,7 +435,7 @@ export function PersonalSettings() {
           },
           {
             value: "offsets",
-            label: "默认提醒时间",
+            label: "提醒规则与格式",
             icon: <BellRing className="h-3.5 w-3.5" aria-hidden="true" />,
           },
           {
@@ -373,7 +463,7 @@ export function PersonalSettings() {
         </div>
       )}
 
-      {activeTab === "channel" && testResult && (
+      {(activeTab === "channel" || activeTab === "offsets") && testResult && (
         <div
           className={`rounded-[var(--md-sys-shape-corner-md)] border p-4 text-xs space-y-1 ${
             testResult.ok
@@ -560,21 +650,22 @@ export function PersonalSettings() {
         </form>
       )}
 
-      {/* Tab 2: 默认提醒时间（统一管理全天法定期限与日程安排） */}
+      {/* Tab 2: 提醒规则与格式（统一默认规则、推送开关、每日晨报、消息格式） */}
       {activeTab === "offsets" && (
         <section className="lt-card p-6 space-y-6">
+          {/* 1. 默认提醒规则 */}
           <div className="space-y-3">
             <div className="flex items-center gap-1.5">
               <h2 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
                 默认提醒规则
               </h2>
               <MdHelpPopover
-                triggerLabel="默认提醒时间说明"
+                triggerLabel="默认提醒规则说明"
                 title="统一默认提醒说明"
                 items={[
-                  "法定期限视为全天日程，此处统一配置新建日程与期限时的默认提醒规则。",
-                  "按「天 / 周」设置的规则可独立指定每日推送钟点（如提前 1 天 09:00、当天 08:30），同时作用于全天法定期限与日程安排。",
-                  "按「分钟 / 小时」设置的规则按日程开始时间倒推，适用于有具体时间的日程；单条事项还支持直接指定具体日期和时间。",
+                  "法定期限视为全天日程，此处统一作为新建日程与期限的默认模板。",
+                  "按「天 / 周」设置的规则可独立指定每日推送钟点；按「分钟 / 小时」设置的规则按日程开始时间倒推。",
+                  "单条事项单独修改或清空提醒后，严格以单条设置为准，不再重复叠加个人默认提醒。",
                 ]}
               />
             </div>
@@ -588,7 +679,271 @@ export function PersonalSettings() {
             />
           </div>
 
-          <div className="flex justify-end pt-4 border-t border-border/60">
+          {/* 2. 推送事项与每日晨报 */}
+          <div className="space-y-4 pt-5 border-t border-border/70">
+            <div className="flex items-center gap-1.5">
+              <h2 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                推送事项
+              </h2>
+              <MdHelpPopover
+                triggerLabel="推送事项开关说明"
+                title="通知范围说明"
+                items={[
+                  "可按事项类型自由开启或关闭本人接收的推送通知，不影响同案其他成员。",
+                  "紧急与重要法定期限若到期未办结，次日会自动触发逾期未办结告警。",
+                ]}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-x-10 gap-y-3 md:grid-cols-2">
+              {NOTIFY_EVENT_ITEMS.map((item) => (
+                <MdSwitch
+                  key={item.key}
+                  checked={notifyPrefs.events[item.key]}
+                  onChange={(checked) => updateEventToggle(item.key, checked)}
+                  label={item.label}
+                  className="min-h-8"
+                />
+              ))}
+
+              <div className="flex min-h-8 items-center justify-between gap-3">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="text-sm font-medium text-[var(--md-sys-color-on-surface)]">
+                    每日晨报汇总
+                  </span>
+                  <MdHelpPopover
+                    triggerLabel="每日晨报说明"
+                    title="每日晨报汇总"
+                    items={[
+                      "每天在设定时刻汇总：已逾期未办结、今日到期与未来 3 日临近期限、今日日程及待处理收件箱。",
+                      "当日无任何待办事项时不发送，避免无效打扰。",
+                    ]}
+                  />
+                </div>
+                <div className="flex items-center gap-2.5 shrink-0">
+                  {notifyPrefs.daily_digest_enabled && (
+                    <input
+                      type="time"
+                      aria-label="每日晨报推送时刻"
+                      value={notifyPrefs.daily_digest_time}
+                      onChange={(e) =>
+                        setNotifyPrefs((prev) => ({
+                          ...prev,
+                          daily_digest_time: e.target.value || "08:30",
+                        }))
+                      }
+                      className="lt-input !w-28 !py-1"
+                    />
+                  )}
+                  <MdSwitch
+                    checked={notifyPrefs.daily_digest_enabled}
+                    onChange={(checked) =>
+                      setNotifyPrefs((prev) => ({ ...prev, daily_digest_enabled: checked }))
+                    }
+                    ariaLabel="开启每日晨报汇总"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 3. 消息格式 */}
+          <div className="space-y-4 pt-5 border-t border-border/70">
+            <div className="flex items-center gap-1.5">
+              <h2 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                消息格式
+              </h2>
+              <MdHelpPopover
+                triggerLabel="消息格式说明"
+                title="自定义消息格式"
+                items={[
+                  "标准详情展示完整业务字段；极简摘要浓缩为一行，便于手机通知栏快速浏览。",
+                  "选择自定义模板后，可点击下方中文占位标签自由编排标题与正文。",
+                ]}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 items-start">
+              <div>
+                <span className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+                  展示风格
+                </span>
+                <MdSegmentedButton<NotifyFormatStyle>
+                  value={notifyPrefs.message_format.style}
+                  onChange={(nextStyle) => {
+                    setNotifyPrefs((prev) => ({
+                      ...prev,
+                      message_format: {
+                        ...prev.message_format,
+                        style: nextStyle,
+                        custom_title_template:
+                          nextStyle === "custom"
+                            ? (prev.message_format.custom_title_template ??
+                              DEFAULT_CUSTOM_TITLE_TEMPLATE)
+                            : prev.message_format.custom_title_template,
+                        custom_body_template:
+                          nextStyle === "custom"
+                            ? (prev.message_format.custom_body_template ??
+                              DEFAULT_CUSTOM_BODY_TEMPLATE)
+                            : prev.message_format.custom_body_template,
+                      },
+                    }));
+                  }}
+                  ariaLabel="选择通知消息展示风格"
+                  options={[
+                    { value: "standard", label: "标准详情" },
+                    { value: "compact", label: "极简摘要" },
+                    { value: "custom", label: "自定义模板" },
+                  ]}
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="settings-title-prefix"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]"
+                >
+                  标题前缀
+                </label>
+                <input
+                  id="settings-title-prefix"
+                  maxLength={24}
+                  value={notifyPrefs.message_format.title_prefix}
+                  onChange={(e) => updateFormatField("title_prefix", e.target.value)}
+                  placeholder="默认 LawTeam，留空则不加前缀"
+                  className="lt-input"
+                />
+              </div>
+            </div>
+
+            {notifyPrefs.message_format.style !== "custom" ? (
+              <div className="grid grid-cols-1 gap-x-10 gap-y-3.5 md:grid-cols-2">
+                <MdSwitch
+                  checked={notifyPrefs.message_format.include_case_info}
+                  onChange={(checked) => updateFormatField("include_case_info", checked)}
+                  label="显示关联案件与案号"
+                />
+                <MdSwitch
+                  checked={notifyPrefs.message_format.include_detail_link}
+                  onChange={(checked) => updateFormatField("include_detail_link", checked)}
+                  label="附带详情跳转链接"
+                />
+              </div>
+            ) : (
+              <div className="space-y-3.5">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 items-start">
+                  <div>
+                    <label
+                      htmlFor="settings-custom-title-tpl"
+                      className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]"
+                    >
+                      标题模板
+                    </label>
+                    <input
+                      id="settings-custom-title-tpl"
+                      maxLength={120}
+                      value={
+                        notifyPrefs.message_format.custom_title_template ??
+                        DEFAULT_CUSTOM_TITLE_TEMPLATE
+                      }
+                      onFocus={() => setActiveTemplateField("title")}
+                      onChange={(e) => updateFormatField("custom_title_template", e.target.value)}
+                      className="lt-input"
+                    />
+                  </div>
+                  <div className="md:pt-6">
+                    <MdSwitch
+                      checked={notifyPrefs.message_format.include_detail_link}
+                      onChange={(checked) => updateFormatField("include_detail_link", checked)}
+                      label="附带详情跳转链接"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="settings-custom-body-tpl"
+                      className="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]"
+                    >
+                      正文模板
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updateFormatField("custom_title_template", DEFAULT_CUSTOM_TITLE_TEMPLATE);
+                        updateFormatField("custom_body_template", DEFAULT_CUSTOM_BODY_TEMPLATE);
+                      }}
+                      className="text-xs font-medium text-[var(--md-sys-color-primary)] hover:underline"
+                    >
+                      恢复默认
+                    </button>
+                  </div>
+                  <textarea
+                    id="settings-custom-body-tpl"
+                    rows={3}
+                    maxLength={600}
+                    value={
+                      notifyPrefs.message_format.custom_body_template ??
+                      DEFAULT_CUSTOM_BODY_TEMPLATE
+                    }
+                    onFocus={() => setActiveTemplateField("body")}
+                    onChange={(e) => updateFormatField("custom_body_template", e.target.value)}
+                    className="lt-input resize-y"
+                  />
+                  <div className="mt-2 flex flex-wrap items-center gap-1">
+                    <span className="mr-1 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                      插入字段：
+                    </span>
+                    {NOTIFY_TEMPLATE_TOKENS.map((item) => (
+                      <button
+                        key={item.token}
+                        type="button"
+                        onClick={() => insertTemplateToken(item.token)}
+                        className="rounded-full px-2.5 py-0.5 text-xs font-medium text-[var(--md-sys-color-primary)] transition-colors hover:bg-primary-container/60"
+                      >
+                        +{item.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* 平面效果预览（无嵌套灰卡片） */}
+            <div className="space-y-1.5 pt-1">
+              <span className="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+                效果预览
+              </span>
+              <div className="border-l-2 border-primary/40 pl-3.5 py-0.5 space-y-1 text-sm">
+                <p className="font-semibold text-[var(--md-sys-color-on-surface)]">
+                  {formatPreview.title}
+                </p>
+                {formatPreview.lines.map((line, idx) => (
+                  <p
+                    key={idx}
+                    className="text-[var(--md-sys-color-on-surface-variant)] leading-relaxed"
+                  >
+                    {line}
+                  </p>
+                ))}
+                {formatPreview.linkText && (
+                  <p className="text-xs text-[var(--md-sys-color-primary)]">查看详情</p>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-4 border-t border-border/60">
+            <button
+              type="button"
+              disabled={testFormatPushMut.isPending}
+              onClick={() => testFormatPushMut.mutate()}
+              className="lt-btn-accent"
+            >
+              <Send className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{testFormatPushMut.isPending ? "推送中..." : "保存并测试推送"}</span>
+            </button>
             <button
               type="button"
               disabled={saveOffsetsMut.isPending}

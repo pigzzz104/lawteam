@@ -17,11 +17,38 @@ export type TriageStatus = "pending" | "manual" | "confirmed" | "ignored";
 export type NotifyChannel = "wecom" | "wxpusher" | "pushplus" | "webhook";
 export type CourtAutoFetchMode = "confirm_before_sign" | "auto_non_judgment" | "auto_all";
 export type ReminderRuleUnit = "minute" | "hour" | "day" | "week";
+export type NotifyFormatStyle = "standard" | "compact" | "custom";
 
 export interface ReminderRule {
   unit: ReminderRuleUnit;
   value: number;
   at_time?: string | null;
+}
+
+export interface NotifyEventToggles {
+  deadline_reminder: boolean;
+  deadline_overdue: boolean;
+  schedule_reminder: boolean;
+  personal_alert: boolean;
+  triage_manual_fetch: boolean;
+  triage_pending_confirm: boolean;
+  triage_auto_archived: boolean;
+}
+
+export interface NotifyMessageFormat {
+  style: NotifyFormatStyle;
+  title_prefix: string;
+  include_case_info: boolean;
+  include_detail_link: boolean;
+  custom_title_template?: string | null;
+  custom_body_template?: string | null;
+}
+
+export interface NotifyPreferences {
+  events: NotifyEventToggles;
+  daily_digest_enabled: boolean;
+  daily_digest_time: string;
+  message_format: NotifyMessageFormat;
 }
 
 export interface HealthResponse {
@@ -56,6 +83,7 @@ export interface UserSelfRead {
   deadline_notify_time?: string;
   default_schedule_offsets_minutes: number[];
   default_reminder_rules?: ReminderRule[];
+  notify_preferences?: NotifyPreferences;
   is_active: boolean;
   created_at: string;
 }

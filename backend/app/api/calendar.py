@@ -9,7 +9,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field as PydanticField
 from sqlmodel import Session, select
 
-from app.core.constants import RISK_LEVEL_LABELS, AuditAction
+from app.core.constants import (
+    RISK_LEVEL_LABELS,
+    AuditAction,
+    get_schedule_category_label,
+)
 from app.core.security import (
     check_case_access,
     get_accessible_case_ids_filter,
@@ -726,7 +730,10 @@ def export_ics_feed(
         vevent = icalendar.Event()
         vevent.add("uid", f"schedule-{sched.id}@lawteam.local")
         vevent.add("dtstamp", dtstamp_utc)
-        vevent.add("summary", f"{status_prefix}[{sched.category}] {case_prefix}{sched.title}")
+        vevent.add(
+            "summary",
+            f"{status_prefix}[{get_schedule_category_label(sched.category)}] {case_prefix}{sched.title}",
+        )
         vevent.add("dtstart", _to_shanghai(sched.start_time))
         vevent.add("dtend", _to_shanghai(sched.end_time))
         if sched.location:

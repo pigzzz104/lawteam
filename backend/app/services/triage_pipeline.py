@@ -1068,6 +1068,13 @@ def _dispatch_post_enrich_alert(session: Session, triage: InboxTriageItem) -> No
             from app.services.reminder_scheduler import push_pending_confirm_alert
 
             push_pending_confirm_alert(session, triage)
+        elif (
+            triage.status == TriageStatus.CONFIRMED
+            and (triage.extracted_payload or {}).get("triage_decision") == "auto_archived"
+        ):
+            from app.services.reminder_scheduler import push_auto_archived_alert
+
+            push_auto_archived_alert(session, triage)
     except Exception:  # noqa: BLE001
         logger.exception("Post-enrich alert dispatch failed for triage %s", triage.id)
 

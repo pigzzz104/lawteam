@@ -182,22 +182,21 @@ def test_self_notify_owner_id_and_personal_default_offsets(monkeypatch: pytest.M
             resolved = resolve_deadline_recipients(session, case, dl)
             assert resolved == [lawyer_id]
 
-            # Sweep at due - 10 days 10:00 Shanghai -> triggers extra personal offset 10 for lawyer only
+            # Sweep at due - 10 days 10:00 Shanghai -> item's own offsets [3, 1] prevail; personal default [10] does NOT stack on top
             sweep_10 = datetime(2099, 6, 10, 10, 0, tzinfo=reminder_scheduler.SHANGHAI_TZ).astimezone(
                 timezone.utc
             )
             res_10 = evaluate_due_reminders(session, now=sweep_10)
-            assert any(k == f"deadline_pref:{dl.id}:u{lawyer_id}:offset:10:2099-06-20" for k in res_10.delivery_keys)
-            assert any(uids == [lawyer_id] and "个人默认期限提醒" in title for uids, title in dispatched_calls)
+            assert not any(k.startswith(f"deadline_pref:{dl.id}:") for k in res_10.delivery_keys)
+            assert not any(k.startswith(f"deadline:{dl.id}:") for k in res_10.delivery_keys)
 
-            # Sweep at due - 3 days 10:00 Shanghai -> fires rule offset [3] ONCE (no duplicate deadline_pref for 3)
+            # Sweep at due - 3 days 10:00 Shanghai -> fires rule offset [3] ONCE for notify_owner_id=lawyer
             dispatched_calls.clear()
             sweep_3 = datetime(2099, 6, 17, 10, 0, tzinfo=reminder_scheduler.SHANGHAI_TZ).astimezone(
                 timezone.utc
             )
             res_3 = evaluate_due_reminders(session, now=sweep_3)
             assert f"deadline:{dl.id}:offset:3:2099-06-20" in res_3.delivery_keys
-            assert f"deadline_pref:{dl.id}:u{lawyer_id}:offset:3:2099-06-20" not in res_3.delivery_keys
             assert len(dispatched_calls) == 1
             assert dispatched_calls[0][0] == [lawyer_id]
     finally:

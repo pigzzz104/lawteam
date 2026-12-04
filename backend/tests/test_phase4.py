@@ -5,6 +5,7 @@ from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
@@ -719,17 +720,24 @@ def test_custom_deadline_notify_time_and_early_personal_schedule_offset(client: 
             )
             assert not any(k.startswith(f"deadline:{dl_id}:") for k in s_morning.delivery_keys)
 
-            # At 10:05: personal extra 1440m schedule offset MUST fire even though item's 120m hasn't passed
+            # At 10:05: item's own 120m hasn't passed and personal default [1440] must NOT stack unexpectedly
             s_ten = evaluate_due_reminders(
                 session, now=datetime(2026, 12, 25, 10, 5, tzinfo=SHANGHAI_TZ)
             )
-            assert any(k.startswith(f"schedule_pref:{sched_id}:u{lead_id}:min:1440:") for k in s_ten.delivery_keys)
+            assert not any(k.startswith(f"schedule_pref:{sched_id}:") for k in s_ten.delivery_keys)
+            assert not any(k.startswith(f"schedule:{sched_id}:") for k in s_ten.delivery_keys)
 
             # At 14:35: custom 14:30 deadline MUST fire now
             s_afternoon = evaluate_due_reminders(
                 session, now=datetime(2026, 12, 25, 14, 35, tzinfo=SHANGHAI_TZ)
             )
             assert any(k.startswith(f"deadline:{dl_id}:offset:0:2026-12-25:1430") for k in s_afternoon.delivery_keys)
+
+            # At 2026-12-26 08:05: schedule's own 120m offset fires cleanly
+            s_sched = evaluate_due_reminders(
+                session, now=datetime(2026, 12, 26, 8, 5, tzinfo=SHANGHAI_TZ)
+            )
+            assert any(k.startswith(f"schedule:{sched_id}:min:120:") for k in s_sched.delivery_keys)
     finally:
         _cleanup_deliveries_for_sources("deadline", dl_ids)
         _cleanup_deliveries_for_sources("schedule", sched_ids)
@@ -848,13 +856,13 @@ def test_unified_reminder_rules_with_day_clock_and_schedule_exact_alerts(client:
         dl_ids.append(dl_id)
 
         with Session(engine) as session:
-            # At 2026-12-27 09:05: schedule's "1 day before at 09:00" fires (even though start is 14:30!)
+            # At 2026-12-27 09:05: schedule's "1 day before at 09:00" fires (even though start is 14:30!),
+            # and user's personal default "08:30" does NOT double-fire on top of the explicit rule.
             s1 = evaluate_due_reminders(
                 session, now=datetime(2026, 12, 27, 9, 5, tzinfo=SHANGHAI_TZ)
             )
             assert any(k.startswith(f"schedule:{sched_id}:day:1:0900:") for k in s1.delivery_keys)
-            # And lawyer's personal default "1 day before at 08:30" also fires separately
-            assert any(k.startswith(f"schedule_pref:{sched_id}:u{lead_id}:day:1:0830:") for k in s1.delivery_keys)
+            assert not any(k.startswith(f"schedule_pref:{sched_id}:") for k in s1.delivery_keys)
 
             # At 2026-12-27 18:20: lawyer's schedule exact alert (18:15) fires
             s2 = evaluate_due_reminders(
@@ -884,4 +892,178 @@ def test_unified_reminder_rules_with_day_clock_and_schedule_exact_alerts(client:
                 "default_reminder_rules": orig_rules,
                 "deadline_notify_time": orig_time,
             },
+        )
+
+
+def test_notify_preferences_overdue_stale_guards_daily_digest_and_custom_format(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Verify event toggles, overdue alerts, stale-alarm guards, daily digest, Chinese schedule labels, and custom message formats."""
+    from app.services import notify_formatter, reminder_scheduler
+
+    lawyer_headers = _login(client, "lead_lawyer")
+    me = client.get("/api/auth/me", headers=lawyer_headers).json()
+    lead_id = me["id"]
+    orig_prefs = me.get("notify_preferences") or {}
+
+    case_id = _create_team_case(
+        client,
+        lawyer_headers,
+        [{"user_id": lead_id, "role_in_case": CaseMemberRole.LEAD.value}],
+    )
+    dl_ids: list[int] = []
+    sched_ids: list[int] = []
+    try:
+        # 1) Configure custom message format + enable daily digest at 08:30 + disable schedule_reminder
+        pref_resp = client.patch(
+            "/api/auth/me",
+            headers=lawyer_headers,
+            json={
+                "notify_preferences": {
+                    "events": {
+                        "deadline_reminder": True,
+                        "deadline_overdue": True,
+                        "schedule_reminder": False,
+                        "personal_alert": True,
+                        "triage_manual_fetch": True,
+                        "triage_pending_confirm": True,
+                        "triage_auto_archived": True,
+                    },
+                    "daily_digest_enabled": True,
+                    "daily_digest_time": "08:30",
+                    "message_format": {
+                        "style": "custom",
+                        "title_prefix": "锦天律所",
+                        "include_case_info": True,
+                        "include_detail_link": False,
+                        "custom_title_template": "【类型】|【标题】",
+                        "custom_body_template": "案件=【案件】\n时间=【时间】\n说明=【说明】",
+                    },
+                }
+            },
+        )
+        assert pref_resp.status_code == 200, pref_resp.text
+        saved_prefs = pref_resp.json()["notify_preferences"]
+        assert saved_prefs["daily_digest_enabled"] is True
+        assert saved_prefs["events"]["schedule_reminder"] is False
+        assert saved_prefs["message_format"]["title_prefix"] == "锦天律所"
+
+        # Verify custom format rendering directly
+        with Session(engine) as session:
+            lead_user = session.get(User, lead_id)
+            assert lead_user is not None
+            sample_ctx = notify_formatter.build_sample_notification_context("http://example.com/cal")
+            r_title, r_body, r_url = notify_formatter.render_notification_for_user(lead_user, sample_ctx)
+            assert r_title == "锦天律所 测试通知|一审判决上诉期届满"
+            assert "案件=张某诉某科技公司买卖合同纠纷案" in r_body
+            assert r_url is None  # include_detail_link=False
+
+        # 2) Create CRITICAL deadline due 2027-01-10 (with muted reminder_rules=[], plus stale & fresh personal alerts)
+        r_dl = client.post(
+            "/api/deadlines",
+            headers=lawyer_headers,
+            json={
+                "case_id": case_id,
+                "title": "关键举证期限",
+                "due_date": "2027-01-10",
+                "risk_level": RiskLevel.CRITICAL.value,
+                "notify_target_type": NotifyTargetType.SELF.value,
+                "reminder_rules": [],
+                "personal_custom_alerts": [
+                    {"user_id": lead_id, "fire_at": "2027-01-08T08:00:00+08:00"}
+                ],
+            },
+        )
+        assert r_dl.status_code == 201, r_dl.text
+        dl_id = r_dl.json()["id"]
+        dl_ids.append(dl_id)
+
+        # 3) Create schedule on 2027-01-11 10:00 (category="hearing")
+        r_sched = client.post(
+            "/api/schedules",
+            headers=lawyer_headers,
+            json={
+                "case_id": case_id,
+                "category": "hearing",
+                "title": "二审开庭审理",
+                "start_time": "2027-01-11T10:00:00+08:00",
+                "end_time": "2027-01-11T11:30:00+08:00",
+                "notify_target_type": NotifyTargetType.SELF.value,
+                "reminder_rules": [{"unit": "minute", "value": 30}],
+            },
+        )
+        assert r_sched.status_code == 201, r_sched.text
+        sched_id = r_sched.json()["id"]
+        sched_ids.append(sched_id)
+
+        captured_bodies: list[str] = []
+        orig_dispatch = reminder_scheduler.dispatch_notification_to_users
+
+        def _spy_dispatch(**kwargs):  # type: ignore[no-untyped-def]
+            ctx = kwargs.get("notification_ctx")
+            if ctx is not None:
+                captured_bodies.append(ctx.detail_text + "\n" + "\n".join(ctx.extra_lines))
+            else:
+                captured_bodies.append(str(kwargs.get("markdown_body", "")))
+            return orig_dispatch(**kwargs)
+
+        monkeypatch.setattr(reminder_scheduler, "dispatch_notification_to_users", _spy_dispatch)
+
+        with Session(engine) as session:
+            # Stale personal alert (>2h past 08:00 -> at 11:00) must NOT fire
+            s_stale = evaluate_due_reminders(
+                session, now=datetime(2027, 1, 8, 11, 0, tzinfo=SHANGHAI_TZ)
+            )
+            assert not any(k.startswith(f"deadline_personal:{dl_id}:") for k in s_stale.delivery_keys)
+
+            # On due day 2027-01-10 09:05: muted deadline (reminder_rules=[]) must NOT fire deadline reminder
+            s_due = evaluate_due_reminders(
+                session, now=datetime(2027, 1, 10, 9, 5, tzinfo=SHANGHAI_TZ)
+            )
+            assert not any(k.startswith(f"deadline:{dl_id}:offset:") for k in s_due.delivery_keys)
+
+            # Next day 2027-01-11 08:35: daily digest fires (contains overdue deadline & today's hearing in Chinese!)
+            s_digest = evaluate_due_reminders(
+                session, now=datetime(2027, 1, 11, 8, 35, tzinfo=SHANGHAI_TZ)
+            )
+            assert f"daily_digest:u{lead_id}:2027-01-11" in s_digest.delivery_keys
+            assert any("开庭/听证" in b and "关键举证期限" in b for b in captured_bodies)
+
+            # Next day 2027-01-11 09:05: CRITICAL overdue alert fires!
+            s_overdue = evaluate_due_reminders(
+                session, now=datetime(2027, 1, 11, 9, 5, tzinfo=SHANGHAI_TZ)
+            )
+            assert f"deadline_overdue:{dl_id}:u{lead_id}:2027-01-10" in s_overdue.delivery_keys
+
+            # At 2027-01-11 09:35 (30m before schedule): user disabled schedule_reminder -> must NOT fire
+            s_sched_off = evaluate_due_reminders(
+                session, now=datetime(2027, 1, 11, 9, 35, tzinfo=SHANGHAI_TZ)
+            )
+            assert not any(k.startswith(f"schedule:{sched_id}:") for k in s_sched_off.delivery_keys)
+
+            # Re-enable schedule_reminder and sweep AFTER schedule started >15 min ago (10:25) -> stale guard skips!
+            lead_user = session.get(User, lead_id)
+            assert lead_user is not None
+            updated_p = dict(lead_user.notify_preferences or {})
+            updated_events = dict(updated_p.get("events") or {})
+            updated_events["schedule_reminder"] = True
+            updated_p["events"] = updated_events
+            lead_user.notify_preferences = updated_p
+            session.add(lead_user)
+            session.commit()
+
+            s_sched_stale = evaluate_due_reminders(
+                session, now=datetime(2027, 1, 11, 10, 25, tzinfo=SHANGHAI_TZ)
+            )
+            assert not any(k.startswith(f"schedule:{sched_id}:") for k in s_sched_stale.delivery_keys)
+    finally:
+        _cleanup_deliveries_for_sources("deadline", dl_ids)
+        _cleanup_deliveries_for_sources("schedule", sched_ids)
+        _cleanup_deliveries_for_sources("daily_digest", [lead_id])
+        _cleanup_case(case_id)
+        client.patch(
+            "/api/auth/me",
+            headers=lawyer_headers,
+            json={"notify_preferences": orig_prefs},
         )

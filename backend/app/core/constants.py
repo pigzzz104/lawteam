@@ -14,6 +14,21 @@ RISK_LEVEL_LABELS: dict[RiskLevel, str] = {
     RiskLevel.LOW: "备忘",
 }
 
+SCHEDULE_CATEGORY_LABELS: dict[str, str] = {
+    "hearing": "开庭/听证",
+    "detention_meet": "看守所会见",
+    "file_review": "检察院/法院阅卷",
+    "meeting": "客户/内部会议",
+    "task": "待办事项",
+    "deadline_prep": "文书/举证准备",
+    "other": "其他日程",
+}
+
+
+def get_schedule_category_label(category: Optional[str]) -> str:
+    key = (category or "").strip()
+    return SCHEDULE_CATEGORY_LABELS.get(key, key or "其他日程")
+
 ALLOWED_CRIME_TYPES: tuple[str, ...] = ("一般犯罪", "流窜/多次/结伙作案")
 
 ALLOWED_NOTIFY_CHANNELS: tuple[str, ...] = (

@@ -7,6 +7,7 @@ import type {
   CaseMemberRole,
   HolidayRollMode,
   NotifyChannel,
+  NotifyPreferences,
   NotifyTargetType,
   ReminderRule,
   RiskLevel,
@@ -539,7 +540,151 @@ export const SOURCE_TYPE_LABELS: Record<string, string> = {
   deadline: "法定期限",
   schedule: "日程安排",
   triage_alert: "分拣预警",
+  daily_digest: "每日晨报",
 };
+
+export const DEFAULT_CUSTOM_TITLE_TEMPLATE = "【类型】 - 【标题】";
+export const DEFAULT_CUSTOM_BODY_TEMPLATE =
+  "案件：【案件】【案号】\n时间：【时间】\n说明：【说明】";
+
+export const NOTIFY_TEMPLATE_TOKENS: Array<{ token: string; label: string }> = [
+  { token: "【类型】", label: "类型" },
+  { token: "【标题】", label: "标题" },
+  { token: "【案件】", label: "案件" },
+  { token: "【案号】", label: "案号" },
+  { token: "【时间】", label: "时间" },
+  { token: "【重要程度】", label: "重要程度" },
+  { token: "【说明】", label: "说明" },
+  { token: "【链接】", label: "链接" },
+];
+
+export const DEFAULT_NOTIFY_PREFERENCES: NotifyPreferences = {
+  events: {
+    deadline_reminder: true,
+    deadline_overdue: true,
+    schedule_reminder: true,
+    personal_alert: true,
+    triage_manual_fetch: true,
+    triage_pending_confirm: true,
+    triage_auto_archived: false,
+  },
+  daily_digest_enabled: false,
+  daily_digest_time: "08:30",
+  message_format: {
+    style: "standard",
+    title_prefix: "LawTeam",
+    include_case_info: true,
+    include_detail_link: true,
+    custom_title_template: null,
+    custom_body_template: null,
+  },
+};
+
+export function normalizeNotifyPreferences(raw?: Partial<NotifyPreferences> | null): NotifyPreferences {
+  const ev = raw?.events;
+  const fmt = raw?.message_format;
+  return {
+    events: {
+      deadline_reminder: ev?.deadline_reminder ?? DEFAULT_NOTIFY_PREFERENCES.events.deadline_reminder,
+      deadline_overdue: ev?.deadline_overdue ?? DEFAULT_NOTIFY_PREFERENCES.events.deadline_overdue,
+      schedule_reminder: ev?.schedule_reminder ?? DEFAULT_NOTIFY_PREFERENCES.events.schedule_reminder,
+      personal_alert: ev?.personal_alert ?? DEFAULT_NOTIFY_PREFERENCES.events.personal_alert,
+      triage_manual_fetch:
+        ev?.triage_manual_fetch ?? DEFAULT_NOTIFY_PREFERENCES.events.triage_manual_fetch,
+      triage_pending_confirm:
+        ev?.triage_pending_confirm ?? DEFAULT_NOTIFY_PREFERENCES.events.triage_pending_confirm,
+      triage_auto_archived:
+        ev?.triage_auto_archived ?? DEFAULT_NOTIFY_PREFERENCES.events.triage_auto_archived,
+    },
+    daily_digest_enabled:
+      raw?.daily_digest_enabled ?? DEFAULT_NOTIFY_PREFERENCES.daily_digest_enabled,
+    daily_digest_time: raw?.daily_digest_time || DEFAULT_NOTIFY_PREFERENCES.daily_digest_time,
+    message_format: {
+      style: fmt?.style ?? DEFAULT_NOTIFY_PREFERENCES.message_format.style,
+      title_prefix:
+        fmt?.title_prefix !== undefined
+          ? fmt.title_prefix
+          : DEFAULT_NOTIFY_PREFERENCES.message_format.title_prefix,
+      include_case_info:
+        fmt?.include_case_info ?? DEFAULT_NOTIFY_PREFERENCES.message_format.include_case_info,
+      include_detail_link:
+        fmt?.include_detail_link ?? DEFAULT_NOTIFY_PREFERENCES.message_format.include_detail_link,
+      custom_title_template: fmt?.custom_title_template ?? null,
+      custom_body_template: fmt?.custom_body_template ?? null,
+    },
+  };
+}
+
+export function renderNotificationPreview(prefs: NotifyPreferences): {
+  title: string;
+  lines: string[];
+  linkText: string | null;
+} {
+  const fmt = prefs.message_format;
+  const prefix = fmt.title_prefix.trim();
+  const typeLabel = "期限提醒";
+  const itemTitle = "一审判决上诉期届满";
+  const caseTitle = "张某诉某科技公司买卖合同纠纷案";
+  const caseNo = "（2026）沪01民初1288号";
+  const timeText = "2026-12-20（剩余 3 天）";
+  const riskLabel = "紧急";
+  const detailText = "民事诉讼法第171条（十五日上诉期）";
+  const sampleUrl = "https://lawteam.example/cases/12";
+  const effUrl = fmt.include_detail_link ? sampleUrl : null;
+  const tag = prefix ? `${prefix} ${typeLabel}` : typeLabel;
+
+  if (fmt.style === "custom") {
+    const titleTpl = fmt.custom_title_template?.trim() || DEFAULT_CUSTOM_TITLE_TEMPLATE;
+    const bodyTpl = fmt.custom_body_template?.trim() || DEFAULT_CUSTOM_BODY_TEMPLATE;
+    const map: Record<string, string> = {
+      "【类型】": tag,
+      "【标题】": itemTitle,
+      "【案件】": caseTitle,
+      "【案号】": caseNo,
+      "【时间】": timeText,
+      "【重要程度】": riskLabel,
+      "【说明】": detailText,
+      "【链接】": effUrl || "",
+    };
+    let title = titleTpl;
+    let body = bodyTpl;
+    for (const [k, v] of Object.entries(map)) {
+      title = title.split(k).join(v);
+      body = body.split(k).join(v);
+    }
+    const lines = body
+      .split("\n")
+      .map((l) => l.trimEnd())
+      .filter((l) => l.trim().length > 0);
+    return {
+      title: title.trim() || `【${tag}】${itemTitle}`,
+      lines: lines.length > 0 ? lines : [`事项：${itemTitle}`],
+      linkText: effUrl && !bodyTpl.includes("【链接】") ? effUrl : null,
+    };
+  }
+
+  if (fmt.style === "compact") {
+    const parts: string[] = [`[${riskLabel}]`];
+    if (fmt.include_case_info) parts.push(`${caseTitle}${caseNo}`);
+    parts.push(timeText, detailText);
+    return {
+      title: `【${tag}】${itemTitle}`,
+      lines: [parts.join("｜")],
+      linkText: effUrl,
+    };
+  }
+
+  const lines: string[] = [];
+  if (fmt.include_case_info) lines.push(`案件：${caseTitle}${caseNo}`);
+  lines.push(`事项：${itemTitle}（${riskLabel}）`);
+  lines.push(`时间：${timeText}`);
+  lines.push(`说明：${detailText}`);
+  return {
+    title: `【${tag}】${itemTitle}`,
+    lines,
+    linkText: effUrl,
+  };
+}
 
 export const SCHEDULE_CATEGORY_LABELS: Record<string, string> = {
   hearing: "开庭/听证",

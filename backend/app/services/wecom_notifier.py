@@ -12,6 +12,7 @@ from app.config import Settings, get_settings
 from app.core.constants import ALLOWED_NOTIFY_CHANNELS, clean_optional_str
 from app.core.url_safety import UnsafeUrlError, validate_webhook_url
 from app.models.entities import User
+from app.services.notify_formatter import NotificationContext, render_notification_for_user
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +40,7 @@ class DispatchResult:
     attempts: list[ChannelAttempt] = field(default_factory=list)
     succeeded_user_ids: list[int] = field(default_factory=list)
     failed_user_ids: list[int] = field(default_factory=list)
+    skipped_unconfigured_user_ids: list[int] = field(default_factory=list)
     error_msg: Optional[str] = None
     summary: str = ""
 
@@ -479,6 +481,8 @@ def dispatch_notification_to_users(
     markdown_body: str,
     textcard_url: Optional[str] = None,
     card_buttons: Optional[list[dict[str, str]]] = None,
+    notification_ctx: Optional[NotificationContext] = None,
+    treat_unconfigured_as_error: bool = False,
     settings: Optional[Settings] = None,
     http_client: Optional[httpx.Client] = None,
 ) -> DispatchResult:
@@ -492,41 +496,51 @@ def dispatch_notification_to_users(
             summary="无有效接收人",
         )
 
-    wecom_user_ids: list[int] = []
-    wecom_targets: list[str] = []
+    wecom_groups: dict[tuple[str, str, Optional[str]], tuple[list[int], list[str]]] = {}
     attempts: list[ChannelAttempt] = []
     errors: list[str] = []
+    skipped_unconfigured_uids: list[int] = []
 
     for user in users:
         if user.id is None:
             continue
         channel, target = _resolve_user_target(user)
         if not target:
-            err = f"用户 {user.full_name}({user.username}) 未配置 {channel} 推送目标"
-            attempts.append(
-                ChannelAttempt(
-                    channel=channel,
-                    recipient_user_ids=[user.id],
-                    target_summary="",
-                    ok=False,
-                    dry_run=cfg.wecom_dry_run,
-                    error=err,
+            if treat_unconfigured_as_error:
+                err = f"用户 {user.full_name}({user.username}) 未配置 {channel} 推送目标"
+                attempts.append(
+                    ChannelAttempt(
+                        channel=channel,
+                        recipient_user_ids=[user.id],
+                        target_summary="",
+                        ok=False,
+                        dry_run=cfg.wecom_dry_run,
+                        error=err,
+                    )
                 )
-            )
-            errors.append(err)
+                errors.append(err)
+            else:
+                skipped_unconfigured_uids.append(user.id)
             continue
 
+        if notification_ctx is not None:
+            u_title, u_body, u_url = render_notification_for_user(user, notification_ctx)
+        else:
+            u_title, u_body, u_url = title, markdown_body, textcard_url
+
         if channel == "wecom":
-            wecom_user_ids.append(user.id)
-            wecom_targets.append(target)
+            group_key = (u_title, u_body, u_url)
+            uids_list, targets_list = wecom_groups.setdefault(group_key, ([], []))
+            uids_list.append(user.id)
+            targets_list.append(target)
         else:
             res = _send_personal_channel(
                 user=user,
                 channel=channel,
                 target=target,
-                title=title,
-                markdown_body=markdown_body,
-                url=textcard_url,
+                title=u_title,
+                markdown_body=u_body,
+                url=u_url,
                 settings=cfg,
                 http_client=http_client,
             )
@@ -534,13 +548,13 @@ def dispatch_notification_to_users(
             if not res.ok and res.error:
                 errors.append(res.error)
 
-    if wecom_targets:
+    for (g_title, g_body, g_url), (g_uids, g_targets) in wecom_groups.items():
         wecom_res = _send_wecom_batch(
-            user_ids=wecom_user_ids,
-            wecom_userids=wecom_targets,
-            title=title,
-            markdown_body=markdown_body,
-            textcard_url=textcard_url,
+            user_ids=g_uids,
+            wecom_userids=g_targets,
+            title=g_title,
+            markdown_body=g_body,
+            textcard_url=g_url,
             card_buttons=card_buttons,
             settings=cfg,
             http_client=http_client,
@@ -552,7 +566,22 @@ def dispatch_notification_to_users(
     any_ok = any(a.ok for a in attempts)
     all_ok = bool(attempts) and all(a.ok for a in attempts)
     succeeded_uids = sorted({uid for a in attempts if a.ok for uid in a.recipient_user_ids})
-    failed_uids = sorted({uid for a in attempts if not a.ok for uid in a.recipient_user_ids} - set(succeeded_uids))
+    failed_uids = sorted(
+        {uid for a in attempts if not a.ok for uid in a.recipient_user_ids} - set(succeeded_uids)
+    )
+    skipped_unconfigured_uids = sorted(set(skipped_unconfigured_uids))
+    if not attempts and skipped_unconfigured_uids and not treat_unconfigured_as_error:
+        return DispatchResult(
+            ok=True,
+            dry_run=cfg.wecom_dry_run,
+            attempts=[],
+            succeeded_user_ids=[],
+            failed_user_ids=[],
+            skipped_unconfigured_user_ids=skipped_unconfigured_uids,
+            error_msg=None,
+            summary=f"[SKIPPED:unconfigured] {title} -> {len(skipped_unconfigured_uids)}人未配置推送目标",
+        )
+
     channels_used = ",".join(sorted({a.channel for a in attempts}))
     mode_tag = "DRY-RUN" if cfg.wecom_dry_run else "LIVE"
     summary = f"[{mode_tag}:{channels_used}] {title} -> {len(users)}人"
@@ -565,6 +594,7 @@ def dispatch_notification_to_users(
         attempts=attempts,
         succeeded_user_ids=succeeded_uids,
         failed_user_ids=failed_uids,
+        skipped_unconfigured_user_ids=skipped_unconfigured_uids,
         error_msg="; ".join(errors) if errors else None,
         summary=summary,
     )

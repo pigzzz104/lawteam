@@ -2162,6 +2162,87 @@ export interface components {
             /** Username */
             username: string;
         };
+        /** NotifyEventToggles */
+        NotifyEventToggles: {
+            /**
+             * Deadline Overdue
+             * @default true
+             */
+            deadline_overdue: boolean;
+            /**
+             * Deadline Reminder
+             * @default true
+             */
+            deadline_reminder: boolean;
+            /**
+             * Personal Alert
+             * @default true
+             */
+            personal_alert: boolean;
+            /**
+             * Schedule Reminder
+             * @default true
+             */
+            schedule_reminder: boolean;
+            /**
+             * Triage Auto Archived
+             * @default false
+             */
+            triage_auto_archived: boolean;
+            /**
+             * Triage Manual Fetch
+             * @default true
+             */
+            triage_manual_fetch: boolean;
+            /**
+             * Triage Pending Confirm
+             * @default true
+             */
+            triage_pending_confirm: boolean;
+        };
+        /** NotifyMessageFormat */
+        NotifyMessageFormat: {
+            /** Custom Body Template */
+            custom_body_template?: string | null;
+            /** Custom Title Template */
+            custom_title_template?: string | null;
+            /**
+             * Include Case Info
+             * @default true
+             */
+            include_case_info: boolean;
+            /**
+             * Include Detail Link
+             * @default true
+             */
+            include_detail_link: boolean;
+            /**
+             * Style
+             * @default standard
+             * @enum {string}
+             */
+            style: "standard" | "compact" | "custom";
+            /**
+             * Title Prefix
+             * @default LawTeam
+             */
+            title_prefix: string;
+        };
+        /** NotifyPreferences */
+        NotifyPreferences: {
+            /**
+             * Daily Digest Enabled
+             * @default false
+             */
+            daily_digest_enabled: boolean;
+            /**
+             * Daily Digest Time
+             * @default 08:30
+             */
+            daily_digest_time: string;
+            events?: components["schemas"]["NotifyEventToggles"];
+            message_format?: components["schemas"]["NotifyMessageFormat"];
+        };
         /**
          * NotifyTargetType
          * @enum {string}
@@ -2595,6 +2676,28 @@ export interface components {
             is_active: boolean;
             /** Notify Channel */
             notify_channel: string;
+            /**
+             * @default {
+             *       "daily_digest_enabled": false,
+             *       "daily_digest_time": "08:30",
+             *       "events": {
+             *         "deadline_overdue": true,
+             *         "deadline_reminder": true,
+             *         "personal_alert": true,
+             *         "schedule_reminder": true,
+             *         "triage_auto_archived": false,
+             *         "triage_manual_fetch": true,
+             *         "triage_pending_confirm": true
+             *       },
+             *       "message_format": {
+             *         "include_case_info": true,
+             *         "include_detail_link": true,
+             *         "style": "standard",
+             *         "title_prefix": "LawTeam"
+             *       }
+             *     }
+             */
+            notify_preferences: components["schemas"]["NotifyPreferences"];
             /** Notify Target */
             notify_target: string | null;
             /** Notify Targets */
@@ -2637,6 +2740,7 @@ export interface components {
             id_card_last4?: string | null;
             /** Notify Channel */
             notify_channel?: string | null;
+            notify_preferences?: components["schemas"]["NotifyPreferences"] | null;
             /** Notify Target */
             notify_target?: string | null;
             /** Notify Targets */

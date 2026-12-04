@@ -21,6 +21,11 @@ from app.core.security import (
 from app.core.url_safety import UnsafeUrlError
 from app.database import get_session
 from app.models.entities import SystemRole, User
+from app.services.notify_formatter import (
+    NotifyPreferences,
+    normalize_notify_preferences,
+    parse_user_notify_preferences,
+)
 from app.services.reminder_rules import (
     ReminderRuleItem,
     normalize_reminder_rules,
@@ -61,6 +66,7 @@ class UserSelfRead(BaseModel):
     deadline_notify_time: str = "09:00"
     default_schedule_offsets_minutes: list[int]
     default_reminder_rules: list[ReminderRuleItem] = []
+    notify_preferences: NotifyPreferences = NotifyPreferences()
     is_active: bool
     created_at: datetime
 
@@ -87,6 +93,7 @@ class UserSelfUpdate(BaseModel):
     deadline_notify_time: Optional[str] = None
     default_schedule_offsets_minutes: Optional[list[int]] = None
     default_reminder_rules: Optional[list[ReminderRuleItem]] = None
+    notify_preferences: Optional[NotifyPreferences] = None
     rotate_sms_token: bool = False
     rotate_ics_token: bool = False
 
@@ -142,6 +149,7 @@ def serialize_user_self(user: User) -> UserSelfRead:
                 )
             )
         ],
+        notify_preferences=parse_user_notify_preferences(user),
         is_active=user.is_active,
         created_at=user.created_at,
     )
@@ -272,6 +280,12 @@ def update_me(
                 current_user.deadline_notify_time or "09:00",
                 list(current_user.default_schedule_offsets_minutes or []),
             )
+    if "notify_preferences" in updates and updates["notify_preferences"] is not None:
+        try:
+            normalized_prefs = normalize_notify_preferences(updates["notify_preferences"])
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        current_user.notify_preferences = normalized_prefs.model_dump()
     if "phone_os" in updates and updates["phone_os"] is not None:
         if updates["phone_os"] not in ("ios", "android"):
             raise HTTPException(status_code=400, detail="phone_os must be 'ios' or 'android'")

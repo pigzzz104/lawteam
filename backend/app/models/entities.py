@@ -130,6 +130,11 @@ class User(SQLModel, table=True):
         sa_column=Column(JSON, nullable=False),
         description="统一默认提醒规则列表: [{unit: minute|hour|day|week, value, at_time?}]",
     )
+    notify_preferences: Dict[str, Any] = Field(
+        default_factory=dict,
+        sa_column=Column(JSON, nullable=False),
+        description="个人通知事件开关、每日晨报与自定义消息格式配置",
+    )
     is_active: bool = Field(default=True)
     created_at: datetime = Field(default_factory=utcnow, sa_column=_utc_column())
 
@@ -413,7 +418,7 @@ class ReminderDelivery(SQLModel, table=True):
 
     id: Optional[int] = Field(default=None, primary_key=True)
     idempotency_key: str = Field(unique=True, index=True)
-    source_type: str = Field(description="deadline | schedule | triage_alert")
+    source_type: str = Field(description="deadline | schedule | triage_alert | daily_digest")
     source_id: int
     recipient_user_ids: List[int] = Field(
         default_factory=list, sa_column=Column(JSON, nullable=False)
