@@ -83,11 +83,11 @@ class User(SQLModel, table=True):
     wecom_userid: Optional[str] = Field(default=None, index=True, description="企业微信成员UserID")
     notify_channel: str = Field(
         default="wecom",
-        description="推送渠道: wecom(企业微信/微信插件) | serverchan(Server酱普通微信) | wxpusher(WxPusher普通微信) | pushplus(PushPlus普通微信) | webhook(自定义Webhook)",
+        description="推送渠道: wecom(企业微信/微信插件) | wxpusher(WxPusher普通微信) | pushplus(PushPlus普通微信) | webhook(自定义Webhook)",
     )
     notify_target: Optional[str] = Field(
         default=None,
-        description="普通微信/Webhook目标凭据: SendKey / WxPusher UID / PushPlus Token / Webhook URL",
+        description="普通微信/Webhook目标凭据: WxPusher UID / PushPlus Token / Webhook URL",
     )
     phone_os: str = Field(default="ios", description="ios | android")
     phone_last4: Optional[str] = Field(default=None, description="手机号后4位，用于法院取件回填")

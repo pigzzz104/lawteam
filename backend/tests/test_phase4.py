@@ -80,24 +80,32 @@ def test_multi_channel_wechat_and_wecom_dispatch(client: TestClient):
     orig_target = me["notify_target"]
 
     try:
-        # 1) Configure user to personal ServerChan and verify test-push endpoint (dry-run mode)
-        patch = client.patch(
+        # 1) Removed channel 'serverchan' must be rejected
+        bad_patch = client.patch(
             "/api/auth/me",
             headers=lawyer_headers,
             json={"notify_channel": "serverchan", "notify_target": "SCT123456DEMOKEY"},
         )
+        assert bad_patch.status_code == 400, bad_patch.text
+
+        # 2) Configure user to personal PushPlus and verify test-push endpoint (dry-run mode)
+        patch = client.patch(
+            "/api/auth/me",
+            headers=lawyer_headers,
+            json={"notify_channel": "pushplus", "notify_target": "PP123456DEMOKEY"},
+        )
         assert patch.status_code == 200, patch.text
-        assert patch.json()["notify_channel"] == "serverchan"
+        assert patch.json()["notify_channel"] == "pushplus"
 
         test_resp = client.post("/api/reminders/test-push", headers=lawyer_headers)
         assert test_resp.status_code == 200, test_resp.text
         body = test_resp.json()
         assert body["ok"] is True
         assert body["dry_run"] is True
-        assert body["channel"] == "serverchan"
-        assert body["attempts"][0]["target_summary"].startswith("SCT1")
+        assert body["channel"] == "pushplus"
+        assert body["attempts"][0]["target_summary"].startswith("PP12")
 
-        # 2) Live HTTP dispatch across all 5 channels via MockTransport
+        # 3) Live HTTP dispatch across all 4 channels via MockTransport
         captured_calls: list[tuple[str, dict]] = []
 
         def handler(request: httpx.Request) -> httpx.Response:
@@ -108,8 +116,6 @@ def test_multi_channel_wechat_and_wecom_dispatch(client: TestClient):
                 return httpx.Response(200, json={"errcode": 0, "errmsg": "ok", "access_token": "tok_live_123", "expires_in": 7200})
             if "message/send" in url:
                 return httpx.Response(200, json={"errcode": 0, "errmsg": "ok", "msgid": "msg_1"})
-            if "sctapi.ftqq.com" in url:
-                return httpx.Response(200, json={"code": 0, "message": "success"})
             if "wxpusher.zjiecode.com" in url:
                 return httpx.Response(200, json={"code": 1000, "success": True, "msg": "处理成功"})
             if "pushplus.plus" in url:
@@ -128,7 +134,6 @@ def test_multi_channel_wechat_and_wecom_dispatch(client: TestClient):
         )
         mock_users = [
             User(id=1, username="u_wecom", full_name="企微律师", hashed_password="x", wecom_userid="zhang_wc", notify_channel="wecom"),
-            User(id=2, username="u_sc", full_name="Server酱律师", hashed_password="x", notify_channel="serverchan", notify_target="SCT_KEY_999"),
             User(id=3, username="u_wxp", full_name="WxPusher律师", hashed_password="x", notify_channel="wxpusher", notify_target="UID_abc123"),
             User(id=4, username="u_pp", full_name="PushPlus律师", hashed_password="x", notify_channel="pushplus", notify_target="pp_tok_888"),
             User(id=5, username="u_wh", full_name="Webhook律师", hashed_password="x", notify_channel="webhook", notify_target="https://hooks.example.com/notify"),
@@ -143,7 +148,7 @@ def test_multi_channel_wechat_and_wecom_dispatch(client: TestClient):
             )
             assert res.ok is True
             assert res.dry_run is False
-            assert len(res.attempts) == 5
+            assert len(res.attempts) == 4
 
             # Call a second time to verify WeCom access_token caching avoids second gettoken call
             captured_calls.clear()

@@ -29,8 +29,11 @@ export function TeamAdmin() {
   const [username, setUsername] = useState("");
   const [fullName, setFullName] = useState("");
   const [password, setPassword] = useState("");
+  const resolveChannel = (raw?: string | null): NotifyChannel =>
+    raw && raw in NOTIFY_CHANNEL_META ? (raw as NotifyChannel) : "wecom";
+
   const [systemRole, setSystemRole] = useState<SystemRole>("lawyer");
-  const [notifyChannel, setNotifyChannel] = useState<NotifyChannel>("serverchan");
+  const [notifyChannel, setNotifyChannel] = useState<NotifyChannel>("wecom");
   const [notifyTarget, setNotifyTarget] = useState("");
   const [wecomUserid, setWecomUserid] = useState("");
   const [phoneOs, setPhoneOs] = useState("ios");
@@ -54,7 +57,7 @@ export function TeamAdmin() {
     setFullName("");
     setPassword("");
     setSystemRole("lawyer");
-    setNotifyChannel("serverchan");
+    setNotifyChannel("wecom");
     setNotifyTarget("");
     setWecomUserid("");
     setPhoneOs("ios");
@@ -73,7 +76,7 @@ export function TeamAdmin() {
     setFullName(u.full_name);
     setPassword("");
     setSystemRole(u.system_role);
-    setNotifyChannel(u.notify_channel || "wecom");
+    setNotifyChannel(resolveChannel(u.notify_channel));
     setNotifyTarget(u.notify_target || "");
     setWecomUserid(u.wecom_userid || "");
     setPhoneOs(u.phone_os || "ios");
@@ -442,11 +445,12 @@ export function TeamAdmin() {
             </div>
             <div>
               <label htmlFor="tm-target" className="block text-xs font-semibold mb-1">
-                {notifyChannel === "wecom" ? "企业微信 UserID" : "接收密钥 / UID"}
+                {NOTIFY_CHANNEL_META[notifyChannel]?.targetLabel ?? "接收账号/密钥"}
               </label>
               <input
                 id="tm-target"
                 type="text"
+                placeholder={NOTIFY_CHANNEL_META[notifyChannel]?.targetPlaceholder}
                 value={notifyChannel === "wecom" ? wecomUserid : notifyTarget}
                 onChange={(e) =>
                   notifyChannel === "wecom"

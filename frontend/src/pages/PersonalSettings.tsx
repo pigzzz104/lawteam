@@ -95,9 +95,12 @@ export function PersonalSettings() {
     setSearchParams(tab === "channel" ? {} : { tab }, { replace: true });
   };
 
+  const resolveChannel = (raw?: string | null): NotifyChannel =>
+    raw && raw in NOTIFY_CHANNEL_META ? (raw as NotifyChannel) : "wecom";
+
   // Tab 1: channel & auto-fetch profile
   const [notifyChannel, setNotifyChannel] = useState<NotifyChannel>(
-    user?.notify_channel || "wecom"
+    resolveChannel(user?.notify_channel)
   );
   const [notifyTarget, setNotifyTarget] = useState(user?.notify_target || "");
   const [wecomUserid, setWecomUserid] = useState(user?.wecom_userid || "");
@@ -136,7 +139,7 @@ export function PersonalSettings() {
 
   useEffect(() => {
     if (!user) return;
-    setNotifyChannel(user.notify_channel || "wecom");
+    setNotifyChannel(resolveChannel(user.notify_channel));
     setNotifyTarget(user.notify_target || "");
     setWecomUserid(user.wecom_userid || "");
     setPhoneOs(user.phone_os || "ios");
@@ -150,7 +153,7 @@ export function PersonalSettings() {
 
   const isProfileDirty = Boolean(
     user &&
-      (notifyChannel !== (user.notify_channel || "wecom") ||
+      (notifyChannel !== resolveChannel(user.notify_channel) ||
         notifyTarget.trim() !== (user.notify_target || "") ||
         wecomUserid.trim() !== (user.wecom_userid || "") ||
         phoneOs !== (user.phone_os || "ios") ||
@@ -447,23 +450,6 @@ export function PersonalSettings() {
                   className="lt-input"
                 />
               </div>
-
-              {notifyChannel !== "wecom" && (
-                <div className="md:col-span-2">
-                  <label
-                    htmlFor="settings-wecom-backup"
-                    className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]"
-                  >
-                    企业微信 UserID（选填）
-                  </label>
-                  <input
-                    id="settings-wecom-backup"
-                    value={wecomUserid}
-                    onChange={(e) => setWecomUserid(e.target.value)}
-                    className="lt-input md:max-w-md"
-                  />
-                </div>
-              )}
             </div>
           </div>
 

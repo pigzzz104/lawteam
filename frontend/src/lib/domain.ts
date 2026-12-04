@@ -183,14 +183,6 @@ export const NOTIFY_CHANNEL_META: Record<
     targetPlaceholder: "如 zhang_lawyer",
     hint: "开启微信插件可同步至普通微信",
   },
-  serverchan: {
-    label: "Server酱 Turbo",
-    shortLabel: "Server酱",
-    badge: "个人微信",
-    targetLabel: "Server酱 SendKey",
-    targetPlaceholder: "如 SCT123456T...",
-    hint: "在 sct.ftqq.com 绑定微信获取",
-  },
   wxpusher: {
     label: "WxPusher",
     shortLabel: "WxPusher",

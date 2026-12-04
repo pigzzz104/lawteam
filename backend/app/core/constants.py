@@ -18,7 +18,6 @@ ALLOWED_CRIME_TYPES: tuple[str, ...] = ("一般犯罪", "流窜/多次/结伙作
 
 ALLOWED_NOTIFY_CHANNELS: tuple[str, ...] = (
     "wecom",
-    "serverchan",
     "wxpusher",
     "pushplus",
     "webhook",

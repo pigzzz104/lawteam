@@ -14,7 +14,7 @@ export type HolidayRollMode = "roll_workday" | "no_roll_custody" | "calendar_exa
 export type RiskLevel = "critical" | "high" | "normal" | "low";
 export type NotifyTargetType = "self" | "case_team" | "custom";
 export type TriageStatus = "pending" | "manual" | "confirmed" | "ignored";
-export type NotifyChannel = "wecom" | "serverchan" | "wxpusher" | "pushplus" | "webhook";
+export type NotifyChannel = "wecom" | "wxpusher" | "pushplus" | "webhook";
 export type CourtAutoFetchMode = "confirm_before_sign" | "auto_non_judgment" | "auto_all";
 
 export interface HealthResponse {

@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 # In-memory WeCom access_token cache: (corp_id, agent_id) -> (token, expires_at_monotonic)
 _WECOM_TOKEN_CACHE: dict[tuple[str, str], tuple[str, float]] = {}
 
-SUPPORTED_NOTIFY_CHANNELS = ("wecom", "serverchan", "wxpusher", "pushplus", "webhook")
+SUPPORTED_NOTIFY_CHANNELS = ("wecom", "wxpusher", "pushplus", "webhook")
 
 
 @dataclass
@@ -279,14 +279,7 @@ def _send_personal_channel(
         return r.json() if r.headers.get("content-type", "").startswith("application/json") else {"raw": r.text}
 
     try:
-        if channel == "serverchan":
-            if not _SAFE_TOKEN_RE.match(target):
-                raise RuntimeError("Invalid ServerChan SendKey format")
-            endpoint = f"https://sctapi.ftqq.com/{target}.send"
-            data = _post_json(endpoint, {"title": title[:32] or "LawTeam提醒", "desp": markdown_body})
-            if isinstance(data, dict) and data.get("code") not in (None, 0):
-                raise RuntimeError(f"ServerChan error: {data.get('message') or data}")
-        elif channel == "wxpusher":
+        if channel == "wxpusher":
             if ":" in target:
                 app_token, uid = target.split(":", 1)
             else:
