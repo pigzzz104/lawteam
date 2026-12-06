@@ -626,6 +626,92 @@ def resolve_model(
     )
 
 
+def resolve_vision_model(
+    session: Session,
+    *,
+    preferred_model_id: Optional[str] = None,
+    require_ai_enabled: bool = True,
+    settings: Optional[Settings] = None,
+) -> Optional[ResolvedModel]:
+    """Resolve a vision-capable model (supports_vision=True) for OCR fallback.
+
+    When `require_ai_enabled=True` and both `assistant_enabled` and `proactive_enabled`
+    are False, returns None so external LLMs are never invoked while AI switches are off.
+    Never returns a model whose `supports_vision` is False.
+    """
+    cfg = settings or get_settings()
+    config = get_agent_config(session, settings=cfg)
+    if require_ai_enabled and not config.assistant_enabled and not config.proactive_enabled:
+        return None
+
+    providers = list_providers(config, settings=cfg)
+    if not providers:
+        fallback = build_env_fallback_provider(settings=cfg)
+        if fallback:
+            providers = [fallback]
+        else:
+            return None
+
+    timeout_seconds = max(float(cfg.llm_timeout_seconds), 60.0)
+
+    def _build_if_vision(p: ProviderConfig, m: ModelConfig) -> Optional[ResolvedModel]:
+        if not m.supports_vision or not (p.api_key_encrypted or "").strip():
+            return None
+        try:
+            api_key = decrypt_api_key(p.api_key_encrypted, settings=cfg)
+        except ApiKeyCryptoError:
+            return None
+        if not api_key:
+            return None
+        base_url = validate_provider_base_url(p.base_url, p.protocol, resolve_dns=False)
+        return ResolvedModel(
+            provider_id=p.id,
+            provider_label=p.label,
+            protocol=p.protocol,
+            base_url=base_url,
+            api_key=api_key,
+            model_id=m.id,
+            model_label=m.label,
+            supports_thinking=m.supports_thinking,
+            supports_vision=True,
+            thinking_levels=resolve_model_thinking_levels(m, p.protocol),
+            timeout_seconds=timeout_seconds,
+        )
+
+    def _find_by_id(target_id: Optional[str]) -> Optional[ResolvedModel]:
+        clean = (target_id or "").strip()
+        if not clean:
+            return None
+        if "::" in clean:
+            req_pid, req_mid = clean.split("::", 1)
+            for p in providers:
+                if p.id != req_pid:
+                    continue
+                for m in p.models:
+                    if m.id == req_mid:
+                        return _build_if_vision(p, m)
+        for p in providers:
+            for m in p.models:
+                if m.id == clean:
+                    resolved = _build_if_vision(p, m)
+                    if resolved is not None:
+                        return resolved
+        return None
+
+    for candidate_id in (preferred_model_id, config.default_model_id):
+        found = _find_by_id(candidate_id)
+        if found is not None:
+            return found
+
+    for p in providers:
+        for m in p.models:
+            found = _build_if_vision(p, m)
+            if found is not None:
+                return found
+
+    return None
+
+
 def resolve_provider_credentials(
     session: Session,
     *,

@@ -66,7 +66,7 @@ class AttachmentPublicInfo(BaseModel):
 class DocumentPageSlice(BaseModel):
     page_number: int
     text: str
-    source: str  # pdf_text | mac_vision | rapidocr | pytesseract | none
+    source: str  # pdf_text | mac_vision | rapidocr | pytesseract | vlm | plain_text | none
     truncated: bool = False
 
 
@@ -308,73 +308,132 @@ def _render_single_pdf_page_png(data: bytes, page_index: int, dpi: int = 150) ->
                 pass
 
 
-def _extract_file_pages_sync(
+def _prepare_pdf_pages_sync(
+    file_path: Path,
+    *,
+    start_page: int,
+    capped_pages: int,
+) -> tuple[int, int, int, list[tuple[int, str, Optional[bytes]]]]:
+    """Extract PDF text layers and rasterize scanned pages needing OCR (sync, thread-safe)."""
+    data = file_path.read_bytes()
+    with pdfplumber.open(io.BytesIO(data)) as pdf:
+        total_pages = len(pdf.pages)
+        if total_pages == 0:
+            return 0, 1, 0, []
+        actual_start = min(start_page, total_pages)
+        actual_end = min(total_pages, actual_start + capped_pages - 1)
+        prepared: list[tuple[int, str, Optional[bytes]]] = []
+        for pno in range(actual_start, actual_end + 1):
+            raw_text = (pdf.pages[pno - 1].extract_text() or "").strip()
+            png_bytes: Optional[bytes] = None
+            if len(re.sub(r"\s+", "", raw_text)) < ocr_service.MIN_TEXT_CHARS:
+                png_bytes = _render_single_pdf_page_png(data, pno - 1)
+            prepared.append((pno, raw_text, png_bytes))
+        return total_pages, actual_start, actual_end, prepared
+
+
+def _load_image_as_png_bytes(file_path: Path) -> bytes:
+    with Image.open(file_path) as img:
+        rgb = img.convert("RGB")
+        buf = io.BytesIO()
+        rgb.save(buf, format="PNG")
+        return buf.getvalue()
+
+
+def _extract_plain_text_pages_sync(
+    file_path: Path,
+    *,
+    start_page: int,
+    capped_pages: int,
+    max_chars_per_page: int,
+) -> DocumentPagesResult:
+    raw_text = file_path.read_text(encoding="utf-8", errors="replace")
+    chunk_size = max_chars_per_page
+    chunks = [raw_text[i : i + chunk_size] for i in range(0, max(1, len(raw_text)), chunk_size)]
+    total_pages = len(chunks)
+    actual_start = min(start_page, total_pages)
+    actual_end = min(total_pages, actual_start + capped_pages - 1)
+    slices = [
+        DocumentPageSlice(
+            page_number=pno,
+            text=chunks[pno - 1],
+            source="plain_text",
+            truncated=False,
+        )
+        for pno in range(actual_start, actual_end + 1)
+    ]
+    return DocumentPagesResult(
+        file_name=file_path.name,
+        total_pages=total_pages,
+        start_page=actual_start,
+        end_page=actual_end,
+        has_more=actual_end < total_pages,
+        pages=slices,
+    )
+
+
+async def extract_file_pages(
     file_path: Path,
     *,
     start_page: int = 1,
     max_pages: int = DEFAULT_PAGES_PER_READ,
     max_chars_per_page: int = MAX_CHARS_PER_PAGE,
 ) -> DocumentPagesResult:
+    """Extract paged text from a PDF, image, or text file with local-first OCR + vision-LLM fallback."""
     suffix = file_path.suffix.lower()
     capped_pages = max(1, min(max_pages, MAX_PAGES_PER_READ))
     safe_start = max(1, start_page)
 
     if suffix == ".pdf":
-        data = file_path.read_bytes()
-        with pdfplumber.open(io.BytesIO(data)) as pdf:
-            total_pages = len(pdf.pages)
-            if total_pages == 0:
-                return DocumentPagesResult(
-                    file_name=file_path.name,
-                    total_pages=0,
-                    start_page=1,
-                    end_page=0,
-                    has_more=False,
-                    pages=[],
-                )
-            actual_start = min(safe_start, total_pages)
-            actual_end = min(total_pages, actual_start + capped_pages - 1)
-            slices: list[DocumentPageSlice] = []
-            for pno in range(actual_start, actual_end + 1):
-                raw_text = (pdf.pages[pno - 1].extract_text() or "").strip()
-                source = "pdf_text"
-                if len(re.sub(r"\s+", "", raw_text)) < ocr_service.MIN_TEXT_CHARS:
-                    png = _render_single_pdf_page_png(data, pno - 1)
-                    if png:
-                        ocr_txt, ocr_src = ocr_service._run_local_ocr_on_images([png])
-                        if ocr_txt and len(re.sub(r"\s+", "", ocr_txt)) > len(
-                            re.sub(r"\s+", "", raw_text)
-                        ):
-                            raw_text = ocr_txt.strip()
-                            source = ocr_src
-                    if not raw_text:
-                        source = "none"
-                truncated = len(raw_text) > max_chars_per_page
-                text_out = raw_text[:max_chars_per_page] if truncated else raw_text
-                slices.append(
-                    DocumentPageSlice(
-                        page_number=pno,
-                        text=text_out,
-                        source=source,
-                        truncated=truncated,
-                    )
-                )
+        total_pages, actual_start, actual_end, prepared = await asyncio.to_thread(
+            _prepare_pdf_pages_sync,
+            file_path,
+            start_page=safe_start,
+            capped_pages=capped_pages,
+        )
+        if total_pages == 0:
             return DocumentPagesResult(
                 file_name=file_path.name,
-                total_pages=total_pages,
-                start_page=actual_start,
-                end_page=actual_end,
-                has_more=actual_end < total_pages,
-                pages=slices,
+                total_pages=0,
+                start_page=1,
+                end_page=0,
+                has_more=False,
+                pages=[],
             )
+        slices: list[DocumentPageSlice] = []
+        for pno, raw_text, png_bytes in prepared:
+            source = "pdf_text"
+            if png_bytes is not None:
+                ocr_txt, ocr_src = await ocr_service.ocr_images_local_first([png_bytes])
+                if ocr_txt and len(re.sub(r"\s+", "", ocr_txt)) > len(
+                    re.sub(r"\s+", "", raw_text)
+                ):
+                    raw_text = ocr_txt.strip()
+                    source = ocr_src
+            if not raw_text:
+                source = "none"
+            truncated = len(raw_text) > max_chars_per_page
+            text_out = raw_text[:max_chars_per_page] if truncated else raw_text
+            slices.append(
+                DocumentPageSlice(
+                    page_number=pno,
+                    text=text_out,
+                    source=source,
+                    truncated=truncated,
+                )
+            )
+        return DocumentPagesResult(
+            file_name=file_path.name,
+            total_pages=total_pages,
+            start_page=actual_start,
+            end_page=actual_end,
+            has_more=actual_end < total_pages,
+            pages=slices,
+        )
 
     if suffix in (".png", ".jpg", ".jpeg", ".webp"):
-        with Image.open(file_path) as img:
-            rgb = img.convert("RGB")
-            buf = io.BytesIO()
-            rgb.save(buf, format="PNG")
-            png_bytes = buf.getvalue()
-        ocr_txt, ocr_src = ocr_service._run_local_ocr_on_images([png_bytes])
+        png_bytes = await asyncio.to_thread(_load_image_as_png_bytes, file_path)
+        ocr_txt, ocr_src = await ocr_service.ocr_images_local_first([png_bytes])
         truncated = len(ocr_txt) > max_chars_per_page
         text_out = ocr_txt[:max_chars_per_page] if truncated else ocr_txt
         return DocumentPagesResult(
@@ -394,48 +453,15 @@ def _extract_file_pages_sync(
         )
 
     if suffix in (".txt", ".md", ".csv", ".json", ".xml"):
-        raw_text = file_path.read_text(encoding="utf-8", errors="replace")
-        chunk_size = max_chars_per_page
-        chunks = [raw_text[i : i + chunk_size] for i in range(0, max(1, len(raw_text)), chunk_size)]
-        total_pages = len(chunks)
-        actual_start = min(safe_start, total_pages)
-        actual_end = min(total_pages, actual_start + capped_pages - 1)
-        slices = [
-            DocumentPageSlice(
-                page_number=pno,
-                text=chunks[pno - 1],
-                source="plain_text",
-                truncated=False,
-            )
-            for pno in range(actual_start, actual_end + 1)
-        ]
-        return DocumentPagesResult(
-            file_name=file_path.name,
-            total_pages=total_pages,
-            start_page=actual_start,
-            end_page=actual_end,
-            has_more=actual_end < total_pages,
-            pages=slices,
+        return await asyncio.to_thread(
+            _extract_plain_text_pages_sync,
+            file_path,
+            start_page=safe_start,
+            capped_pages=capped_pages,
+            max_chars_per_page=max_chars_per_page,
         )
 
     raise AttachmentError(f"暂不支持在线提取该文件类型的正文：{suffix or '未知类型'}")
-
-
-async def extract_file_pages(
-    file_path: Path,
-    *,
-    start_page: int = 1,
-    max_pages: int = DEFAULT_PAGES_PER_READ,
-    max_chars_per_page: int = MAX_CHARS_PER_PAGE,
-) -> DocumentPagesResult:
-    """Extract paged text from a PDF, image, or text file with automatic local OCR fallback."""
-    return await asyncio.to_thread(
-        _extract_file_pages_sync,
-        file_path,
-        start_page=start_page,
-        max_pages=max_pages,
-        max_chars_per_page=max_chars_per_page,
-    )
 
 
 def summarize_attachment_for_context(record: AttachmentRecord) -> dict[str, Any]:

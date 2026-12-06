@@ -121,7 +121,12 @@ def test_scanned_evidence_pdf_ocr_vlm_and_safe_pending_fallback(
             assert lead is not None
             token = lead.sms_webhook_token
 
-        # Case 1: VLM enabled extracts authority_specified_days=15 -> auto-archives!
+        # Case 1: Local OCR insufficient -> VLM fallback extracts authority_specified_days=15 -> auto-archives!
+        monkeypatch.setattr(
+            ocr_service,
+            "_run_local_ocr_on_images",
+            lambda imgs: ("", "none"),
+        )
         monkeypatch.setenv("LLM_PROVIDER", "openai_compatible")
         monkeypatch.setenv("LLM_API_KEY", "test-vlm-key")
         monkeypatch.setenv("LLM_MODEL", "gpt-4o-mini")

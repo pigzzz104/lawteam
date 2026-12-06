@@ -1,6 +1,12 @@
-"""Scanned PDF rendering and 3-tier OCR fallback service (VLM -> local macOS Vision / RapidOCR / Tesseract).
+"""Scanned PDF rendering and local-first OCR service with vision-LLM fallback.
 
-Iron Rule #1: OCR only transcribes printed text from scanned documents; it NEVER computes
+Pipeline order:
+1. Local OCR first (zero token cost): PyObjC macOS Vision -> RapidOCR -> Tesseract -> Swift Vision.
+2. Quality check (`is_local_ocr_usable`): if local text is clear and sufficient, return immediately.
+3. Vision LLM fallback: only when local OCR is empty, too short, or garbled (e.g. blurry handwriting),
+   fall back to a configured vision-enabled model (`supports_vision=True`).
+
+Iron Rule #1: OCR only transcribes printed/handwritten text from scanned documents; it NEVER computes
 statutory deadlines. All date calculations remain deterministic in `deadline_engine.py`.
 """
 
@@ -17,17 +23,25 @@ import subprocess
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Optional
 
 from PIL import Image
+from sqlmodel import Session
 
+from app.agent.config_service import resolve_vision_model
+from app.agent.schemas import ResolvedModel
+from app.database import engine
 from app.services.llm_client import UniversalLLMClient
 
 logger = logging.getLogger(__name__)
 
 MIN_TEXT_CHARS = 30
+MIN_LOCAL_OCR_VALID_CHARS = 15
+MIN_LOCAL_OCR_VALID_RATIO = 0.45
 RENDER_DPI = 150
 MAX_OCR_PAGES = 2
 MAX_EDGE_PX = 1600
+_VALID_OCR_CHAR_RE = re.compile(r"[\u4e00-\u9fffA-Za-z0-9]")
 
 _OCR_SYSTEM_PROMPT = (
     "你是严谨的法律文书与电子发票文字转录助手。"
@@ -254,16 +268,92 @@ def _run_local_ocr_on_images(images_png: list[bytes]) -> tuple[str, str]:
         shutil.rmtree(temp_dir, ignore_errors=True)
 
 
-async def _ocr_with_vlm(images_png: list[bytes]) -> str | None:
-    client = UniversalLLMClient()
-    if not client.is_enabled or not images_png:
+def is_local_ocr_usable(text: str) -> bool:
+    """Return True if local OCR output has enough valid CJK/alphanumeric characters and low noise."""
+    compact = re.sub(r"\s+", "", text or "")
+    if not compact:
+        return False
+    valid_count = len(_VALID_OCR_CHAR_RE.findall(compact))
+    if valid_count < MIN_LOCAL_OCR_VALID_CHARS:
+        return False
+    return (valid_count / len(compact)) >= MIN_LOCAL_OCR_VALID_RATIO
+
+
+def _load_db_vision_model() -> Optional[ResolvedModel]:
+    try:
+        with Session(engine) as session:
+            return resolve_vision_model(session, require_ai_enabled=True)
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("Skipping DB vision model lookup for OCR fallback: %s", exc)
         return None
-    text = await client.transcribe_images(
-        images_png,
-        system_prompt=_OCR_SYSTEM_PROMPT,
-        user_prompt=_OCR_USER_PROMPT,
-    )
+
+
+async def _ocr_with_vlm(
+    images_png: list[bytes],
+    *,
+    resolved_model: Optional[ResolvedModel] = None,
+    allow_db_vlm: bool = True,
+) -> str | None:
+    if not images_png:
+        return None
+
+    client: Optional[UniversalLLMClient] = None
+    if resolved_model is not None:
+        if not resolved_model.supports_vision or not resolved_model.api_key:
+            return None
+        client = UniversalLLMClient(resolved_model=resolved_model)
+    else:
+        db_model = _load_db_vision_model() if allow_db_vlm else None
+        if db_model is not None:
+            client = UniversalLLMClient(resolved_model=db_model)
+        else:
+            env_client = UniversalLLMClient()
+            if env_client.is_enabled:
+                client = env_client
+
+    if client is None or not client.is_enabled:
+        return None
+
+    try:
+        text = await client.transcribe_images(
+            images_png,
+            system_prompt=_OCR_SYSTEM_PROMPT,
+            user_prompt=_OCR_USER_PROMPT,
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Vision LLM OCR fallback failed cleanly: %s", exc)
+        return None
     return text.strip() if text and text.strip() else None
+
+
+async def ocr_images_local_first(
+    images_png: list[bytes],
+    *,
+    resolved_model: Optional[ResolvedModel] = None,
+    allow_db_vlm: bool = True,
+) -> tuple[str, str]:
+    """Run local OCR first (zero token cost) and fall back to vision LLM only when quality is poor."""
+    if not images_png:
+        return "", "none"
+
+    local_text, local_source = await asyncio.to_thread(_run_local_ocr_on_images, images_png)
+    if is_local_ocr_usable(local_text):
+        return local_text, local_source
+
+    vlm_text = await _ocr_with_vlm(
+        images_png,
+        resolved_model=resolved_model,
+        allow_db_vlm=allow_db_vlm,
+    )
+    if vlm_text and (
+        is_local_ocr_usable(vlm_text)
+        or len(re.sub(r"\s+", "", vlm_text)) > len(re.sub(r"\s+", "", local_text))
+    ):
+        return vlm_text, "vlm"
+
+    if local_text:
+        return local_text, local_source
+    return "", "none"
 
 
 async def extract_scanned_pdf_text(
@@ -272,20 +362,19 @@ async def extract_scanned_pdf_text(
     max_pages: int = MAX_OCR_PAGES,
     dpi: int = RENDER_DPI,
     include_last_page: bool = True,
+    resolved_model: Optional[ResolvedModel] = None,
+    allow_db_vlm: bool = True,
 ) -> OcrExtractionResult:
-    """Extract text from a scanned PDF using Vision LLM first, then local OCR fallback."""
+    """Extract text from a scanned PDF using local OCR first, falling back to Vision LLM."""
     images = render_pdf_pages_to_png_bytes(
         data, max_pages=max_pages, dpi=dpi, include_last_page=include_last_page
     )
     if not images:
         return OcrExtractionResult(text="", source="none")
 
-    vlm_text = await _ocr_with_vlm(images)
-    if vlm_text and len(re.sub(r"\s+", "", vlm_text)) >= 15:
-        return OcrExtractionResult(text=vlm_text, source="vlm")
-
-    local_text, local_source = await asyncio.to_thread(_run_local_ocr_on_images, images)
-    if local_text:
-        return OcrExtractionResult(text=local_text, source=local_source)
-
-    return OcrExtractionResult(text="", source="none")
+    text, source = await ocr_images_local_first(
+        images,
+        resolved_model=resolved_model,
+        allow_db_vlm=allow_db_vlm,
+    )
+    return OcrExtractionResult(text=text, source=source)

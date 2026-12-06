@@ -1668,3 +1668,39 @@ def test_dynamic_thinking_levels_api_and_graceful_fallback(
     )
     assert r3.status_code == 200, r3.text
     assert fake_gw.recorded_calls[2]["thinking_level"] == "max"
+
+
+# ---------------------------------------------------------------------------
+# 9. Attachments OCR Delegates to Local-First + Vision-LLM Fallback
+# ---------------------------------------------------------------------------
+@pytest.mark.asyncio
+async def test_attachments_extract_pages_uses_local_first_ocr_with_vlm_fallback(
+    isolated_cases_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.agent.attachments import extract_file_pages
+    from app.services import ocr_service
+
+    calls: list[int] = []
+
+    async def _fake_ocr_local_first(
+        images_png: list[bytes], **kwargs: Any
+    ) -> tuple[str, str]:
+        calls.append(len(images_png))
+        return "民事判决书 案号（2026）粤01民初1234号 手写补录文字", "vlm"
+
+    monkeypatch.setattr(ocr_service, "ocr_images_local_first", _fake_ocr_local_first)
+
+    pdf_path = isolated_cases_root / "scanned_handwriting.pdf"
+    pdf_path.write_bytes(_make_sample_pdf_bytes())
+    pdf_res = await extract_file_pages(pdf_path, start_page=1, max_pages=2)
+    assert pdf_res.total_pages == 1
+    assert pdf_res.pages[0].source == "vlm"
+    assert "手写补录文字" in pdf_res.pages[0].text
+
+    img_path = isolated_cases_root / "handwriting.png"
+    img_path.write_bytes(_make_sample_png_bytes())
+    img_res = await extract_file_pages(img_path, start_page=1, max_pages=1)
+    assert img_res.total_pages == 1
+    assert img_res.pages[0].source == "vlm"
+    assert "手写补录文字" in img_res.pages[0].text
+    assert len(calls) == 2
