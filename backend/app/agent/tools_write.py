@@ -9,8 +9,8 @@ from zoneinfo import ZoneInfo
 from fastapi import HTTPException, status
 
 from app.agent.registry import RegisteredTool, ToolContext, ToolExecutionResult, ToolRegistry
-from app.agent.tools_read import find_same_day_nearby_conflicts
 from app.api.calendar import _to_shanghai, _to_utc
+from app.services.schedule_conflict import find_schedule_conflicts
 from app.core.constants import (
     SCHEDULE_CATEGORY_LABELS,
     AuditAction,
@@ -86,12 +86,14 @@ async def _tool_create_schedule(
     location = clean_optional_str(args.get("location"), max_len=200)
     notify_type = NotifyTargetType.CASE_TEAM if case_id is not None else NotifyTargetType.SELF
 
-    # Check same-day ±2h nearby / overlapping conflicts before persisting
-    nearby_conflicts = find_same_day_nearby_conflicts(
+    # Check same-day ±2h nearby / overlapping conflicts via shared deterministic service
+    nearby_conflicts = find_schedule_conflicts(
         ctx.db,
         ctx.current_user,
-        start_utc=start_utc,
-        end_utc=end_utc,
+        start_utc,
+        end_utc,
+        window_hours=2.0,
+        same_day_only=True,
     )
 
     sched = ScheduleItem(

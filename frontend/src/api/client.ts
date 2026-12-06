@@ -30,6 +30,8 @@ import type {
   DocumentRecord,
   HealthResponse,
   HolidayRollMode,
+  InboxAdoptAiRequest,
+  InboxAdoptAiResponse,
   InboxConfirmRequest,
   InboxConfirmResponse,
   InboxTriageRead,
@@ -607,6 +609,11 @@ export const inboxApi = {
     }),
   confirm: (triageId: number, payload: InboxConfirmRequest) =>
     apiFetch<InboxConfirmResponse>(`/api/inbox/${triageId}/confirm`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  adoptAi: (triageId: number, payload: InboxAdoptAiRequest) =>
+    apiFetch<InboxAdoptAiResponse>(`/api/inbox/${triageId}/adopt-ai`, {
       method: "POST",
       body: JSON.stringify(payload),
     }),

@@ -22,6 +22,7 @@ import { casesApi, inboxApi, rulesApi } from "@/api/client";
 import { ModalDialog } from "@/components/ModalDialog";
 import { PageHeader } from "@/components/PageHeader";
 import { TriageStatusBadge } from "@/components/StatusBadges";
+import { InboxAiSuggestionCard } from "@/components/agent";
 import {
   ConfirmDialog,
   MdCheckbox,
@@ -48,6 +49,7 @@ import type {
   AutoTriagePolicy,
   CaseCategory,
   CaseVisibility,
+  InboxAdoptAiRequest,
   InboxTriageRead,
 } from "@/types/api";
 
@@ -117,6 +119,7 @@ export function InboxTriage() {
 
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [adoptBusyAction, setAdoptBusyAction] = useState<string | null>(null);
   const [simError, setSimError] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [batchIgnoreConfirmOpen, setBatchIgnoreConfirmOpen] = useState(false);
@@ -332,7 +335,7 @@ export function InboxTriage() {
     items.find((i) => i.id === selectedId) ?? items[0];
 
   const syncPayloadKey = selectedItem
-    ? `${selectedItem.id}:${selectedItem.status}:${selectedItem.downloaded_files.length}:${String(selectedItem.extracted_payload?.event_type_guess || "")}:${String(selectedItem.extracted_payload?.hearing_time || "")}`
+    ? `${selectedItem.id}:${selectedItem.status}:${selectedItem.matched_case_id ?? ""}:${selectedItem.downloaded_files.length}:${String(selectedItem.extracted_payload?.case_number || "")}:${String(selectedItem.extracted_payload?.doc_title_hint || "")}:${String(selectedItem.extracted_payload?.agency || "")}:${String(selectedItem.extracted_payload?.event_type_guess || "")}:${String(selectedItem.extracted_payload?.hearing_time || "")}:${String(selectedItem.extracted_payload?.hearing_location || "")}`
     : "";
 
   useEffect(() => {
@@ -490,6 +493,36 @@ export function InboxTriage() {
       );
     },
     onError: (err: Error) => {
+      setFeedback(null);
+      setErrorMsg(err.message);
+    },
+  });
+
+  const adoptAiMut = useMutation({
+    mutationFn: ({ triageId, req }: { triageId: number; req: InboxAdoptAiRequest }) =>
+      inboxApi.adoptAi(triageId, req),
+    onMutate: ({ req }) => {
+      const key =
+        req.action === "select_candidate_case" && req.case_id
+          ? `select_candidate_case:${req.case_id}`
+          : req.action === "create_custom_deadline" && req.hint_index !== undefined
+            ? `create_custom_deadline:${req.hint_index}`
+            : req.action;
+      setAdoptBusyAction(key);
+    },
+    onSuccess: (res, { req }) => {
+      setAdoptBusyAction(null);
+      if (req.action === "select_candidate_case" && req.case_id) {
+        setCaseModeTouched(true);
+        setCaseMode("existing");
+        setTargetCaseId(String(req.case_id));
+      }
+      refreshInbox();
+      setErrorMsg(null);
+      setFeedback(res.message || "已采纳智能补全建议");
+    },
+    onError: (err: Error) => {
+      setAdoptBusyAction(null);
       setFeedback(null);
       setErrorMsg(err.message);
     },
@@ -969,6 +1002,18 @@ export function InboxTriage() {
                   </dl>
                 );
               })()}
+
+              {selectedItem.status !== "ignored" && (
+                <InboxAiSuggestionCard
+                  enrichment={selectedItem.ai_enrichment}
+                  selectedCaseId={targetCaseId}
+                  busyAction={adoptBusyAction}
+                  disabled={selectedItem.status === "confirmed"}
+                  onAdopt={(req) =>
+                    adoptAiMut.mutate({ triageId: selectedItem.id, req })
+                  }
+                />
+              )}
 
               {selectedItem.error_or_manual_reason && (
                 <div className="rounded-[var(--md-sys-shape-corner-md)] border border-error/25 bg-error-container/55 p-3.5 space-y-3">

@@ -48,7 +48,6 @@ function AuthenticatedRoutes() {
         <Route path="/settings" element={<PersonalSettings />} />
         <Route path="/phone-setup" element={<Navigate to="/settings?tab=sms" replace />} />
         <Route path="/reminders" element={<Navigate to="/settings" replace />} />
-        <Route path="/team-admin" element={<Navigate to="/team" replace />} />
         <Route
           path="/team"
           element={

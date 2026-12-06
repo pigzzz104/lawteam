@@ -33,6 +33,11 @@ from app.services.court_fetcher import (
 )
 from app.services.deadline_engine import rule_matches_case
 from app.services.invoice_fetcher import fetch_and_stage_invoice
+from app.services.proactive_enricher import (
+    ProactiveEnrichContext,
+    load_proactive_context,
+    run_proactive_enrichment,
+)
 from app.services.sms_normalizer import NormalizedSmsPayload
 from app.services.sms_parser import (
     CaseMatchResult,
@@ -868,6 +873,7 @@ class _EnrichInputSnapshot:
     owner_phone_last4: Optional[str]
     owner_id_card_last4: Optional[str]
     owner_fetch_mode: Optional[str]
+    proactive_context: ProactiveEnrichContext = field(default_factory=ProactiveEnrichContext)
 
 
 @dataclass
@@ -877,6 +883,7 @@ class _EnrichFetchArtifacts:
     invoice_result: Any = None
     court_result: Any = None
     phone_tail: Optional[str] = None
+    ai_enrichment: Optional[dict[str, Any]] = None
 
 
 def _load_enrich_snapshot(
@@ -897,6 +904,11 @@ def _load_enrich_snapshot(
     if owner is None or owner.id is None:
         return None
     sms_row = session.get(SmsInbound, triage.sms_id) if triage.sms_id else None
+    try:
+        proactive_ctx = load_proactive_context(session, owner)
+    except Exception:  # noqa: BLE001
+        logger.warning("Failed to load proactive enrichment context for triage %s", triage_id)
+        proactive_ctx = ProactiveEnrichContext(enabled=False)
     return _EnrichInputSnapshot(
         triage_id=triage_id,
         owner_id=owner.id,
@@ -907,6 +919,7 @@ def _load_enrich_snapshot(
         owner_phone_last4=owner.phone_last4,
         owner_id_card_last4=owner.id_card_last4,
         owner_fetch_mode=owner.court_auto_fetch_mode,
+        proactive_context=proactive_ctx,
     )
 
 
@@ -959,12 +972,50 @@ async def _run_enrich_io(
             sms_text=sms_content,
         )
 
+    # Optional single-shot proactive AI enrichment (strictly gated & fail-safe, outside DB tx)
+    ai_enrichment: Optional[dict[str, Any]] = None
+    if snapshot.proactive_context.enabled:
+        try:
+            parsed_docs: list[dict[str, Any]] = []
+            effective_payload = dict(payload)
+            if court_result is not None and getattr(court_result, "status", None) == "fetched":
+                raw_docs = getattr(court_result, "parsed_docs", None)
+                if isinstance(raw_docs, list):
+                    parsed_docs = [d for d in raw_docs if isinstance(d, dict)]
+                    effective_payload = _merge_court_pdf_metadata(
+                        effective_payload,
+                        parsed_docs,
+                        getattr(court_result, "court_name", None),
+                        getattr(court_result, "sent_at", None),
+                    )
+            inv_meta: Optional[dict[str, Any]] = None
+            if invoice_result is not None and getattr(invoice_result, "status", None) == "fetched":
+                raw_inv_meta = getattr(invoice_result, "invoice_meta", None)
+                if isinstance(raw_inv_meta, dict):
+                    inv_meta = raw_inv_meta
+            ai_enrichment = await run_proactive_enrichment(
+                context=snapshot.proactive_context,
+                item_type=snapshot.item_type,
+                sms_content=sms_content,
+                payload=effective_payload,
+                parsed_docs=parsed_docs,
+                invoice_meta=inv_meta,
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "Proactive enrichment failed cleanly for triage %s: %s",
+                snapshot.triage_id,
+                exc,
+            )
+            ai_enrichment = None
+
     return _EnrichFetchArtifacts(
         llm_fields=llm_fields,
         sms_content=sms_content,
         invoice_result=invoice_result,
         court_result=court_result,
         phone_tail=phone_tail,
+        ai_enrichment=ai_enrichment,
     )
 
 
@@ -1068,6 +1119,9 @@ def _commit_enrich_result(
     )
     if match_res.case is not None:
         triage.matched_case_id = match_res.case.id
+
+    if artifacts.ai_enrichment is not None:
+        payload["ai_enrichment"] = artifacts.ai_enrichment
 
     triage.extracted_payload = payload
     evaluate_and_apply_auto_triage(

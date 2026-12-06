@@ -234,6 +234,19 @@ export interface Deadline {
   created_at: string;
 }
 
+export interface ScheduleConflictItem {
+  schedule_id: number;
+  title: string;
+  start_time: string;
+  end_time: string;
+  case_id?: number | null;
+  case_title?: string | null;
+  location?: string | null;
+  overlap_type: "overlap" | "nearby";
+  gap_minutes: number;
+  summary: string;
+}
+
 export interface ScheduleItem {
   id: number;
   case_id: number | null;
@@ -251,6 +264,7 @@ export interface ScheduleItem {
   personal_custom_alerts?: PersonalAlertItem[];
   is_completed: boolean;
   created_at: string;
+  conflicts?: ScheduleConflictItem[];
 }
 
 export interface DocumentRecord {
@@ -335,6 +349,7 @@ export interface CalendarEventItem {
   reminder_offsets_minutes?: number[];
   reminder_rules?: ReminderRule[];
   personal_custom_alerts?: PersonalAlertItem[];
+  conflicts?: ScheduleConflictItem[];
 }
 
 export interface CalendarConflict {
@@ -408,6 +423,85 @@ export interface StageTemplatesPayload {
   categories: Record<CaseCategory, StageCategoryTemplate>;
 }
 
+export interface InboxAiCandidateCase {
+  case_id: number;
+  case_title: string;
+  case_number?: string | null;
+  confidence: number;
+  reason: string;
+}
+
+export interface InboxAiMultiDocHint {
+  doc_title: string;
+  doc_type: string;
+  suggested_folder: string;
+  summary: string;
+}
+
+export interface InboxAiRescheduleHint {
+  schedule_id?: number | null;
+  case_id?: number | null;
+  title: string;
+  old_start_time?: string | null;
+  old_end_time?: string | null;
+  old_location?: string | null;
+  new_start_time: string;
+  new_end_time?: string | null;
+  new_location?: string | null;
+  reason: string;
+  evidence_quote?: string | null;
+}
+
+export interface InboxAiCustomDeadlineHint {
+  title: string;
+  base_date: string;
+  duration_days?: number | null;
+  holiday_roll_mode: HolidayRollMode;
+  raw_due_date: string;
+  due_date: string;
+  roll_reason?: string | null;
+  risk_level: RiskLevel;
+  evidence_quote: string;
+}
+
+export interface InboxAiEnrichment {
+  status?: "completed";
+  model_id?: string;
+  enriched_at?: string;
+  summary?: string;
+  suggested_fields?: Record<string, unknown>;
+  candidate_cases?: InboxAiCandidateCase[];
+  multi_doc_hints?: InboxAiMultiDocHint[];
+  reschedule_hint?: InboxAiRescheduleHint | null;
+  custom_deadline_hints?: InboxAiCustomDeadlineHint[];
+  adopted_actions?: string[];
+}
+
+export interface InboxAdoptAiRequest {
+  action:
+    | "apply_fields"
+    | "select_candidate_case"
+    | "apply_reschedule"
+    | "create_custom_deadline";
+  case_id?: number | null;
+  confirm_archive?: boolean;
+  schedule_id?: number | null;
+  hint_index?: number;
+  target_case_id?: number | null;
+}
+
+export interface InboxAdoptAiResponse {
+  action: string;
+  adopted_key: string;
+  triage_item: InboxTriageRead;
+  message: string;
+  applied_fields?: Record<string, unknown>;
+  case_id?: number | null;
+  archived: boolean;
+  updated_schedule_id?: number | null;
+  created_deadline_id?: number | null;
+}
+
 export interface InboxTriageRead {
   id: number;
   sms_id: number | null;
@@ -421,6 +515,7 @@ export interface InboxTriageRead {
   auto_archived: boolean;
   triage_reason: string | null;
   extracted_payload: Record<string, unknown>;
+  ai_enrichment?: InboxAiEnrichment | null;
   downloaded_files: string[];
   error_or_manual_reason: string | null;
   sms_content: string | null;

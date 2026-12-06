@@ -46,6 +46,11 @@ from app.services.reminder_rules import (
     rules_from_legacy_schedule_offsets,
     split_rules_to_legacy_offsets,
 )
+from app.services.schedule_conflict import (
+    ScheduleConflictItem,
+    build_schedule_conflict_map,
+    find_schedule_conflicts,
+)
 
 SHANGHAI_TZ = ZoneInfo("Asia/Shanghai")
 CONFLICT_CATEGORIES = {"hearing", "detention_meet", "file_review", "meeting"}
@@ -200,6 +205,54 @@ class CalendarEventItem(BaseModel):
     reminder_offsets_minutes: list[int] = PydanticField(default_factory=list)
     reminder_rules: list[ReminderRuleItem] = PydanticField(default_factory=list)
     personal_custom_alerts: list[PersonalAlertItem] = PydanticField(default_factory=list)
+    conflicts: list[ScheduleConflictItem] = PydanticField(default_factory=list)
+
+
+class ScheduleItemRead(BaseModel):
+    """ScheduleItem response model enriched with deterministic ±2h conflicts."""
+
+    id: Optional[int] = None
+    case_id: Optional[int] = None
+    owner_id: int
+    category: str
+    title: str
+    start_time: datetime
+    end_time: datetime
+    location: Optional[str] = None
+    risk_level: RiskLevel
+    notify_target_type: NotifyTargetType
+    custom_notify_user_ids: list[int] = PydanticField(default_factory=list)
+    reminder_offsets_minutes: list[int] = PydanticField(default_factory=list)
+    reminder_rules: list[dict[str, Any]] = PydanticField(default_factory=list)
+    personal_custom_alerts: list[dict[str, Any]] = PydanticField(default_factory=list)
+    is_completed: bool = False
+    created_at: datetime
+    conflicts: list[ScheduleConflictItem] = PydanticField(default_factory=list)
+
+
+def _serialize_schedule_with_conflicts(
+    sched: ScheduleItem,
+    conflict_dicts: list[dict[str, Any]],
+) -> ScheduleItemRead:
+    return ScheduleItemRead(
+        id=sched.id,
+        case_id=sched.case_id,
+        owner_id=sched.owner_id,
+        category=sched.category,
+        title=sched.title,
+        start_time=sched.start_time,
+        end_time=sched.end_time,
+        location=sched.location,
+        risk_level=sched.risk_level,
+        notify_target_type=sched.notify_target_type,
+        custom_notify_user_ids=list(sched.custom_notify_user_ids or []),
+        reminder_offsets_minutes=list(sched.reminder_offsets_minutes or []),
+        reminder_rules=list(sched.reminder_rules or []),
+        personal_custom_alerts=list(sched.personal_custom_alerts or []),
+        is_completed=sched.is_completed,
+        created_at=sched.created_at,
+        conflicts=[ScheduleConflictItem.model_validate(c) for c in conflict_dicts],
+    )
 
 
 class CalendarConflict(BaseModel):
@@ -508,6 +561,13 @@ def get_calendar_events(
             )
         )
 
+    case_title_map = {cid: c.case_title for cid, c in case_map.items()}
+    nearby_conflict_map = build_schedule_conflict_map(
+        schedules,
+        window_hours=2.0,
+        case_title_map=case_title_map,
+    )
+
     for sched in schedules:
         if sched.id is None:
             continue
@@ -515,6 +575,10 @@ def get_calendar_events(
         owner = users_by_id.get(sched.owner_id)
         st_sh = _to_shanghai(sched.start_time)
         en_sh = _to_shanghai(sched.end_time)
+        sched_conflicts = [
+            ScheduleConflictItem.model_validate(cd)
+            for cd in nearby_conflict_map.get(sched.id, [])
+        ]
         items.append(
             CalendarEventItem(
                 id=f"schedule-{sched.id}",
@@ -557,6 +621,7 @@ def get_calendar_events(
                     and a.get("user_id") == current_user.id
                     and a.get("fire_at")
                 ],
+                conflicts=sched_conflicts,
             )
         )
 
@@ -1036,13 +1101,13 @@ def delete_deadline(
     session.commit()
 
 
-@router.get("/schedules", response_model=list[ScheduleItem])
+@router.get("/schedules", response_model=list[ScheduleItemRead])
 def list_schedules(
     case_id: Optional[int] = Query(default=None),
     include_completed: bool = Query(default=True),
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
-) -> list[ScheduleItem]:
+) -> list[ScheduleItemRead]:
     accessible_ids = get_accessible_case_ids_filter(current_user, session)
     if case_id is not None:
         check_case_access(session.get(Case, case_id), current_user, session)
@@ -1061,15 +1126,50 @@ def list_schedules(
 
     if not include_completed:
         stmt = stmt.where(ScheduleItem.is_completed == False)  # noqa: E712
-    return list(session.exec(stmt.order_by(ScheduleItem.start_time, ScheduleItem.id)).all())
+    rows = list(session.exec(stmt.order_by(ScheduleItem.start_time, ScheduleItem.id)).all())
+    if not rows:
+        return []
+
+    if case_id is not None:
+        return [
+            _serialize_schedule_with_conflicts(
+                r,
+                []
+                if r.is_completed
+                else find_schedule_conflicts(
+                    session,
+                    current_user,
+                    _db_to_utc(r.start_time),
+                    _db_to_utc(r.end_time),
+                    exclude_schedule_id=r.id,
+                ),
+            )
+            for r in rows
+        ]
+
+    case_ids_needed = {r.case_id for r in rows if r.case_id is not None}
+    case_title_map = (
+        {
+            c.id: c.case_title
+            for c in session.exec(select(Case).where(Case.id.in_(case_ids_needed))).all()  # type: ignore[union-attr]
+            if c.id is not None
+        }
+        if case_ids_needed
+        else {}
+    )
+    conflict_map = build_schedule_conflict_map(rows, window_hours=2.0, case_title_map=case_title_map)
+    return [
+        _serialize_schedule_with_conflicts(r, conflict_map.get(r.id or -1, []))
+        for r in rows
+    ]
 
 
-@router.post("/schedules", response_model=ScheduleItem, status_code=status.HTTP_201_CREATED)
+@router.post("/schedules", response_model=ScheduleItemRead, status_code=status.HTTP_201_CREATED)
 def create_schedule(
     payload: ScheduleCreate,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
-) -> ScheduleItem:
+) -> ScheduleItemRead:
     assert current_user.id is not None
     if payload.case_id is not None:
         check_case_access(session.get(Case, payload.case_id), current_user, session)
@@ -1142,16 +1242,23 @@ def create_schedule(
     )
     session.commit()
     session.refresh(sched)
-    return sched
+    conflicts = find_schedule_conflicts(
+        session,
+        current_user,
+        _db_to_utc(sched.start_time),
+        _db_to_utc(sched.end_time),
+        exclude_schedule_id=sched.id,
+    )
+    return _serialize_schedule_with_conflicts(sched, conflicts)
 
 
-@router.patch("/schedules/{schedule_id}", response_model=ScheduleItem)
+@router.patch("/schedules/{schedule_id}", response_model=ScheduleItemRead)
 def update_schedule(
     schedule_id: int,
     payload: ScheduleUpdate,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
-) -> ScheduleItem:
+) -> ScheduleItemRead:
     sched = session.get(ScheduleItem, schedule_id)
     if sched is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Schedule not found")
@@ -1258,7 +1365,18 @@ def update_schedule(
     )
     session.commit()
     session.refresh(sched)
-    return sched
+    conflicts = (
+        []
+        if sched.is_completed
+        else find_schedule_conflicts(
+            session,
+            current_user,
+            _db_to_utc(sched.start_time),
+            _db_to_utc(sched.end_time),
+            exclude_schedule_id=sched.id,
+        )
+    )
+    return _serialize_schedule_with_conflicts(sched, conflicts)
 
 
 @router.delete("/schedules/{schedule_id}", status_code=status.HTTP_204_NO_CONTENT)

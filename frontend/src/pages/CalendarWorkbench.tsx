@@ -64,7 +64,21 @@ import type {
   NotifyTargetType,
   ReminderRule,
   RiskLevel,
+  ScheduleConflictItem,
+  ScheduleItem,
 } from "@/types/api";
+
+function formatConflictGapLabel(c: ScheduleConflictItem): string {
+  if (c.overlap_type === "overlap" || c.gap_minutes <= 0) {
+    return "时间重叠";
+  }
+  if (c.gap_minutes < 60) {
+    return `间隔 ${c.gap_minutes} 分钟`;
+  }
+  const hours = Math.floor(c.gap_minutes / 60);
+  const mins = c.gap_minutes % 60;
+  return mins > 0 ? `间隔 ${hours} 小时 ${mins} 分钟` : `间隔 ${hours} 小时`;
+}
 
 function stripCaseNumberPrefix(text: string | null | undefined, caseNumber?: string | null): string {
   let cleaned = (text || "").trim();
@@ -386,6 +400,15 @@ export function CalendarWorkbench() {
                 {schedCountdown.label}
               </span>
             )}
+            {!isDeadline && !ev.is_completed && (ev.conflicts?.length ?? 0) > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--md-sys-color-warning-container)] px-2 py-0.5 text-[11px] font-medium text-[var(--md-sys-color-on-warning-container)]">
+                <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>
+                  撞期 · {ev.conflicts![0].title}（{formatConflictGapLabel(ev.conflicts![0])}）
+                  {ev.conflicts!.length > 1 ? ` +${ev.conflicts!.length - 1}` : ""}
+                </span>
+              </span>
+            )}
           </div>
           {(parts.caseNumber || (scope === "team" && ev.owner_name)) && (
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
@@ -412,6 +435,15 @@ export function CalendarWorkbench() {
             <span className="shrink-0 font-bold">{parts.caseDisplayName}</span>
           )}
           <span className="min-w-0 truncate font-medium opacity-95">{parts.eventLabel}</span>
+          {!isDeadline && !ev.is_completed && (ev.conflicts?.length ?? 0) > 0 && (
+            <span
+              title={`与「${ev.conflicts![0].title}」${formatConflictGapLabel(ev.conflicts![0])}`}
+              className="ml-auto inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[var(--md-sys-color-warning-container)] px-1.5 py-0 text-[10px] font-semibold text-[var(--md-sys-color-on-warning-container)]"
+            >
+              <AlertTriangle className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+              <span>撞期</span>
+            </span>
+          )}
         </div>
         {parts.location && (
           <div className="flex items-center gap-1 min-w-0 text-[10.5px] opacity-85">
@@ -438,6 +470,9 @@ export function CalendarWorkbench() {
       timePart,
       parts.location ? `地点：${parts.location}` : "",
       parts.caseNumber,
+      !props.is_completed && (props.conflicts?.length ?? 0) > 0
+        ? `±2h 撞期：${props.conflicts!.map((c) => `${c.title}（${formatConflictGapLabel(c)}）`).join("、")}`
+        : "",
     ]
       .filter(Boolean)
       .join(" · ");
@@ -580,7 +615,11 @@ export function CalendarWorkbench() {
     onSuccess: (updated) => {
       invalidateAllCalendar();
       setErrorMsg(null);
-      setActionMsg("日程已更新");
+      const conflictNote =
+        !updated.is_completed && (updated.conflicts?.length ?? 0) > 0
+          ? `（注意：与「${updated.conflicts![0].title}」${formatConflictGapLabel(updated.conflicts![0])}）`
+          : "";
+      setActionMsg(`日程已更新${conflictNote}`);
       if (selectedEvent) {
         setSelectedEvent({
           ...selectedEvent,
@@ -590,6 +629,7 @@ export function CalendarWorkbench() {
           custom_notify_user_ids: updated.custom_notify_user_ids,
           reminder_offsets_minutes: updated.reminder_offsets_minutes,
           reminder_rules: updated.reminder_rules,
+          conflicts: updated.conflicts ?? [],
           personal_custom_alerts: user
             ? (updated.personal_custom_alerts ?? []).filter((a) => a.user_id === user.id)
             : [],
@@ -669,7 +709,7 @@ export function CalendarWorkbench() {
           : {}),
       });
     },
-    onSuccess: () => {
+    onSuccess: (created) => {
       invalidateAllCalendar();
       setCreateModalOpen(false);
       setCreateError(null);
@@ -677,7 +717,13 @@ export function CalendarWorkbench() {
       setNewLocation("");
       setNewLegalBasis("");
       setErrorMsg(null);
-      setActionMsg("已新增到协同日历");
+      const createdSched = created as Partial<ScheduleItem> | undefined;
+      const firstConflict = createdSched?.conflicts?.[0];
+      setActionMsg(
+        firstConflict
+          ? `已新增到协同日历（注意：与「${firstConflict.title}」${formatConflictGapLabel(firstConflict)}）`
+          : "已新增到协同日历"
+      );
     },
     onError: (err: Error) => setCreateError(err.message),
   });
@@ -1027,6 +1073,32 @@ export function CalendarWorkbench() {
                       {errorMsg}
                     </div>
                   )}
+
+                  {selectedEvent.source_type === "schedule" &&
+                    !selectedEvent.is_completed &&
+                    (selectedEvent.conflicts?.length ?? 0) > 0 && (
+                      <div
+                        role="status"
+                        className="lt-alert-warning space-y-1.5 px-3.5 py-2.5 text-xs"
+                      >
+                        <div className="flex items-center gap-1.5 font-semibold">
+                          <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>±2 小时内存在 {selectedEvent.conflicts!.length} 项撞期日程</span>
+                        </div>
+                        <ul className="space-y-1 pl-5 list-disc">
+                          {selectedEvent.conflicts!.map((c) => (
+                            <li key={c.schedule_id} className="leading-snug">
+                              <span className="font-semibold">{c.title}</span>
+                              {c.case_title ? `（${c.case_title}）` : ""}
+                              <span className="ml-1 opacity-85 tabular-nums">
+                                · {formatConflictGapLabel(c)}（
+                                {formatShanghaiTimeRange(c.start_time, c.end_time)}）
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
 
                   {/* Concise Metadata */}
                   <dl className="space-y-2.5 text-[13px]">

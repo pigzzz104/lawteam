@@ -712,6 +712,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/inbox/{triage_id}/adopt-ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Adopt Inbox Ai Suggestion
+         * @description One-click adoption of proactive AI suggestions on an inbox triage item.
+         *
+         *     Supported actions:
+         *     - apply_fields: merge suggested_fields into extracted_payload without wiping existing fields
+         *     - select_candidate_case: bind a candidate case (and optionally archive via apply_triage_to_case)
+         *     - apply_reschedule: update matched ScheduleItem start/end/location (enforcing calendar RBAC)
+         *     - create_custom_deadline: deterministically calculate & create rule_code='CUSTOM' Deadline
+         *       without ever overwriting existing is_manual_override=True deadlines
+         */
+        post: operations["adopt_inbox_ai_suggestion_api_inbox__triage_id__adopt_ai_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/inbox/{triage_id}/confirm": {
         parameters: {
             query?: never;
@@ -1694,6 +1721,8 @@ export interface components {
              * @default #3b82f6
              */
             color: string;
+            /** Conflicts */
+            conflicts?: components["schemas"]["ScheduleConflictItem"][];
             /** Custom Notify User Ids */
             custom_notify_user_ids?: number[];
             /** Due Date */
@@ -1762,6 +1791,22 @@ export interface components {
             items: components["schemas"]["CalendarEventItem"][];
             /** Scope */
             scope: string;
+        };
+        /** CandidateCaseHint */
+        CandidateCaseHint: {
+            /** Case Id */
+            case_id: number;
+            /** Case Number */
+            case_number?: string | null;
+            /** Case Title */
+            case_title: string;
+            /** Confidence */
+            confidence: number;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
         };
         /** Case */
         Case: {
@@ -2227,6 +2272,38 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** CustomDeadlineHint */
+        CustomDeadlineHint: {
+            /** Base Date */
+            base_date: string;
+            /** Due Date */
+            due_date: string;
+            /** Duration Days */
+            duration_days?: number | null;
+            /**
+             * Evidence Quote
+             * @default
+             */
+            evidence_quote: string;
+            /**
+             * Holiday Roll Mode
+             * @default roll_workday
+             * @enum {string}
+             */
+            holiday_roll_mode: "roll_workday" | "no_roll_custody" | "calendar_exact";
+            /** Raw Due Date */
+            raw_due_date: string;
+            /**
+             * Risk Level
+             * @default high
+             * @enum {string}
+             */
+            risk_level: "critical" | "high" | "normal" | "low";
+            /** Roll Reason */
+            roll_reason?: string | null;
+            /** Title */
+            title: string;
+        };
         /**
          * Deadline
          * @description 案件具体期限实例表（含法定派生期限与律师手动创建的自定义期限）
@@ -2579,6 +2656,92 @@ export interface components {
          * @enum {string}
          */
         HolidayRollMode: "roll_workday" | "no_roll_custody" | "calendar_exact";
+        /** InboxAdoptAiRequest */
+        InboxAdoptAiRequest: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "apply_fields" | "select_candidate_case" | "apply_reschedule" | "create_custom_deadline";
+            /** Case Id */
+            case_id?: number | null;
+            /**
+             * Confirm Archive
+             * @default false
+             */
+            confirm_archive: boolean;
+            /**
+             * Hint Index
+             * @default 0
+             */
+            hint_index: number;
+            /** Schedule Id */
+            schedule_id?: number | null;
+            /** Target Case Id */
+            target_case_id?: number | null;
+        };
+        /** InboxAdoptAiResponse */
+        InboxAdoptAiResponse: {
+            /** Action */
+            action: string;
+            /** Adopted Key */
+            adopted_key: string;
+            /** Applied Fields */
+            applied_fields?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Archived
+             * @default false
+             */
+            archived: boolean;
+            /** Case Id */
+            case_id?: number | null;
+            /** Created Deadline Id */
+            created_deadline_id?: number | null;
+            /** Message */
+            message: string;
+            triage_item: components["schemas"]["InboxTriageRead"];
+            /** Updated Schedule Id */
+            updated_schedule_id?: number | null;
+        };
+        /** InboxAiEnrichment */
+        InboxAiEnrichment: {
+            /** Adopted Actions */
+            adopted_actions?: string[];
+            /** Candidate Cases */
+            candidate_cases?: components["schemas"]["CandidateCaseHint"][];
+            /** Custom Deadline Hints */
+            custom_deadline_hints?: components["schemas"]["CustomDeadlineHint"][];
+            /**
+             * Enriched At
+             * @default
+             */
+            enriched_at: string;
+            /**
+             * Model Id
+             * @default
+             */
+            model_id: string;
+            /** Multi Doc Hints */
+            multi_doc_hints?: components["schemas"]["MultiDocHint"][];
+            reschedule_hint?: components["schemas"]["RescheduleHint"] | null;
+            /**
+             * Status
+             * @default completed
+             * @constant
+             */
+            status: "completed";
+            /** Suggested Fields */
+            suggested_fields?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Summary
+             * @default
+             */
+            summary: string;
+        };
         /** InboxConfirmRequest */
         InboxConfirmRequest: {
             /** Authority Specified Days */
@@ -2656,6 +2819,7 @@ export interface components {
         };
         /** InboxTriageRead */
         InboxTriageRead: {
+            ai_enrichment?: components["schemas"]["InboxAiEnrichment"] | null;
             /**
              * Auto Archived
              * @default false
@@ -2732,6 +2896,26 @@ export interface components {
              * @default false
              */
             supports_vision: boolean;
+        };
+        /** MultiDocHint */
+        MultiDocHint: {
+            /** Doc Title */
+            doc_title: string;
+            /**
+             * Doc Type
+             * @default
+             */
+            doc_type: string;
+            /**
+             * Suggested Folder
+             * @default 01_司法与程序文书
+             */
+            suggested_folder: string;
+            /**
+             * Summary
+             * @default
+             */
+            summary: string;
         };
         /** NotifyEventToggles */
         NotifyEventToggles: {
@@ -3025,6 +3209,37 @@ export interface components {
             /** Skipped Completed Count */
             skipped_completed_count: number;
         };
+        /** RescheduleHint */
+        RescheduleHint: {
+            /** Case Id */
+            case_id?: number | null;
+            /** Evidence Quote */
+            evidence_quote?: string | null;
+            /** New End Time */
+            new_end_time?: string | null;
+            /** New Location */
+            new_location?: string | null;
+            /** New Start Time */
+            new_start_time: string;
+            /** Old End Time */
+            old_end_time?: string | null;
+            /** Old Location */
+            old_location?: string | null;
+            /** Old Start Time */
+            old_start_time?: string | null;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /** Schedule Id */
+            schedule_id?: number | null;
+            /**
+             * Title
+             * @default 开庭/会议日程
+             */
+            title: string;
+        };
         /** RetryFetchRequest */
         RetryFetchRequest: {
             /**
@@ -3062,6 +3277,35 @@ export interface components {
             skipped_manual_override_count: number;
             /** Updated Deadlines Count */
             updated_deadlines_count: number;
+        };
+        /**
+         * ScheduleConflictItem
+         * @description Compact user-friendly representation of a deterministic schedule conflict.
+         */
+        ScheduleConflictItem: {
+            /** Case Id */
+            case_id?: number | null;
+            /** Case Title */
+            case_title?: string | null;
+            /** End Time */
+            end_time: string;
+            /** Gap Minutes */
+            gap_minutes: number;
+            /** Location */
+            location?: string | null;
+            /**
+             * Overlap Type
+             * @enum {string}
+             */
+            overlap_type: "overlap" | "nearby";
+            /** Schedule Id */
+            schedule_id: number;
+            /** Start Time */
+            start_time: string;
+            /** Summary */
+            summary: string;
+            /** Title */
+            title: string;
         };
         /** ScheduleCreate */
         ScheduleCreate: {
@@ -3154,6 +3398,60 @@ export interface components {
                 [key: string]: unknown;
             }[];
             /** @default high */
+            risk_level: components["schemas"]["RiskLevel"];
+            /**
+             * Start Time
+             * Format: date-time
+             */
+            start_time: string;
+            /** Title */
+            title: string;
+        };
+        /**
+         * ScheduleItemRead
+         * @description ScheduleItem response model enriched with deterministic ±2h conflicts.
+         */
+        ScheduleItemRead: {
+            /** Case Id */
+            case_id?: number | null;
+            /** Category */
+            category: string;
+            /** Conflicts */
+            conflicts?: components["schemas"]["ScheduleConflictItem"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Custom Notify User Ids */
+            custom_notify_user_ids?: number[];
+            /**
+             * End Time
+             * Format: date-time
+             */
+            end_time: string;
+            /** Id */
+            id?: number | null;
+            /**
+             * Is Completed
+             * @default false
+             */
+            is_completed: boolean;
+            /** Location */
+            location?: string | null;
+            notify_target_type: components["schemas"]["NotifyTargetType"];
+            /** Owner Id */
+            owner_id: number;
+            /** Personal Custom Alerts */
+            personal_custom_alerts?: {
+                [key: string]: unknown;
+            }[];
+            /** Reminder Offsets Minutes */
+            reminder_offsets_minutes?: number[];
+            /** Reminder Rules */
+            reminder_rules?: {
+                [key: string]: unknown;
+            }[];
             risk_level: components["schemas"]["RiskLevel"];
             /**
              * Start Time
@@ -4876,6 +5174,41 @@ export interface operations {
             };
         };
     };
+    adopt_inbox_ai_suggestion_api_inbox__triage_id__adopt_ai_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                triage_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboxAdoptAiRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxAdoptAiResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     confirm_triage_item_api_inbox__triage_id__confirm_post: {
         parameters: {
             query?: never;
@@ -5488,7 +5821,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ScheduleItem"][];
+                    "application/json": components["schemas"]["ScheduleItemRead"][];
                 };
             };
             /** @description Validation Error */
@@ -5521,7 +5854,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ScheduleItem"];
+                    "application/json": components["schemas"]["ScheduleItemRead"];
                 };
             };
             /** @description Validation Error */
@@ -5585,7 +5918,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ScheduleItem"];
+                    "application/json": components["schemas"]["ScheduleItemRead"];
                 };
             };
             /** @description Validation Error */

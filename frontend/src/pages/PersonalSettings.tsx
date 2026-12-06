@@ -14,11 +14,13 @@ import {
   Send,
   SlidersHorizontal,
   Smartphone,
+  Sparkles,
   Trash2,
 } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { authApi, remindersApi } from "@/api/client";
 import { PageHeader } from "@/components/PageHeader";
+import { AdminAIConfigPanel } from "@/components/agent";
 import {
   ConfirmDialog,
   MdColorSwatches,
@@ -53,7 +55,7 @@ import type {
   TestPushResponse,
 } from "@/types/api";
 
-type SettingsTab = "channel" | "offsets" | "sms" | "deliveries";
+type SettingsTab = "channel" | "offsets" | "sms" | "deliveries" | "ai";
 
 const COURT_FETCH_MODE_OPTIONS: Array<{
   value: CourtAutoFetchMode;
@@ -95,12 +97,14 @@ const NOTIFY_EVENT_ITEMS: Array<{
 
 export function PersonalSettings() {
   const { user, refreshUser } = useAuth();
+  const isAdmin = user?.system_role === "admin";
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTabParam = searchParams.get("tab");
   const initialTab: SettingsTab =
     initialTabParam === "offsets" ||
     initialTabParam === "sms" ||
-    initialTabParam === "deliveries"
+    initialTabParam === "deliveries" ||
+    (initialTabParam === "ai" && isAdmin)
       ? initialTabParam
       : "channel";
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
@@ -109,8 +113,15 @@ export function PersonalSettings() {
     const p = searchParams.get("tab");
     if (p === "channel" || p === "offsets" || p === "sms" || p === "deliveries") {
       setActiveTab(p);
+    } else if (p === "ai") {
+      if (isAdmin) {
+        setActiveTab("ai");
+      } else {
+        setActiveTab("channel");
+        setSearchParams({}, { replace: true });
+      }
     }
-  }, [searchParams]);
+  }, [searchParams, isAdmin, setSearchParams]);
 
   const switchTab = (tab: SettingsTab) => {
     setActiveTab(tab);
@@ -448,6 +459,15 @@ export function PersonalSettings() {
             label: "推送记录",
             icon: <History className="h-3.5 w-3.5" aria-hidden="true" />,
           },
+          ...(isAdmin
+            ? [
+                {
+                  value: "ai" as const,
+                  label: "AI 模型",
+                  icon: <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />,
+                },
+              ]
+            : []),
         ]}
         />
       </div>
@@ -1280,6 +1300,8 @@ export function PersonalSettings() {
           )}
         </section>
       )}
+
+      {activeTab === "ai" && isAdmin && <AdminAIConfigPanel />}
 
       <ConfirmDialog
         open={rotateConfirmOpen}

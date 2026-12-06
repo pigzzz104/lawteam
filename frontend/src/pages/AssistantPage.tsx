@@ -565,12 +565,12 @@ export function AssistantPage() {
               </h2>
               <p className="text-sm text-[var(--md-sys-color-on-surface-variant)]">
                 {user?.system_role === "admin"
-                  ? "请前往团队管理配置模型服务商并打开「AI 助手」开关。"
+                  ? "请前往个人设置 → AI 模型配置模型服务商并打开「AI 助手」开关。"
                   : "请联系律所管理员在后台开启 AI 助手功能。"}
               </p>
             </div>
             {user?.system_role === "admin" && (
-              <Link to="/team" className="lt-btn-primary inline-flex">
+              <Link to="/settings?tab=ai" className="lt-btn-primary inline-flex">
                 前往配置
               </Link>
             )}

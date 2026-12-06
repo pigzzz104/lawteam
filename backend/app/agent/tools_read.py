@@ -18,10 +18,13 @@ from app.agent.attachments import (
 from app.agent.registry import RegisteredTool, ToolContext, ToolExecutionResult, ToolRegistry
 from app.api.calendar import (
     _case_lawyer_participants,
-    _db_to_utc,
     _detect_schedule_conflicts,
     _load_calendar_data,
     _to_shanghai,
+)
+from app.services.schedule_conflict import (
+    build_schedule_conflict_map,
+    find_schedule_conflicts,
 )
 from app.api.cases import _compute_stage_days, _fetch_case_members
 from app.config import get_settings
@@ -51,7 +54,6 @@ from app.services.reminder_rules import rules_from_legacy_user_prefs
 from app.services.wecom_notifier import get_user_notify_targets
 
 SHANGHAI_TZ = ZoneInfo("Asia/Shanghai")
-NEARBY_CONFLICT_WINDOW_MINUTES = 120
 
 
 def _parse_iso_date(raw: Any, default: Optional[date] = None) -> Optional[date]:
@@ -75,92 +77,59 @@ def find_same_day_nearby_conflicts(
     start_utc: datetime,
     end_utc: datetime,
     exclude_schedule_id: Optional[int] = None,
-    window_minutes: int = NEARBY_CONFLICT_WINDOW_MINUTES,
+    window_minutes: int = 120,
 ) -> list[dict[str, Any]]:
-    """Find same-day overlapping or within-±2h schedules visible to the user."""
-    st_sh = _to_shanghai(start_utc)
-    day_target = st_sh.date()
-    _, schedules, case_map, _, _ = _load_calendar_data(
-        user=user,
-        session=session,
-        scope="my",
-        start=day_target,
-        end=day_target,
-        include_completed=False,
+    """Delegate same-day ±2h conflict lookup to the shared deterministic schedule_conflict service."""
+    return find_schedule_conflicts(
+        session,
+        user,
+        start_utc,
+        end_utc,
+        exclude_schedule_id=exclude_schedule_id,
+        window_hours=window_minutes / 60.0,
+        same_day_only=True,
     )
-    window = timedelta(minutes=window_minutes)
-    alerts: list[dict[str, Any]] = []
-    for sched in schedules:
-        if sched.id is None or sched.id == exclude_schedule_id:
-            continue
-        s_start = _db_to_utc(sched.start_time)
-        s_end = _db_to_utc(sched.end_time)
-        # Direct overlap or gap <= window_minutes on the same Shanghai date
-        overlaps = s_start < end_utc and s_end > start_utc
-        gap_before = abs((start_utc - s_end).total_seconds()) / 60.0
-        gap_after = abs((s_start - end_utc).total_seconds()) / 60.0
-        if overlaps or (s_start <= end_utc + window and s_end >= start_utc - window):
-            s_sh = _to_shanghai(s_start)
-            e_sh = _to_shanghai(s_end)
-            if s_sh.date() != day_target and e_sh.date() != day_target:
-                continue
-            c = case_map.get(sched.case_id) if sched.case_id else None
-            relation = "时间重叠" if overlaps else f"间隔约 {int(min(gap_before, gap_after))} 分钟（同日 ±2 小时内）"
-            alerts.append(
-                {
-                    "schedule_id": sched.id,
-                    "title": sched.title,
-                    "category_label": get_schedule_category_label(sched.category),
-                    "start_time": s_sh.isoformat(),
-                    "end_time": e_sh.isoformat(),
-                    "location": sched.location,
-                    "case_title": c.case_title if c else None,
-                    "relation": relation,
-                }
-            )
-    return alerts
 
 
 def find_nearby_pairs_in_schedules(
     schedules: list[ScheduleItem],
     *,
-    window_minutes: int = NEARBY_CONFLICT_WINDOW_MINUTES,
+    window_minutes: int = 120,
+    case_title_map: Optional[dict[int, str]] = None,
 ) -> list[dict[str, Any]]:
-    """Detect same-day ±2h nearby/overlapping pairs among an already-filtered schedule list."""
-    active = [s for s in schedules if not s.is_completed and s.id is not None]
-    active.sort(key=lambda s: (_db_to_utc(s.start_time), s.id or 0))
-    window = timedelta(minutes=window_minutes)
+    """Delegate schedule-list ±2h pair detection to the shared schedule_conflict service."""
+    conflict_map = build_schedule_conflict_map(
+        schedules,
+        window_hours=window_minutes / 60.0,
+        case_title_map=case_title_map,
+        same_day_only=True,
+    )
+    by_id = {s.id: s for s in schedules if s.id is not None}
+    seen_pairs: set[tuple[int, int]] = set()
     warnings: list[dict[str, Any]] = []
-    for i, a in enumerate(active):
-        a_st = _db_to_utc(a.start_time)
-        a_en = _db_to_utc(a.end_time)
-        a_day = _to_shanghai(a_st).date()
-        for b in active[i + 1 :]:
-            b_st = _db_to_utc(b.start_time)
-            b_en = _db_to_utc(b.end_time)
-            if b_st > a_en + window:
-                break
-            if _to_shanghai(b_st).date() != a_day:
+    for sid_a, items in conflict_map.items():
+        sched_a = by_id.get(sid_a)
+        if sched_a is None:
+            continue
+        for item in items:
+            sid_b = int(item["schedule_id"])
+            pair = (min(sid_a, sid_b), max(sid_a, sid_b))
+            if pair in seen_pairs:
                 continue
-            overlaps = b_st < a_en
-            gap_mins = 0 if overlaps else int((b_st - a_en).total_seconds() // 60)
+            seen_pairs.add(pair)
             warnings.append(
                 {
-                    "schedule_id_a": a.id,
-                    "title_a": a.title,
-                    "start_a": _to_shanghai(a_st).isoformat(),
-                    "end_a": _to_shanghai(a_en).isoformat(),
-                    "schedule_id_b": b.id,
-                    "title_b": b.title,
-                    "start_b": _to_shanghai(b_st).isoformat(),
-                    "end_b": _to_shanghai(b_en).isoformat(),
-                    "overlap": overlaps,
-                    "gap_minutes": gap_mins,
-                    "message": (
-                        f"《{a.title}》与《{b.title}》时间重叠"
-                        if overlaps
-                        else f"《{a.title}》与《{b.title}》同日仅间隔 {gap_mins} 分钟（±2小时内）"
-                    ),
+                    "schedule_id_a": sid_a,
+                    "title_a": sched_a.title,
+                    "start_a": _to_shanghai(sched_a.start_time).isoformat(),
+                    "end_a": _to_shanghai(sched_a.end_time).isoformat(),
+                    "schedule_id_b": sid_b,
+                    "title_b": item["title"],
+                    "start_b": item["start_time"],
+                    "end_b": item["end_time"],
+                    "overlap": item["overlap_type"] == "overlap",
+                    "gap_minutes": item["gap_minutes"],
+                    "message": f"《{sched_a.title}》{item['summary']}",
                 }
             )
     return warnings
@@ -473,7 +442,8 @@ async def _tool_query_calendar_and_deadlines(
 
     case_participants = _case_lawyer_participants(case_map, members_by_case)
     overlap_conflicts = _detect_schedule_conflicts(schedules, case_participants, users_by_id)
-    nearby_warnings = find_nearby_pairs_in_schedules(schedules)
+    case_title_map = {cid: c.case_title for cid, c in case_map.items()}
+    nearby_warnings = find_nearby_pairs_in_schedules(schedules, case_title_map=case_title_map)
 
     def _fmt_dl(dl: Deadline) -> dict[str, Any]:
         c = case_map.get(dl.case_id)
