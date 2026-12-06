@@ -42,6 +42,7 @@ import type {
   AgentAttachmentRead,
   AgentMessageRead,
   AgentProposalRead,
+  AgentSessionMessagesResponse,
   AgentSessionRead,
   ThinkingLevel,
   ThinkingLevelOption,
@@ -92,6 +93,11 @@ interface StreamingDraft {
   tools: ToolCallDisplayItem[];
   proposals: AgentProposalRead[];
   isThinking: boolean;
+}
+
+interface OptimisticUserTurn {
+  message: AgentMessageRead;
+  baseCount: number;
 }
 
 function formatShortTime(iso: string): string {
@@ -150,7 +156,7 @@ export function AssistantPage() {
   const [uploadingFiles, setUploadingFiles] = useState(false);
   const [draggingFiles, setDraggingFiles] = useState(false);
 
-  const [optimisticUserMsg, setOptimisticUserMsg] = useState<AgentMessageRead | null>(null);
+  const [optimisticUserTurn, setOptimisticUserTurn] = useState<OptimisticUserTurn | null>(null);
   const [streaming, setStreaming] = useState<StreamingDraft | null>(null);
   const [streamError, setStreamError] = useState<string | null>(null);
   const [proposalBusyId, setProposalBusyId] = useState<number | null>(null);
@@ -186,7 +192,8 @@ export function AssistantPage() {
   const messagesQuery = useQuery({
     queryKey: ["agent", "messages", activeSessionId],
     queryFn: () => agentApi.getSessionMessages(activeSessionId!),
-    enabled: Boolean(activeSessionId && statusQuery.data?.assistant_enabled),
+    enabled: Boolean(activeSessionId && statusQuery.data?.assistant_enabled && !streaming),
+    refetchOnWindowFocus: false,
   });
 
   const availableModels = useMemo(
@@ -398,6 +405,15 @@ export function AssistantPage() {
       return;
     }
 
+    const isExistingActiveSession = activeSessionId === sid;
+    const cachedMsgs = isExistingActiveSession
+      ? (queryClient.getQueryData<AgentSessionMessagesResponse>(["agent", "messages", sid])
+          ?.messages ?? [])
+      : [];
+    const baseCount = cachedMsgs.filter(
+      (m) => m.role === "user" || m.role === "assistant"
+    ).length;
+
     const tempUserMsg: AgentMessageRead = {
       id: -Date.now(),
       session_id: sid,
@@ -410,7 +426,7 @@ export function AssistantPage() {
       })),
       created_at: new Date().toISOString(),
     };
-    setOptimisticUserMsg(tempUserMsg);
+    setOptimisticUserTurn({ message: tempUserMsg, baseCount });
     setStreaming({
       reasoning: "",
       content: "",
@@ -418,6 +434,7 @@ export function AssistantPage() {
       proposals: [],
       isThinking: false,
     });
+    void queryClient.cancelQueries({ queryKey: ["agent", "messages", sid] });
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -531,10 +548,17 @@ export function AssistantPage() {
       }
     } finally {
       abortRef.current = null;
+      try {
+        await queryClient.fetchQuery({
+          queryKey: ["agent", "messages", sid],
+          queryFn: () => agentApi.getSessionMessages(sid),
+        });
+      } catch {
+        // fallback: invalidate below if fetch fails
+      }
       setStreaming(null);
-      setOptimisticUserMsg(null);
-      await queryClient.invalidateQueries({ queryKey: ["agent", "messages", sid] });
-      await queryClient.invalidateQueries({ queryKey: ["agent", "sessions"] });
+      setOptimisticUserTurn(null);
+      void queryClient.invalidateQueries({ queryKey: ["agent", "sessions"] });
     }
   };
 
@@ -586,11 +610,22 @@ export function AssistantPage() {
     const raw = (messagesQuery.data?.messages ?? []).filter(
       (m) => m.role === "user" || m.role === "assistant"
     );
-    if (optimisticUserMsg) {
-      return [...raw, optimisticUserMsg];
+    if (optimisticUserTurn && optimisticUserTurn.message.session_id === activeSessionId) {
+      const targetContent = optimisticUserTurn.message.content.trim();
+      const addedSinceSend = raw.slice(optimisticUserTurn.baseCount);
+      const alreadyPersisted =
+        addedSinceSend.some(
+          (m) => m.role === "user" && m.content.trim() === targetContent
+        ) ||
+        (raw.length > 0 &&
+          raw[raw.length - 1].role === "user" &&
+          raw[raw.length - 1].content.trim() === targetContent);
+      if (!alreadyPersisted) {
+        return [...raw, optimisticUserTurn.message];
+      }
     }
     return raw;
-  }, [messagesQuery.data?.messages, optimisticUserMsg]);
+  }, [messagesQuery.data?.messages, optimisticUserTurn, activeSessionId]);
 
   const proposals = useMemo(() => {
     const persisted = messagesQuery.data?.proposals ?? [];
