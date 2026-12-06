@@ -19,6 +19,7 @@ from app.agent.attachments import (
     read_image_as_base64,
     summarize_attachment_for_context,
 )
+from app.agent.config_service import coerce_thinking_level_for_model
 from app.agent.gateway import AgentLLMGateway, GatewayError
 from app.agent.registry import ToolContext, ToolRegistry, build_default_registry
 from app.agent.schemas import (
@@ -224,7 +225,7 @@ async def run_agent_stream(
     model: ResolvedModel,
     user_content: str,
     selected_model_key: Optional[str] = None,
-    thinking_level: ThinkingLevel = "auto",
+    thinking_level: str = "auto",
     attachment_ids: Optional[list[str]] = None,
     bound_case_id: Optional[int] = None,
     gateway: Optional[AgentLLMGateway] = None,
@@ -272,8 +273,11 @@ async def run_agent_stream(
                     agent_session.bound_case_id = None
 
         # Remember model & thinking preference on the session (preserve provider::model disambiguation)
+        effective_thinking: ThinkingLevel = coerce_thinking_level_for_model(
+            thinking_level, model.thinking_levels
+        )
         agent_session.selected_model_id = selected_model_key or model.model_id
-        agent_session.thinking_level = thinking_level
+        agent_session.thinking_level = effective_thinking
         if agent_session.title == "新对话" and user_content.strip():
             agent_session.title = user_content.strip().splitlines()[0][:36]
         agent_session.updated_at = utcnow()
@@ -348,7 +352,7 @@ async def run_agent_stream(
                 unified_messages,
                 system_prompt=system_prompt,
                 tools=tool_defs,
-                thinking_level=thinking_level,
+                thinking_level=effective_thinking,
             ):
                 if ev.type == "reasoning_delta" and ev.delta:
                     streamed_reasoning_parts.append(ev.delta)

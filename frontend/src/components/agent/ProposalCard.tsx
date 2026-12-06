@@ -150,11 +150,22 @@ function extractProposalDetails(proposal: AgentProposalRead): {
     "subfolder",
     "file_name",
   ];
+  const changeValues = new Set(changes.map((c) => c.newVal.trim()));
+  const changeLabelsJoined = changes.map((c) => c.label).join(" ");
   for (const k of noteKeys) {
     const val = preview[k];
-    if (typeof val === "string" && val.trim()) {
-      notes.push({ label: FIELD_LABELS[k] ?? k, value: val.trim() });
+    if (typeof val !== "string" || !val.trim()) continue;
+    const trimmed = val.trim();
+    if (changeValues.has(trimmed)) continue;
+    if (
+      changes.length > 0 &&
+      ((k === "due_date" && changeLabelsJoined.includes("到期日")) ||
+        ((k === "roll_reason" || k === "holiday_note" || k === "roll_note") &&
+          changeLabelsJoined.includes("顺延")))
+    ) {
+      continue;
     }
+    notes.push({ label: FIELD_LABELS[k] ?? k, value: trimmed });
   }
 
   if (changes.length === 0) {

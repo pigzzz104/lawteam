@@ -614,7 +614,19 @@ export type AgentProtocol =
   | "anthropic"
   | "gemini";
 
-export type ThinkingLevel = "auto" | "fast" | "balanced" | "deep";
+export type ThinkingLevel =
+  | "auto"
+  | "off"
+  | "minimal"
+  | "low"
+  | "medium"
+  | "high"
+  | "max";
+
+export interface ThinkingLevelOption {
+  value: ThinkingLevel;
+  label: string;
+}
 
 export type AgentProposalRiskLevel = "normal" | "destructive";
 export type AgentProposalStatus = "pending" | "confirmed" | "cancelled" | "expired";
@@ -627,6 +639,7 @@ export interface AgentModelOption {
   protocol: AgentProtocol;
   supports_thinking: boolean;
   supports_vision: boolean;
+  thinking_levels?: ThinkingLevelOption[];
 }
 
 export interface AgentStatusResponse {
@@ -641,6 +654,7 @@ export interface AgentModelConfig {
   label: string;
   supports_thinking: boolean;
   supports_vision: boolean;
+  thinking_levels?: ThinkingLevel[] | null;
 }
 
 export interface AgentProviderConfigRead {

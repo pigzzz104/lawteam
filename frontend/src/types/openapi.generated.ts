@@ -1324,7 +1324,7 @@ export interface components {
             /** Model Id */
             model_id?: string | null;
             /** Thinking Level */
-            thinking_level?: ("auto" | "fast" | "balanced" | "deep") | null;
+            thinking_level?: ("auto" | "off" | "minimal" | "low" | "medium" | "high" | "max") | null;
         };
         /** AgentProposalChangeItem */
         AgentProposalChangeItem: {
@@ -1394,7 +1394,7 @@ export interface components {
              * @default auto
              * @enum {string}
              */
-            thinking_level: "auto" | "fast" | "balanced" | "deep";
+            thinking_level: "auto" | "off" | "minimal" | "low" | "medium" | "high" | "max";
             /** Title */
             title?: string | null;
         };
@@ -1433,7 +1433,7 @@ export interface components {
              * @default auto
              * @enum {string}
              */
-            thinking_level: "auto" | "fast" | "balanced" | "deep";
+            thinking_level: "auto" | "off" | "minimal" | "low" | "medium" | "high" | "max";
             /** Title */
             title: string;
             /**
@@ -1449,7 +1449,7 @@ export interface components {
             /** Selected Model Id */
             selected_model_id?: string | null;
             /** Thinking Level */
-            thinking_level?: ("auto" | "fast" | "balanced" | "deep") | null;
+            thinking_level?: ("auto" | "off" | "minimal" | "low" | "medium" | "high" | "max") | null;
             /** Title */
             title?: string | null;
         };
@@ -1610,6 +1610,8 @@ export interface components {
              * @default false
              */
             supports_vision: boolean;
+            /** Thinking Levels */
+            thinking_levels?: components["schemas"]["ThinkingLevelOption"][];
         };
         /** BatchIgnoreRequest */
         BatchIgnoreRequest: {
@@ -2645,6 +2647,8 @@ export interface components {
              * @default false
              */
             supports_vision: boolean;
+            /** Thinking Levels */
+            thinking_levels?: ("auto" | "off" | "minimal" | "low" | "medium" | "high" | "max")[];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -2896,6 +2900,8 @@ export interface components {
              * @default false
              */
             supports_vision: boolean;
+            /** Thinking Levels */
+            thinking_levels?: ("auto" | "off" | "minimal" | "low" | "medium" | "high" | "max")[] | null;
         };
         /** MultiDocHint */
         MultiDocHint: {
@@ -3537,6 +3543,19 @@ export interface components {
             ok: boolean;
             /** Summary */
             summary: string;
+        };
+        /**
+         * ThinkingLevelOption
+         * @description Single selectable thinking level option exposed to frontend per model.
+         */
+        ThinkingLevelOption: {
+            /** Label */
+            label: string;
+            /**
+             * Value
+             * @enum {string}
+             */
+            value: "auto" | "off" | "minimal" | "low" | "medium" | "high" | "max";
         };
         /** TokenResponse */
         TokenResponse: {

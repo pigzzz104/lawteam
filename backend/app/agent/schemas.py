@@ -21,14 +21,50 @@ ALLOWED_PROTOCOLS: tuple[ProtocolType, ...] = (
     "gemini",
 )
 
-ThinkingLevel = Literal["auto", "fast", "balanced", "deep"]
+ThinkingLevel = Literal["auto", "off", "minimal", "low", "medium", "high", "max"]
 
 ALLOWED_THINKING_LEVELS: tuple[ThinkingLevel, ...] = (
     "auto",
-    "fast",
-    "balanced",
-    "deep",
+    "off",
+    "minimal",
+    "low",
+    "medium",
+    "high",
+    "max",
 )
+
+LEGACY_THINKING_LEVEL_ALIASES: dict[str, ThinkingLevel] = {
+    "fast": "low",
+    "balanced": "medium",
+    "deep": "high",
+}
+
+THINKING_LEVEL_LABELS: dict[ThinkingLevel, str] = {
+    "auto": "自动",
+    "off": "关闭",
+    "minimal": "极简",
+    "low": "低",
+    "medium": "中",
+    "high": "高",
+    "max": "极致",
+}
+
+
+def normalize_thinking_level(level: Optional[str]) -> ThinkingLevel:
+    """Normalize canonical thinking levels and legacy aliases (fast/balanced/deep)."""
+    raw = (level or "").strip().lower()
+    if raw in LEGACY_THINKING_LEVEL_ALIASES:
+        return LEGACY_THINKING_LEVEL_ALIASES[raw]
+    if raw in ALLOWED_THINKING_LEVELS:
+        return raw  # type: ignore[return-value]
+    return "auto"
+
+
+class ThinkingLevelOption(BaseModel):
+    """Single selectable thinking level option exposed to frontend per model."""
+
+    value: ThinkingLevel
+    label: str
 
 
 class ModelConfig(BaseModel):
@@ -38,6 +74,7 @@ class ModelConfig(BaseModel):
     label: str = Field(min_length=1, max_length=200)
     supports_thinking: bool = False
     supports_vision: bool = False
+    thinking_levels: Optional[list[ThinkingLevel]] = None
 
 
 class ProviderConfig(BaseModel):
@@ -84,6 +121,7 @@ class AvailableModelItem(BaseModel):
     protocol: ProtocolType
     supports_thinking: bool = False
     supports_vision: bool = False
+    thinking_levels: list[ThinkingLevelOption] = Field(default_factory=list)
 
 
 class AgentAdminConfigRead(BaseModel):
@@ -118,6 +156,7 @@ class ResolvedModel(BaseModel):
     model_label: str
     supports_thinking: bool = False
     supports_vision: bool = False
+    thinking_levels: list[ThinkingLevel] = Field(default_factory=list)
     timeout_seconds: float = 90.0
 
 
@@ -211,6 +250,7 @@ class FetchedModelInfo(BaseModel):
     label: str
     supports_thinking: bool = False
     supports_vision: bool = False
+    thinking_levels: list[ThinkingLevel] = Field(default_factory=list)
 
 
 class ProviderTestResult(BaseModel):

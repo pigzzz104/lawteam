@@ -34,7 +34,6 @@ from app.agent.schemas import (
     ProviderTestResult,
     ReasoningState,
     ResolvedModel,
-    ThinkingLevel,
     ToolCallItem,
     ToolDefinition,
     UnifiedMessage,
@@ -248,7 +247,7 @@ class _ScriptedFakeGateway(AgentLLMGateway):
         *,
         system_prompt: str = "",
         tools: Optional[list[ToolDefinition]] = None,
-        thinking_level: ThinkingLevel = "auto",
+        thinking_level: str = "auto",
         temperature: Optional[float] = None,
         max_tokens: int = 4096,
     ) -> AsyncIterator[GatewayEvent]:
@@ -1510,3 +1509,162 @@ async def test_bound_case_privacy_revocation_stale_model_fallback_and_localized_
         sess_db = s.get(AgentSession, co_sess_id)
         assert sess_db is not None
         assert sess_db.selected_model_id == "prov-openai::deepseek-reasoner"
+
+
+# ---------------------------------------------------------------------------
+# 8. Dynamic Per-Model Thinking Levels API Exposure, Legacy Aliases & Graceful Fallback
+# ---------------------------------------------------------------------------
+def test_dynamic_thinking_levels_api_and_graceful_fallback(
+    client: TestClient, clean_agent_config: None
+) -> None:
+    with Session(engine) as s:
+        admin, admin_pw = _create_user(s, role=SystemRole.ADMIN, prefix="tl_adm")
+        lawyer, lawyer_pw = _create_user(s, role=SystemRole.LAWYER, prefix="tl_law")
+        admin_un, lawyer_un = admin.username, lawyer.username
+
+    admin_hdr = _auth_headers(client, admin_un, admin_pw)
+    lawyer_hdr = _auth_headers(client, lawyer_un, lawyer_pw)
+
+    # Admin configures models with different thinking capabilities (inferred & explicit)
+    put_resp = client.put(
+        "/api/agent/admin/config",
+        json={
+            "assistant_enabled": True,
+            "default_model_id": "deepseek-flash",
+            "providers": [
+                {
+                    "id": "p-ds",
+                    "label": "DeepSeek",
+                    "protocol": "openai_compatible",
+                    "base_url": "https://api.deepseek.com/v1",
+                    "api_key": "sk-ds-test-key",
+                    "models": [
+                        {
+                            "id": "deepseek-flash",
+                            "label": "DeepSeek-V4.1-Flash",
+                            "supports_thinking": True,
+                            "supports_vision": True,
+                        },
+                        {
+                            "id": "deepseek-reasoner",
+                            "label": "DeepSeek Reasoner",
+                            "supports_thinking": True,
+                            "supports_vision": False,
+                        },
+                        {
+                            "id": "gpt-4o-mini",
+                            "label": "GPT-4o Mini",
+                            "supports_thinking": False,
+                            "supports_vision": True,
+                        },
+                        {
+                            "id": "custom-think",
+                            "label": "Custom Think",
+                            "supports_thinking": True,
+                            "supports_vision": False,
+                            "thinking_levels": ["auto", "low", "max"],
+                        },
+                    ],
+                },
+                {
+                    "id": "p-ant",
+                    "label": "Anthropic",
+                    "protocol": "anthropic",
+                    "base_url": "https://api.anthropic.com",
+                    "api_key": "sk-ant-test-key",
+                    "models": [
+                        {
+                            "id": "claude-opus-4-6",
+                            "label": "Claude Opus 4.6",
+                            "supports_thinking": True,
+                            "supports_vision": True,
+                        }
+                    ],
+                },
+            ],
+        },
+        headers=admin_hdr,
+    )
+    assert put_resp.status_code == 200, put_resp.text
+    cfg_body = put_resp.json()
+    ds_models = {m["id"]: m for m in cfg_body["providers"][0]["models"]}
+    assert ds_models["custom-think"]["thinking_levels"] == ["auto", "low", "max"]
+
+    # GET /api/agent/status exposes dynamic per-model thinking_levels options
+    st_resp = client.get("/api/agent/status", headers=lawyer_hdr)
+    assert st_resp.status_code == 200, st_resp.text
+    models_by_id = {m["id"]: m for m in st_resp.json()["models"]}
+
+    assert [o["value"] for o in models_by_id["deepseek-flash"]["thinking_levels"]] == [
+        "auto",
+        "off",
+        "high",
+    ]
+    assert [o["label"] for o in models_by_id["deepseek-flash"]["thinking_levels"]] == [
+        "自动",
+        "关闭",
+        "高",
+    ]
+    assert [o["value"] for o in models_by_id["deepseek-reasoner"]["thinking_levels"]] == ["auto"]
+    assert models_by_id["gpt-4o-mini"]["thinking_levels"] == []
+    assert [o["value"] for o in models_by_id["custom-think"]["thinking_levels"]] == [
+        "auto",
+        "low",
+        "max",
+    ]
+    assert [o["value"] for o in models_by_id["claude-opus-4-6"]["thinking_levels"]] == [
+        "auto",
+        "off",
+        "low",
+        "medium",
+        "high",
+        "max",
+    ]
+
+    # Legacy alias 'deep' -> normalized to 'high' (valid for deepseek-flash)
+    cr = client.post(
+        "/api/agent/sessions",
+        json={"title": "思考档位测试", "selected_model_id": "deepseek-flash", "thinking_level": "deep"},
+        headers=lawyer_hdr,
+    )
+    assert cr.status_code == 201, cr.text
+    sess_id = cr.json()["id"]
+    assert cr.json()["thinking_level"] == "high"
+
+    # Legacy alias 'balanced' -> 'medium' is unsupported on deepseek-flash -> gracefully falls back to 'auto'
+    patch_resp = client.patch(
+        f"/api/agent/sessions/{sess_id}",
+        json={"thinking_level": "balanced"},
+        headers=lawyer_hdr,
+    )
+    assert patch_resp.status_code == 200, patch_resp.text
+    assert patch_resp.json()["thinking_level"] == "auto"
+
+    # Streaming with unsupported level ('max') or invalid string ('super-turbo') gracefully falls back without 400/422
+    fake_gw = _ScriptedFakeGateway([])
+    app.dependency_overrides[get_agent_gateway] = lambda: fake_gw
+
+    r1 = client.post(
+        f"/api/agent/sessions/{sess_id}/messages/stream",
+        json={"content": "测试不支持档位回退", "model_id": "deepseek-flash", "thinking_level": "max"},
+        headers=lawyer_hdr,
+    )
+    assert r1.status_code == 200, r1.text
+    assert fake_gw.recorded_calls[0]["thinking_level"] == "auto"
+
+    r2 = client.post(
+        f"/api/agent/sessions/{sess_id}/messages/stream",
+        json={"content": "测试非法字符串兜底", "model_id": "deepseek-flash", "thinking_level": "super-turbo"},
+        headers=lawyer_hdr,
+    )
+    assert r2.status_code == 200, r2.text
+    assert fake_gw.recorded_calls[1]["thinking_level"] == "auto"
+
+    # Streaming with supported 'max' on claude-opus-4-6 passes 'max' through cleanly
+    r3 = client.post(
+        f"/api/agent/sessions/{sess_id}/messages/stream",
+        json={"content": "测试极致档位透传", "model_id": "claude-opus-4-6", "thinking_level": "max"},
+        headers=lawyer_hdr,
+    )
+    assert r3.status_code == 200, r3.text
+    assert fake_gw.recorded_calls[2]["thinking_level"] == "max"

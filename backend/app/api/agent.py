@@ -8,7 +8,7 @@ from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlmodel import Session, col, select
 
 from app.agent.attachments import (
@@ -20,6 +20,7 @@ from app.agent.attachments import (
     to_public_info,
 )
 from app.agent.config_service import (
+    coerce_thinking_level_for_model,
     get_agent_config,
     is_assistant_enabled,
     resolve_model,
@@ -32,7 +33,6 @@ from app.agent.gateway import AgentLLMGateway, GatewayError
 from app.agent.loop import run_agent_stream
 from app.agent.registry import build_default_registry
 from app.agent.schemas import (
-    ALLOWED_THINKING_LEVELS,
     AgentAdminConfigRead,
     AgentStatusRead,
     FetchedModelInfo,
@@ -40,6 +40,7 @@ from app.agent.schemas import (
     ProviderConfigInput,
     ProviderTestResult,
     ThinkingLevel,
+    normalize_thinking_level,
 )
 from app.agent.tools_confirm import (
     cancel_proposal,
@@ -106,12 +107,24 @@ class AgentSessionCreate(BaseModel):
     selected_model_id: Optional[str] = None
     thinking_level: ThinkingLevel = "auto"
 
+    @field_validator("thinking_level", mode="before")
+    @classmethod
+    def _coerce_thinking_level(cls, v: Any) -> ThinkingLevel:
+        return normalize_thinking_level(None if v is None else str(v))
+
 
 class AgentSessionUpdate(BaseModel):
     title: Optional[str] = Field(default=None, max_length=120)
     bound_case_id: Optional[int] = None
     selected_model_id: Optional[str] = None
     thinking_level: Optional[ThinkingLevel] = None
+
+    @field_validator("thinking_level", mode="before")
+    @classmethod
+    def _coerce_thinking_level(cls, v: Any) -> Optional[ThinkingLevel]:
+        if v is None:
+            return None
+        return normalize_thinking_level(str(v))
 
 
 class AgentSessionRead(BaseModel):
@@ -187,6 +200,13 @@ class AgentMessageStreamRequest(BaseModel):
     attachment_ids: list[str] = Field(default_factory=list)
     bound_case_id: Optional[int] = None
 
+    @field_validator("thinking_level", mode="before")
+    @classmethod
+    def _coerce_thinking_level(cls, v: Any) -> Optional[ThinkingLevel]:
+        if v is None:
+            return None
+        return normalize_thinking_level(str(v))
+
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -218,11 +238,7 @@ def _serialize_session(
     accessible_case_ids: Optional[set[int]] = None,
 ) -> AgentSessionRead:
     assert row.id is not None
-    level: ThinkingLevel = (
-        row.thinking_level
-        if row.thinking_level in ALLOWED_THINKING_LEVELS
-        else "auto"
-    )  # type: ignore[assignment]
+    level = normalize_thinking_level(row.thinking_level)
     visible_case_id = row.bound_case_id
     if (
         visible_case_id is not None
@@ -408,13 +424,21 @@ def create_agent_session(
         if c.id is not None:
             case_titles[c.id] = c.case_title
 
+    selected_mid = (req.selected_model_id or "").strip() or None
+    effective_level = normalize_thinking_level(req.thinking_level)
+    resolved_for_sess = resolve_model(session, selected_mid)
+    if resolved_for_sess is not None:
+        effective_level = coerce_thinking_level_for_model(
+            effective_level, resolved_for_sess.thinking_levels
+        )
+
     now = utcnow()
     row = AgentSession(
         user_id=current_user.id,
         title=(req.title or "").strip() or "新对话",
         bound_case_id=req.bound_case_id,
-        selected_model_id=(req.selected_model_id or "").strip() or None,
-        thinking_level=req.thinking_level,
+        selected_model_id=selected_mid,
+        thinking_level=effective_level,
         created_at=now,
         updated_at=now,
     )
@@ -463,7 +487,19 @@ def update_agent_session(
         row.selected_model_id = str(raw_mid).strip() if raw_mid else None
 
     if "thinking_level" in updates and updates["thinking_level"] is not None:
-        row.thinking_level = updates["thinking_level"]
+        next_level = normalize_thinking_level(updates["thinking_level"])
+        resolved_for_sess = resolve_model(session, row.selected_model_id)
+        if resolved_for_sess is not None:
+            next_level = coerce_thinking_level_for_model(
+                next_level, resolved_for_sess.thinking_levels
+            )
+        row.thinking_level = next_level
+    elif "selected_model_id" in updates:
+        resolved_for_sess = resolve_model(session, row.selected_model_id)
+        if resolved_for_sess is not None:
+            row.thinking_level = coerce_thinking_level_for_model(
+                row.thinking_level, resolved_for_sess.thinking_levels
+            )
 
     row.updated_at = utcnow()
     session.add(row)
@@ -666,9 +702,9 @@ async def stream_agent_message(
         check_case_access(session.get(Case, payload.bound_case_id), current_user, session)
 
     raw_level = payload.thinking_level or agent_session.thinking_level or "auto"
-    thinking_level: ThinkingLevel = (
-        raw_level if raw_level in ALLOWED_THINKING_LEVELS else "auto"
-    )  # type: ignore[assignment]
+    thinking_level = coerce_thinking_level_for_model(
+        raw_level, resolved_model.thinking_levels
+    )
 
     generator = run_agent_stream(
         db=session,

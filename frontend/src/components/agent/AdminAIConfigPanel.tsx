@@ -114,6 +114,7 @@ export function AdminAIConfigPanel() {
           label: m.label,
           supports_thinking: Boolean(m.supports_thinking),
           supports_vision: Boolean(m.supports_vision),
+          thinking_levels: m.thinking_levels ?? null,
         })),
       }))
     );
@@ -151,6 +152,7 @@ export function AdminAIConfigPanel() {
             label: m.label.trim() || m.id.trim(),
             supports_thinking: m.supports_thinking,
             supports_vision: m.supports_vision,
+            thinking_levels: m.supports_thinking ? (m.thinking_levels ?? null) : null,
           })),
       }));
 

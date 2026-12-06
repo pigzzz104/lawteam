@@ -10,7 +10,9 @@ import pytest
 from sqlmodel import Session, select
 
 from app.agent.config_service import (
+    coerce_thinking_level_for_model,
     get_agent_config,
+    infer_model_thinking_levels,
     resolve_model,
     resolve_provider_credentials,
     serialize_admin_config,
@@ -35,6 +37,7 @@ from app.agent.schemas import (
     ToolCallItem,
     ToolDefinition,
     UnifiedMessage,
+    normalize_thinking_level,
 )
 from app.api.cases import _delete_cases_cascade
 from app.config import Settings
@@ -267,12 +270,24 @@ def test_openai_responses_thinking_levels_and_temperature_omission() -> None:
     assert "temperature" not in p_auto
     assert "top_p" not in p_auto
 
-    for level, expected_effort in [("fast", "low"), ("balanced", "medium"), ("deep", "high")]:
+    for level, expected_effort in [
+        ("fast", "low"),
+        ("low", "low"),
+        ("balanced", "medium"),
+        ("medium", "medium"),
+        ("deep", "high"),
+        ("high", "high"),
+        ("max", "xhigh"),
+    ]:
         _, _, payload = gw.build_request(
-            thinking_model, msgs, thinking_level=level, temperature=0.5  # type: ignore[arg-type]
+            thinking_model, msgs, thinking_level=level, temperature=0.5
         )
         assert payload["reasoning"] == {"effort": expected_effort}
         assert "temperature" not in payload
+
+    _, _, p_off = gw.build_request(thinking_model, msgs, thinking_level="off", temperature=0.3)
+    assert p_off["reasoning"] == {"effort": "none"}
+    assert p_off["temperature"] == 0.3
 
     _, _, p_plain = gw.build_request(
         plain_model, msgs, thinking_level="deep", temperature=0.2
@@ -283,7 +298,10 @@ def test_openai_responses_thinking_levels_and_temperature_omission() -> None:
 
 def test_openai_compatible_thinking_and_turn_scoped_reasoning_content() -> None:
     gw = AgentLLMGateway()
-    model = _make_resolved("openai_compatible", model_id="deepseek-reasoner", supports_thinking=True)
+    fixed_model = _make_resolved("openai_compatible", model_id="deepseek-reasoner", supports_thinking=True)
+    hybrid_ds = _make_resolved("openai_compatible", model_id="deepseek-flash", supports_thinking=True)
+    hybrid_qwen = _make_resolved("openai_compatible", model_id="qwen3-32b", supports_thinking=True)
+    generic_model = _make_resolved("openai_compatible", model_id="o3", supports_thinking=True)
 
     # Multi-turn history: old user turn had reasoning_content (must be stripped),
     # active user turn's tool loop assistant message has reasoning_content (must be passed back!)
@@ -310,11 +328,13 @@ def test_openai_compatible_thinking_and_turn_scoped_reasoning_content() -> None:
         UnifiedMessage(role="tool", tool_call_id="call_1", content='{"items": []}'),
     ]
 
+    # Fixed always-on reasoning model: never sends reasoning_effort, omits temperature
     url, _, payload = gw.build_request(
-        model, msgs, tools=[SAMPLE_TOOL], thinking_level="deep", temperature=0.7
+        fixed_model, msgs, tools=[SAMPLE_TOOL], thinking_level="deep", temperature=0.7
     )
     assert url == "https://api.deepseek.com/v1/chat/completions"
-    assert payload["reasoning_effort"] == "high"
+    assert "reasoning_effort" not in payload
+    assert "thinking" not in payload
     assert "temperature" not in payload
 
     wire_msgs = payload["messages"]
@@ -322,6 +342,30 @@ def test_openai_compatible_thinking_and_turn_scoped_reasoning_content() -> None:
     assert "reasoning_content" not in wire_msgs[1]  # Old turn stripped
     assert wire_msgs[3]["role"] == "assistant"
     assert wire_msgs[3]["reasoning_content"] == "当前回合思考链必须原样回传"  # Same turn preserved
+
+    # Hybrid DeepSeek (deepseek-flash): auto omits param, off disables thinking & allows temperature, high enables thinking
+    _, _, ds_auto = gw.build_request(hybrid_ds, [UnifiedMessage(role="user", content="hi")], thinking_level="auto", temperature=0.3)
+    assert "thinking" not in ds_auto
+    assert "temperature" not in ds_auto
+    _, _, ds_off = gw.build_request(hybrid_ds, [UnifiedMessage(role="user", content="hi")], thinking_level="off", temperature=0.3)
+    assert ds_off["thinking"] == {"type": "disabled"}
+    assert ds_off["temperature"] == 0.3
+    _, _, ds_high = gw.build_request(hybrid_ds, [UnifiedMessage(role="user", content="hi")], thinking_level="high", temperature=0.3)
+    assert ds_high["thinking"] == {"type": "enabled"}
+    assert "temperature" not in ds_high
+
+    # Hybrid Qwen3: enable_thinking toggle
+    _, _, q_off = gw.build_request(hybrid_qwen, [UnifiedMessage(role="user", content="hi")], thinking_level="off", temperature=0.2)
+    assert q_off["enable_thinking"] is False
+    assert q_off["temperature"] == 0.2
+    _, _, q_high = gw.build_request(hybrid_qwen, [UnifiedMessage(role="user", content="hi")], thinking_level="high", temperature=0.2)
+    assert q_high["enable_thinking"] is True
+    assert "temperature" not in q_high
+
+    # Standard OpenAI-compat reasoning model (o3): reasoning_effort mapped cleanly
+    _, _, o3_high = gw.build_request(generic_model, [UnifiedMessage(role="user", content="hi")], thinking_level="deep", temperature=0.5)
+    assert o3_high["reasoning_effort"] == "high"
+    assert "temperature" not in o3_high
 
 
 def test_anthropic_adaptive_thinking_max_tokens_and_block_preservation() -> None:
@@ -373,9 +417,16 @@ def test_anthropic_adaptive_thinking_max_tokens_and_block_preservation() -> None
     assert len(p_auto["messages"][2]["content"]) == 2
     assert p_auto["messages"][2]["content"][0]["type"] == "tool_result"
 
+    _, _, p_off = gw.build_request(model, msgs, thinking_level="off", temperature=0.4, max_tokens=2048)
+    assert "thinking" not in p_off
+    assert p_off["max_tokens"] == 2048
+    assert p_off["temperature"] == 0.4
+
+    # Legacy alias "fast" normalizes to "low"
     _, _, p_fast = gw.build_request(model, msgs, thinking_level="fast", max_tokens=2048)
-    assert "thinking" not in p_fast
-    assert p_fast["max_tokens"] == 2048
+    assert p_fast["thinking"] == {"type": "adaptive"}
+    assert p_fast["output_config"] == {"effort": "low"}
+    assert p_fast["max_tokens"] >= 16000
 
     _, _, p_bal = gw.build_request(model, msgs, thinking_level="balanced", max_tokens=2048)
     assert p_bal["thinking"] == {"type": "adaptive"}
@@ -384,6 +435,11 @@ def test_anthropic_adaptive_thinking_max_tokens_and_block_preservation() -> None
 
     _, _, p_deep = gw.build_request(model, msgs, thinking_level="deep", max_tokens=2048)
     assert p_deep["output_config"] == {"effort": "high"}
+
+    opus_46 = _make_resolved("anthropic", model_id="claude-opus-4-6", supports_thinking=True)
+    _, _, p_max = gw.build_request(opus_46, msgs, thinking_level="max", max_tokens=2048)
+    assert p_max["output_config"] == {"effort": "max"}
+    assert p_max["max_tokens"] >= 16000
 
 
 def test_gemini_thinking_config_and_thought_signature_preservation() -> None:
@@ -428,6 +484,63 @@ def test_gemini_thinking_config_and_thought_signature_preservation() -> None:
 
     _, _, p_gem25 = gw.build_request(gem25, msgs, thinking_level="balanced")
     assert p_gem25["generationConfig"]["thinkingConfig"]["thinkingBudget"] == 8192
+
+    gem25_flash = _make_resolved("gemini", model_id="gemini-2.5-flash", supports_thinking=True)
+    _, _, p_flash_off = gw.build_request(gem25_flash, msgs, thinking_level="off", temperature=0.2)
+    assert p_flash_off["generationConfig"]["thinkingConfig"] == {"thinkingBudget": 0}
+    assert p_flash_off["generationConfig"]["temperature"] == 0.2
+
+    gem3_flash = _make_resolved("gemini", model_id="gemini-3-flash", supports_thinking=True)
+    _, _, p_flash_min = gw.build_request(gem3_flash, msgs, thinking_level="minimal")
+    assert p_flash_min["generationConfig"]["thinkingConfig"]["thinkingLevel"] == "MINIMAL"
+
+
+def test_dynamic_thinking_level_inference_and_normalization() -> None:
+    # Legacy alias & invalid value normalization
+    assert normalize_thinking_level("fast") == "low"
+    assert normalize_thinking_level("balanced") == "medium"
+    assert normalize_thinking_level("deep") == "high"
+    assert normalize_thinking_level("MAX") == "max"
+    assert normalize_thinking_level("unknown-level") == "auto"
+
+    # Model-family dynamic inference
+    assert infer_model_thinking_levels("gpt-4.1", "openai_responses", False) == []
+    assert infer_model_thinking_levels("deepseek-reasoner", "openai_compatible", True) == ["auto"]
+    assert infer_model_thinking_levels("deepseek-r1", "openai_compatible", True) == ["auto"]
+    assert infer_model_thinking_levels("qwq-32b", "openai_compatible", True) == ["auto"]
+    assert infer_model_thinking_levels("deepseek-flash", "openai_compatible", True) == ["auto", "off", "high"]
+    assert infer_model_thinking_levels("deepseek-chat", "openai_compatible", True) == ["auto", "off", "high"]
+    assert infer_model_thinking_levels("qwen3-32b", "openai_compatible", True) == ["auto", "off", "high"]
+    assert infer_model_thinking_levels("gpt-5.4", "openai_responses", True) == [
+        "auto", "low", "medium", "high", "max"
+    ]
+    assert infer_model_thinking_levels("gpt-5", "openai_responses", True) == [
+        "auto", "minimal", "low", "medium", "high"
+    ]
+    assert infer_model_thinking_levels("o3", "openai_responses", True) == [
+        "auto", "low", "medium", "high"
+    ]
+    assert infer_model_thinking_levels("claude-opus-4-6", "anthropic", True) == [
+        "auto", "off", "low", "medium", "high", "max"
+    ]
+    assert infer_model_thinking_levels("claude-sonnet-4-6", "anthropic", True) == [
+        "auto", "off", "low", "medium", "high"
+    ]
+    assert infer_model_thinking_levels("gemini-3-flash", "gemini", True) == [
+        "auto", "off", "minimal", "low", "medium", "high"
+    ]
+    assert infer_model_thinking_levels("gemini-2.5-pro", "gemini", True) == [
+        "auto", "low", "medium", "high"
+    ]
+    assert infer_model_thinking_levels("custom-thinker", "openai_compatible", True) == [
+        "auto", "low", "medium", "high"
+    ]
+
+    # Coercion gracefully falls back when requested level is not supported by model
+    assert coerce_thinking_level_for_model("deep", ["auto"]) == "auto"
+    assert coerce_thinking_level_for_model("max", ["auto", "off", "high"]) == "auto"
+    assert coerce_thinking_level_for_model("deep", ["auto", "off", "high"]) == "high"
+    assert coerce_thinking_level_for_model("low", ["off", "high"]) == "off"
 
 
 def test_cross_protocol_switch_strips_vendor_reasoning_blocks() -> None:

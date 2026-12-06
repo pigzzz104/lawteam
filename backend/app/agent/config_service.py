@@ -18,6 +18,8 @@ from app.agent.crypto import (
 )
 from app.agent.schemas import (
     ALLOWED_PROTOCOLS,
+    ALLOWED_THINKING_LEVELS,
+    THINKING_LEVEL_LABELS,
     AgentAdminConfigRead,
     AgentStatusRead,
     AvailableModelItem,
@@ -27,6 +29,9 @@ from app.agent.schemas import (
     ProviderConfigInput,
     ProviderConfigPublic,
     ResolvedModel,
+    ThinkingLevel,
+    ThinkingLevelOption,
+    normalize_thinking_level,
 )
 from app.config import Settings, get_settings
 from app.models.entities import AgentConfig, utcnow
@@ -107,6 +112,9 @@ def infer_model_capabilities(model_id: str, protocol: ProtocolType) -> tuple[boo
             "gpt-5",
             "reasoner",
             "r1",
+            "deepseek-flash",
+            "deepseek-v3.2",
+            "deepseek-v4",
             "thinking",
             "qwq",
             "qwen3",
@@ -119,6 +127,8 @@ def infer_model_capabilities(model_id: str, protocol: ProtocolType) -> tuple[boo
             "gemini-2.5",
             "gemini-3",
             "glm-4.5",
+            "glm-4.6",
+            "glm-5",
             "glm-z1",
         )
     )
@@ -146,6 +156,108 @@ def infer_model_capabilities(model_id: str, protocol: ProtocolType) -> tuple[boo
     if protocol == "gemini":
         supports_vision = True
     return supports_thinking, supports_vision
+
+
+def infer_model_thinking_levels(
+    model_id: str,
+    protocol: ProtocolType,
+    supports_thinking: bool,
+) -> list[ThinkingLevel]:
+    """Dynamically infer supported thinking levels based on model family and protocol."""
+    if not supports_thinking:
+        return []
+
+    mid = (model_id or "").strip().lower()
+    tail = mid.rsplit("/", 1)[-1]
+
+    # 1. Fixed always-on reasoning models without multi-level effort knobs
+    if any(
+        token in tail
+        for token in (
+            "deepseek-reasoner",
+            "deepseek-r1",
+            "qwq",
+            "glm-z1",
+            "o1-mini",
+            "o1-preview",
+        )
+    ):
+        return ["auto"]
+
+    # 2. Hybrid thinking-toggle models (DeepSeek chat/v3/v4/flash, Qwen3 hybrid, GLM-4.5/4.6/5)
+    if (
+        "deepseek" in tail
+        or ("qwen3" in tail and "thinking" not in tail)
+        or any(token in tail for token in ("glm-4.5", "glm-4.6", "glm-5"))
+    ):
+        return ["auto", "off", "high"]
+
+    # 3. Anthropic Claude family
+    if protocol == "anthropic" or "claude" in tail:
+        if "opus" in tail and ("4-6" in tail or "4.6" in tail):
+            return ["auto", "off", "low", "medium", "high", "max"]
+        return ["auto", "off", "low", "medium", "high"]
+
+    # 4. Google Gemini family
+    if protocol == "gemini" or "gemini" in tail:
+        if "flash" in tail:
+            return ["auto", "off", "minimal", "low", "medium", "high"]
+        return ["auto", "low", "medium", "high"]
+
+    # 5. OpenAI GPT-5 / o-series family
+    if any(token in tail for token in ("gpt-5.2", "gpt-5.3", "gpt-5.4")):
+        return ["auto", "low", "medium", "high", "max"]
+    if "gpt-5" in tail:
+        return ["auto", "minimal", "low", "medium", "high"]
+    if any(token in tail for token in ("o3", "o4", "o1")):
+        return ["auto", "low", "medium", "high"]
+
+    # 6. Default fallback for other thinking-enabled models
+    return ["auto", "low", "medium", "high"]
+
+
+def resolve_model_thinking_levels(
+    model: ModelConfig,
+    protocol: ProtocolType,
+) -> list[ThinkingLevel]:
+    """Return effective thinking levels for a configured model (custom override or inferred)."""
+    if not model.supports_thinking:
+        return []
+    if model.thinking_levels:
+        normalized: list[ThinkingLevel] = []
+        for raw in model.thinking_levels:
+            lvl = normalize_thinking_level(raw)
+            if lvl not in normalized:
+                normalized.append(lvl)
+        if normalized:
+            return normalized
+    return infer_model_thinking_levels(model.id, protocol, True)
+
+
+def build_thinking_level_options(
+    levels: list[ThinkingLevel],
+) -> list[ThinkingLevelOption]:
+    """Convert canonical thinking level codes to frontend-ready Chinese option objects."""
+    return [
+        ThinkingLevelOption(value=lvl, label=THINKING_LEVEL_LABELS[lvl])
+        for lvl in levels
+        if lvl in ALLOWED_THINKING_LEVELS
+    ]
+
+
+def coerce_thinking_level_for_model(
+    requested: Optional[str],
+    supported_levels: list[ThinkingLevel],
+) -> ThinkingLevel:
+    """Normalize a requested thinking level and gracefully fall back if unsupported by model."""
+    normalized = normalize_thinking_level(requested)
+    if not supported_levels:
+        return "auto"
+    if normalized in supported_levels:
+        return normalized
+    if "auto" in supported_levels:
+        return "auto"
+    return supported_levels[0]
 
 
 def build_env_fallback_provider(
@@ -305,6 +417,7 @@ def serialize_public_status(
             # Disambiguate if two providers declare the same raw model ID
             entry_id = m.id if m.id not in seen_ids else f"{p.id}::{m.id}"
             seen_ids.add(entry_id)
+            eff_levels = resolve_model_thinking_levels(m, p.protocol)
             models.append(
                 AvailableModelItem(
                     id=entry_id,
@@ -314,6 +427,7 @@ def serialize_public_status(
                     protocol=p.protocol,
                     supports_thinking=m.supports_thinking,
                     supports_vision=m.supports_vision,
+                    thinking_levels=build_thinking_level_options(eff_levels),
                 )
             )
 
@@ -377,12 +491,22 @@ def update_agent_config(
                 if not mid or mid in seen_model_ids:
                     continue
                 seen_model_ids.add(mid)
+                custom_levels: Optional[list[ThinkingLevel]] = None
+                if m.supports_thinking and m.thinking_levels:
+                    deduped: list[ThinkingLevel] = []
+                    for raw_lvl in m.thinking_levels:
+                        norm_lvl = normalize_thinking_level(raw_lvl)
+                        if norm_lvl not in deduped:
+                            deduped.append(norm_lvl)
+                    if deduped:
+                        custom_levels = deduped
                 clean_models.append(
                     ModelConfig(
                         id=mid,
                         label=(m.label or mid).strip(),
                         supports_thinking=bool(m.supports_thinking),
                         supports_vision=bool(m.supports_vision),
+                        thinking_levels=custom_levels,
                     )
                 )
 
@@ -486,6 +610,7 @@ def resolve_model(
         matched_provider.base_url, matched_provider.protocol, resolve_dns=False
     )
     timeout_seconds = max(float(cfg.llm_timeout_seconds), 60.0)
+    eff_levels = resolve_model_thinking_levels(matched_model, matched_provider.protocol)
     return ResolvedModel(
         provider_id=matched_provider.id,
         provider_label=matched_provider.label,
@@ -496,6 +621,7 @@ def resolve_model(
         model_label=matched_model.label,
         supports_thinking=matched_model.supports_thinking,
         supports_vision=matched_model.supports_vision,
+        thinking_levels=eff_levels,
         timeout_seconds=timeout_seconds,
     )
 

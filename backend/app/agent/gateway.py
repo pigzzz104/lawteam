@@ -19,7 +19,12 @@ from urllib.parse import urlparse
 
 import httpx
 
-from app.agent.config_service import infer_model_capabilities, validate_provider_base_url
+from app.agent.config_service import (
+    coerce_thinking_level_for_model,
+    infer_model_capabilities,
+    infer_model_thinking_levels,
+    validate_provider_base_url,
+)
 from app.agent.schemas import (
     FetchedModelInfo,
     GatewayEvent,
@@ -32,6 +37,7 @@ from app.agent.schemas import (
     ToolCallItem,
     ToolDefinition,
     UnifiedMessage,
+    normalize_thinking_level,
 )
 
 
@@ -159,7 +165,7 @@ class AgentLLMGateway:
         *,
         system_prompt: str = "",
         tools: Optional[list[ToolDefinition]] = None,
-        thinking_level: ThinkingLevel = "auto",
+        thinking_level: str = "auto",
         temperature: Optional[float] = None,
         max_tokens: int = 4096,
         stream: bool = True,
@@ -170,6 +176,11 @@ class AgentLLMGateway:
             model.base_url, model.protocol, resolve_dns=resolve_dns
         )
         tool_list = tools or []
+        effective_level: ThinkingLevel = (
+            coerce_thinking_level_for_model(thinking_level, model.thinking_levels)
+            if model.thinking_levels
+            else normalize_thinking_level(thinking_level)
+        )
 
         if model.protocol == "openai_responses":
             return self._build_openai_responses_request(
@@ -178,7 +189,7 @@ class AgentLLMGateway:
                 messages=messages,
                 system_prompt=system_prompt,
                 tools=tool_list,
-                thinking_level=thinking_level,
+                thinking_level=effective_level,
                 temperature=temperature,
                 max_tokens=max_tokens,
                 stream=stream,
@@ -190,7 +201,7 @@ class AgentLLMGateway:
                 messages=messages,
                 system_prompt=system_prompt,
                 tools=tool_list,
-                thinking_level=thinking_level,
+                thinking_level=effective_level,
                 temperature=temperature,
                 max_tokens=max_tokens,
                 stream=stream,
@@ -202,7 +213,7 @@ class AgentLLMGateway:
                 messages=messages,
                 system_prompt=system_prompt,
                 tools=tool_list,
-                thinking_level=thinking_level,
+                thinking_level=effective_level,
                 temperature=temperature,
                 max_tokens=max_tokens,
                 stream=stream,
@@ -214,7 +225,7 @@ class AgentLLMGateway:
                 messages=messages,
                 system_prompt=system_prompt,
                 tools=tool_list,
-                thinking_level=thinking_level,
+                thinking_level=effective_level,
                 temperature=temperature,
                 max_tokens=max_tokens,
                 stream=stream,
@@ -336,16 +347,27 @@ class AgentLLMGateway:
             ]
 
         if model.supports_thinking:
-            effort_map: dict[ThinkingLevel, Optional[str]] = {
-                "auto": None,
-                "fast": "low",
-                "balanced": "medium",
-                "deep": "high",
-            }
-            effort = effort_map[thinking_level]
-            if effort is not None:
-                payload["reasoning"] = {"effort": effort}
-            # Omit temperature/top_p for reasoning models
+            mid_lower = model.model_id.lower()
+            supports_xhigh = any(tok in mid_lower for tok in ("gpt-5.2", "gpt-5.3", "gpt-5.4"))
+            supports_none = any(tok in mid_lower for tok in ("gpt-5.1", "gpt-5.2", "gpt-5.3", "gpt-5.4"))
+            is_o_series = any(tok in mid_lower for tok in ("o1", "o3", "o4"))
+
+            if thinking_level == "off":
+                if supports_none:
+                    payload["reasoning"] = {"effort": "none"}
+                if temperature is not None and not is_o_series:
+                    payload["temperature"] = temperature
+            elif thinking_level == "minimal":
+                payload["reasoning"] = {"effort": "low" if is_o_series else "minimal"}
+            elif thinking_level == "low":
+                payload["reasoning"] = {"effort": "low"}
+            elif thinking_level == "medium":
+                payload["reasoning"] = {"effort": "medium"}
+            elif thinking_level == "high":
+                payload["reasoning"] = {"effort": "high"}
+            elif thinking_level == "max":
+                payload["reasoning"] = {"effort": "xhigh" if supports_xhigh else "high"}
+            # auto -> omit reasoning; omit temperature/top_p for active reasoning models
         else:
             if temperature is not None:
                 payload["temperature"] = temperature
@@ -462,16 +484,51 @@ class AgentLLMGateway:
             ]
 
         if model.supports_thinking:
-            effort_map: dict[ThinkingLevel, Optional[str]] = {
-                "auto": None,
-                "fast": "low",
-                "balanced": "medium",
-                "deep": "high",
-            }
-            effort = effort_map[thinking_level]
-            if effort is not None:
-                payload["reasoning_effort"] = effort
-            # Omit temperature/top_p for reasoning models
+            mid_lower = model.model_id.lower().rsplit("/", 1)[-1]
+            is_fixed_reasoning = any(
+                tok in mid_lower
+                for tok in ("deepseek-reasoner", "deepseek-r1", "qwq", "glm-z1", "o1-mini", "o1-preview")
+            )
+            is_qwen_hybrid = "qwen3" in mid_lower and "thinking" not in mid_lower
+            is_deepseek_or_glm_hybrid = (
+                ("deepseek" in mid_lower and not is_fixed_reasoning)
+                or any(tok in mid_lower for tok in ("glm-4.5", "glm-4.6", "glm-5"))
+            )
+            supports_xhigh = any(tok in mid_lower for tok in ("gpt-5.2", "gpt-5.3", "gpt-5.4"))
+            is_o_series = any(tok in mid_lower for tok in ("o1", "o3", "o4"))
+
+            if is_fixed_reasoning:
+                # Fixed reasoning models (e.g. deepseek-reasoner) reject or ignore effort knobs
+                pass
+            elif is_qwen_hybrid:
+                if thinking_level == "off":
+                    payload["enable_thinking"] = False
+                    if temperature is not None:
+                        payload["temperature"] = temperature
+                elif thinking_level != "auto":
+                    payload["enable_thinking"] = True
+            elif is_deepseek_or_glm_hybrid:
+                if thinking_level == "off":
+                    payload["thinking"] = {"type": "disabled"}
+                    if temperature is not None:
+                        payload["temperature"] = temperature
+                elif thinking_level != "auto":
+                    payload["thinking"] = {"type": "enabled"}
+            else:
+                if thinking_level == "off":
+                    if temperature is not None and not is_o_series:
+                        payload["temperature"] = temperature
+                elif thinking_level == "minimal":
+                    payload["reasoning_effort"] = "low" if is_o_series else "minimal"
+                elif thinking_level == "low":
+                    payload["reasoning_effort"] = "low"
+                elif thinking_level == "medium":
+                    payload["reasoning_effort"] = "medium"
+                elif thinking_level == "high":
+                    payload["reasoning_effort"] = "high"
+                elif thinking_level == "max":
+                    payload["reasoning_effort"] = "xhigh" if supports_xhigh else "high"
+                # auto -> omit reasoning_effort; omit temperature/top_p when thinking is active
         else:
             if temperature is not None:
                 payload["temperature"] = temperature
@@ -580,7 +637,7 @@ class AgentLLMGateway:
 
         _flush_tool_results()
 
-        thinking_active = model.supports_thinking and thinking_level != "fast"
+        thinking_active = model.supports_thinking and thinking_level != "off"
         effective_max_tokens = max(max_tokens, 16000) if thinking_active else max_tokens
 
         payload: dict[str, Any] = {
@@ -603,15 +660,28 @@ class AgentLLMGateway:
             ]
 
         if model.supports_thinking:
-            if thinking_level == "auto":
+            mid_lower = model.model_id.lower()
+            supports_max_effort = "opus" in mid_lower and ("4-6" in mid_lower or "4.6" in mid_lower)
+            if thinking_level == "off":
+                # Explicitly disable thinking; sampling params allowed
+                if temperature is not None:
+                    payload["temperature"] = temperature
+            elif thinking_level == "auto":
                 payload["thinking"] = {"type": "adaptive"}
-            elif thinking_level == "balanced":
+            elif thinking_level in ("minimal", "low"):
+                payload["thinking"] = {"type": "adaptive"}
+                payload["output_config"] = {"effort": "low"}
+            elif thinking_level == "medium":
                 payload["thinking"] = {"type": "adaptive"}
                 payload["output_config"] = {"effort": "medium"}
-            elif thinking_level == "deep":
+            elif thinking_level == "high":
                 payload["thinking"] = {"type": "adaptive"}
                 payload["output_config"] = {"effort": "high"}
-            # fast -> thinking disabled; omit temperature/top_p for reasoning models
+            elif thinking_level == "max":
+                payload["thinking"] = {"type": "adaptive"}
+                payload["output_config"] = {
+                    "effort": "max" if supports_max_effort else "high"
+                }
         else:
             if temperature is not None:
                 payload["temperature"] = temperature
@@ -729,7 +799,28 @@ class AgentLLMGateway:
         if model.supports_thinking:
             mid_lower = clean_model_id.lower()
             is_gemini_25 = "gemini-2.5" in mid_lower
-            if thinking_level == "fast":
+            is_flash = "flash" in mid_lower
+            if thinking_level == "off":
+                if is_flash:
+                    if is_gemini_25:
+                        generation_config["thinkingConfig"] = {"thinkingBudget": 0}
+                    else:
+                        generation_config["thinkingConfig"] = {"thinkingLevel": "MINIMAL"}
+                    if temperature is not None:
+                        generation_config["temperature"] = temperature
+                # Pro models cannot disable thinking completely; omit thinkingConfig to avoid 400
+            elif thinking_level == "minimal":
+                if is_gemini_25:
+                    generation_config["thinkingConfig"] = {
+                        "thinkingBudget": 512,
+                        "includeThoughts": True,
+                    }
+                else:
+                    generation_config["thinkingConfig"] = {
+                        "thinkingLevel": "MINIMAL" if is_flash else "LOW",
+                        "includeThoughts": True,
+                    }
+            elif thinking_level == "low":
                 if is_gemini_25:
                     generation_config["thinkingConfig"] = {
                         "thinkingBudget": 1024,
@@ -740,7 +831,7 @@ class AgentLLMGateway:
                         "thinkingLevel": "LOW",
                         "includeThoughts": True,
                     }
-            elif thinking_level == "balanced":
+            elif thinking_level == "medium":
                 if is_gemini_25:
                     generation_config["thinkingConfig"] = {
                         "thinkingBudget": 8192,
@@ -751,7 +842,7 @@ class AgentLLMGateway:
                         "thinkingLevel": "MEDIUM",
                         "includeThoughts": True,
                     }
-            elif thinking_level == "deep":
+            elif thinking_level in ("high", "max"):
                 if is_gemini_25:
                     generation_config["thinkingConfig"] = {
                         "thinkingBudget": 24576,
@@ -799,7 +890,7 @@ class AgentLLMGateway:
         *,
         system_prompt: str = "",
         tools: Optional[list[ToolDefinition]] = None,
-        thinking_level: ThinkingLevel = "auto",
+        thinking_level: str = "auto",
         temperature: Optional[float] = None,
         max_tokens: int = 4096,
     ) -> AsyncIterator[GatewayEvent]:
@@ -860,7 +951,7 @@ class AgentLLMGateway:
         *,
         system_prompt: str = "",
         tools: Optional[list[ToolDefinition]] = None,
-        thinking_level: ThinkingLevel = "auto",
+        thinking_level: str = "auto",
         temperature: Optional[float] = None,
         max_tokens: int = 4096,
     ) -> GatewayTurnResult:
@@ -1658,6 +1749,7 @@ class AgentLLMGateway:
                         label=label,
                         supports_thinking=st,
                         supports_vision=sv,
+                        thinking_levels=infer_model_thinking_levels(mid, protocol, st),
                     )
                 )
         else:
@@ -1677,6 +1769,7 @@ class AgentLLMGateway:
                         label=label,
                         supports_thinking=st,
                         supports_vision=sv,
+                        thinking_levels=infer_model_thinking_levels(mid, protocol, st),
                     )
                 )
 
@@ -1735,7 +1828,7 @@ class AgentLLMGateway:
                 ],
                 system_prompt="你正在接受连接与工具调用连通性测试。",
                 tools=[probe_tool],
-                thinking_level="fast" if supports_thinking else "auto",
+                thinking_level="auto",
                 max_tokens=256,
             )
             latency_ms = int((time.monotonic() - t0) * 1000)

@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { agentApi, casesApi } from "@/api/client";
 import {
+  MarkdownContent,
   ProposalCard,
   ThinkingCollapsible,
   ToolCallStrip,
@@ -43,18 +44,40 @@ import type {
   AgentProposalRead,
   AgentSessionRead,
   ThinkingLevel,
+  ThinkingLevelOption,
 } from "@/types/api";
 
 const STORAGE_MODEL_KEY = "lawteam_agent_model_id";
 const STORAGE_THINKING_KEY = "lawteam_agent_thinking_level";
 const STORAGE_HISTORY_COLLAPSED_KEY = "lawteam_assistant_history_collapsed";
 
-const THINKING_OPTIONS: Array<{ value: ThinkingLevel; label: string }> = [
-  { value: "auto", label: "自动思考" },
-  { value: "fast", label: "快速思考" },
-  { value: "balanced", label: "均衡思考" },
-  { value: "deep", label: "深度思考" },
-];
+const VALID_THINKING_LEVELS = new Set<ThinkingLevel>([
+  "auto",
+  "off",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "max",
+]);
+
+function normalizeThinkingLevel(raw?: string | null): ThinkingLevel {
+  if (!raw) return "auto";
+  const lower = raw.trim().toLowerCase();
+  if (lower === "fast") return "low";
+  if (lower === "balanced") return "medium";
+  if (lower === "deep") return "high";
+  if (VALID_THINKING_LEVELS.has(lower as ThinkingLevel)) {
+    return lower as ThinkingLevel;
+  }
+  return "auto";
+}
+
+function formatThinkingOptionLabel(opt: ThinkingLevelOption): string {
+  if (opt.value === "auto") return "自动思考";
+  if (opt.value === "off") return "关闭思考";
+  return `思考 ${opt.label}`;
+}
 
 const STARTER_PROMPTS = [
   "查看本周临近截止的期限",
@@ -115,14 +138,10 @@ export function AssistantPage() {
   });
   const [thinkingLevel, setThinkingLevel] = useState<ThinkingLevel>(() => {
     try {
-      const saved = window.localStorage.getItem(STORAGE_THINKING_KEY);
-      if (saved === "auto" || saved === "fast" || saved === "balanced" || saved === "deep") {
-        return saved;
-      }
+      return normalizeThinkingLevel(window.localStorage.getItem(STORAGE_THINKING_KEY));
     } catch {
-      // ignore
+      return "auto";
     }
-    return "auto";
   });
   const [boundCaseId, setBoundCaseId] = useState<number | null>(null);
 
@@ -224,7 +243,7 @@ export function AssistantPage() {
       setSelectedModelId(sess.selected_model_id);
     }
     if (sess.thinking_level) {
-      setThinkingLevel(sess.thinking_level);
+      setThinkingLevel(normalizeThinkingLevel(sess.thinking_level));
     }
   }, [messagesQuery.data?.session, availableModels]);
 
@@ -237,6 +256,30 @@ export function AssistantPage() {
     () => availableModels.find((m) => m.id === selectedModelId) ?? null,
     [availableModels, selectedModelId]
   );
+
+  const modelThinkingLevels = useMemo<ThinkingLevelOption[]>(
+    () => currentModel?.thinking_levels ?? [],
+    [currentModel]
+  );
+
+  const effectiveThinkingLevel = useMemo<ThinkingLevel>(() => {
+    if (modelThinkingLevels.length === 0) return "auto";
+    if (modelThinkingLevels.some((opt) => opt.value === thinkingLevel)) {
+      return thinkingLevel;
+    }
+    if (modelThinkingLevels.some((opt) => opt.value === "auto")) {
+      return "auto";
+    }
+    return modelThinkingLevels[0].value;
+  }, [modelThinkingLevels, thinkingLevel]);
+
+  // Coerce stored thinkingLevel when switching to a model with a different supported set
+  useEffect(() => {
+    if (modelThinkingLevels.length === 0) return;
+    if (thinkingLevel !== effectiveThinkingLevel) {
+      setThinkingLevel(effectiveThinkingLevel);
+    }
+  }, [modelThinkingLevels.length, thinkingLevel, effectiveThinkingLevel]);
 
   const createSessionMut = useMutation({
     mutationFn: (opts?: { bound_case_id?: number | null }) =>
@@ -385,7 +428,8 @@ export function AssistantPage() {
         {
           content: tempUserMsg.content,
           model_id: selectedModelId || null,
-          thinking_level: currentModel?.supports_thinking ? thinkingLevel : "auto",
+          thinking_level:
+            modelThinkingLevels.length > 0 ? effectiveThinkingLevel : "auto",
           attachment_ids: attachmentSnapshot.map((a) => a.attachment_id),
           bound_case_id: boundCaseId,
         },
@@ -930,11 +974,7 @@ export function AssistantPage() {
                         <ThinkingCollapsible text={msg.reasoning_text} />
                       )}
                       {toolItems.length > 0 && <ToolCallStrip items={toolItems} />}
-                      {msg.content && (
-                        <div className="whitespace-pre-wrap break-words text-sm leading-relaxed text-[var(--md-sys-color-on-surface)]">
-                          {msg.content}
-                        </div>
-                      )}
+                      {msg.content && <MarkdownContent content={msg.content} />}
                     </div>
                   </div>
                 );
@@ -954,9 +994,7 @@ export function AssistantPage() {
                       <ToolCallStrip items={streaming.tools} />
                     )}
                     {streaming.content ? (
-                      <div className="whitespace-pre-wrap break-words text-sm leading-relaxed text-[var(--md-sys-color-on-surface)]">
-                        {streaming.content}
-                      </div>
+                      <MarkdownContent content={streaming.content} />
                     ) : (
                       !streaming.isThinking &&
                       streaming.tools.length === 0 && (
@@ -1097,8 +1135,17 @@ export function AssistantPage() {
                   </MdSelect>
                 </div>
 
-                {/* Thinking level pill — shown & highlighted only when model supports thinking */}
-                {currentModel?.supports_thinking && (
+                {/* Dynamic thinking level control based on current model capabilities */}
+                {modelThinkingLevels.length === 1 && (
+                  <span className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-border/70 bg-[var(--md-sys-color-surface-container-low)] px-3 py-1 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                    <BrainCircuit
+                      className="h-3.5 w-3.5 shrink-0 text-[var(--md-sys-color-primary)]"
+                      aria-hidden="true"
+                    />
+                    <span>深度思考</span>
+                  </span>
+                )}
+                {modelThinkingLevels.length >= 2 && (
                   <div className="relative inline-flex items-center">
                     <BrainCircuit
                       className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[var(--md-sys-color-primary)] z-10"
@@ -1106,14 +1153,14 @@ export function AssistantPage() {
                     />
                     <MdSelect
                       aria-label="思考档位"
-                      value={thinkingLevel}
+                      value={effectiveThinkingLevel}
                       disabled={Boolean(streaming)}
                       onChange={(e) => setThinkingLevel(e.target.value as ThinkingLevel)}
                       className="!min-h-8 !rounded-full !border-primary/30 !bg-[var(--md-sys-color-surface-container-low)] hover:!bg-[var(--md-sys-color-surface-container)] !text-[var(--md-sys-color-primary)] !font-medium !py-1 !pl-7 !pr-7 !text-xs !w-auto"
                     >
-                      {THINKING_OPTIONS.map((opt) => (
+                      {modelThinkingLevels.map((opt) => (
                         <option key={opt.value} value={opt.value}>
-                          {opt.label}
+                          {formatThinkingOptionLabel(opt)}
                         </option>
                       ))}
                     </MdSelect>

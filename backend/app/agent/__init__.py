@@ -10,6 +10,8 @@ from app.agent.crypto import (
 from app.agent.schemas import (
     ALLOWED_PROTOCOLS,
     ALLOWED_THINKING_LEVELS,
+    LEGACY_THINKING_LEVEL_ALIASES,
+    THINKING_LEVEL_LABELS,
     AgentAdminConfigRead,
     AgentStatusRead,
     AvailableModelItem,
@@ -26,14 +28,18 @@ from app.agent.schemas import (
     ReasoningState,
     ResolvedModel,
     ThinkingLevel,
+    ThinkingLevelOption,
     ToolCallItem,
     ToolDefinition,
     UnifiedMessage,
+    normalize_thinking_level,
 )
 
 __all__ = [
     "ALLOWED_PROTOCOLS",
     "ALLOWED_THINKING_LEVELS",
+    "LEGACY_THINKING_LEVEL_ALIASES",
+    "THINKING_LEVEL_LABELS",
     "AgentAdminConfigRead",
     "AgentStatusRead",
     "ApiKeyCryptoError",
@@ -51,6 +57,7 @@ __all__ = [
     "ReasoningState",
     "ResolvedModel",
     "ThinkingLevel",
+    "ThinkingLevelOption",
     "ToolCallItem",
     "ToolDefinition",
     "UnifiedMessage",
@@ -58,4 +65,5 @@ __all__ = [
     "encrypt_api_key",
     "is_encrypted_api_key",
     "mask_api_key",
+    "normalize_thinking_level",
 ]
