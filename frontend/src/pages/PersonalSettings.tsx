@@ -485,24 +485,23 @@ export function PersonalSettings() {
 
       {(activeTab === "channel" || activeTab === "offsets") && testResult && (
         <div
-          className={`rounded-[var(--md-sys-shape-corner-md)] border p-4 text-xs space-y-1 ${
+          role="status"
+          className={`flex items-center gap-2 text-xs font-medium px-1 ${
             testResult.ok
-              ? "border-tertiary/35 bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]"
-              : "border-error/35 bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]"
+              ? "text-[var(--md-sys-color-tertiary)]"
+              : "text-[var(--md-sys-color-error)]"
           }`}
         >
-          <p className="flex items-center gap-1.5 font-semibold">
-            {testResult.ok ? (
-              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-            ) : (
-              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-            )}
-            <span>
-              {testResult.summary}
-              {testResult.dry_run ? "（当前为试运行模拟模式，不向真实微信发消息）" : ""}
-            </span>
-          </p>
-          {testResult.error_msg && <p>原因：{testResult.error_msg}</p>}
+          {testResult.ok ? (
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+          ) : (
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          )}
+          <span>
+            {testResult.summary}
+            {testResult.dry_run ? "（试运行模拟模式）" : ""}
+            {testResult.error_msg ? ` ${testResult.error_msg}` : ""}
+          </span>
         </div>
       )}
 
@@ -513,16 +512,55 @@ export function PersonalSettings() {
             e.preventDefault();
             saveProfileMut.mutate();
           }}
-          className="lt-card p-6 space-y-6"
+          className="lt-card p-5 sm:p-6 space-y-5"
         >
-          <div className="space-y-4">
-            <h2 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">提醒推送</h2>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 items-start">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+                <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
+                通知与签收策略
+              </h2>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={testPushMut.isPending}
+                onClick={() => testPushMut.mutate()}
+                className="lt-btn-secondary"
+              >
+                <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  {testPushMut.isPending
+                    ? "推送中..."
+                    : isProfileDirty
+                      ? "保存并测试"
+                      : "测试推送"}
+                </span>
+              </button>
+              <button
+                type="submit"
+                disabled={saveProfileMut.isPending}
+                className="lt-btn-primary"
+              >
+                <Save className="h-4 w-4" aria-hidden="true" />
+                <span>{saveProfileMut.isPending ? "保存中..." : "保存配置"}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="lt-surface-tonal p-4 space-y-3.5">
+            <h3 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+              提醒推送
+            </h3>
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 items-start">
               <div>
-                <div className="mb-1.5 flex min-h-5 items-center gap-1">
+                <div className="mb-1 flex min-h-5 items-center gap-1">
                   <label
                     htmlFor="settings-notify-channel"
-                    className="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]"
+                    className="block text-xs font-semibold text-[var(--md-sys-color-on-surface)]"
                   >
                     提醒通道
                   </label>
@@ -549,10 +587,10 @@ export function PersonalSettings() {
               </div>
 
               <div>
-                <div className="mb-1.5 flex min-h-5 items-center">
+                <div className="mb-1 flex min-h-5 items-center">
                   <label
                     htmlFor="settings-notify-target"
-                    className="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]"
+                    className="block text-xs font-semibold text-[var(--md-sys-color-on-surface)]"
                   >
                     {channelMeta?.targetLabel || "接收账号/密钥"}
                   </label>
@@ -571,13 +609,15 @@ export function PersonalSettings() {
             </div>
           </div>
 
-          <div className="space-y-4 pt-5 border-t border-border/70">
-            <h2 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">核验与日历标识</h2>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 items-start">
+          <div className="lt-surface-tonal p-4 space-y-3.5">
+            <h3 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+              核验与日历标识
+            </h3>
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 items-start">
               <div>
                 <label
                   htmlFor="settings-phone-last4"
-                  className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]"
+                  className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]"
                 >
                   手机号后 4 位
                 </label>
@@ -593,7 +633,7 @@ export function PersonalSettings() {
               <div>
                 <label
                   htmlFor="settings-id-last4"
-                  className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]"
+                  className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]"
                 >
                   身份证后 4 位
                 </label>
@@ -607,7 +647,7 @@ export function PersonalSettings() {
               </div>
 
               <div>
-                <span className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+                <span className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                   常用设备
                 </span>
                 <MdSegmentedButton<"ios" | "android">
@@ -622,7 +662,7 @@ export function PersonalSettings() {
               </div>
 
               <div>
-                <span className="mb-2 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+                <span className="mb-2 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                   日历标识色
                 </span>
                 <MdColorSwatches value={calendarColor} onChange={setCalendarColor} />
@@ -630,10 +670,10 @@ export function PersonalSettings() {
             </div>
           </div>
 
-          <div className="space-y-2.5 pt-5 border-t border-border/70">
-            <h2 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+          <div className="lt-surface-tonal p-4 space-y-3">
+            <h3 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
               文书签收策略
-            </h2>
+            </h3>
             <MdRadioGroup<CourtAutoFetchMode>
               value={courtFetchMode}
               onChange={setCourtFetchMode}
@@ -641,44 +681,50 @@ export function PersonalSettings() {
               ariaLabel="法院电子送达文书签收策略"
             />
           </div>
-
-          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-4 border-t border-border/60">
-            <button
-              type="button"
-              disabled={testPushMut.isPending}
-              onClick={() => testPushMut.mutate()}
-              className="lt-btn-accent"
-            >
-              <Send className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>
-                {testPushMut.isPending
-                  ? "推送中..."
-                  : isProfileDirty
-                    ? "保存并测试推送"
-                    : "发送测试推送"}
-              </span>
-            </button>
-            <button
-              type="submit"
-              disabled={saveProfileMut.isPending}
-              className="lt-btn-primary"
-            >
-              <Save className="h-4 w-4" aria-hidden="true" />
-              <span>{saveProfileMut.isPending ? "保存中..." : "保存配置"}</span>
-            </button>
-          </div>
         </form>
       )}
 
       {/* Tab 2: 提醒规则与格式（统一默认规则、推送开关、每日晨报、消息格式） */}
       {activeTab === "offsets" && (
-        <section className="lt-card p-6 space-y-6">
-          {/* 1. 默认提醒规则 */}
-          <div className="space-y-3">
-            <div className="flex items-center gap-1.5">
-              <h2 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
-                默认提醒规则
+        <section className="lt-card p-5 sm:p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+                <BellRing className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
+                提醒规则与格式
               </h2>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={testFormatPushMut.isPending}
+                onClick={() => testFormatPushMut.mutate()}
+                className="lt-btn-secondary"
+              >
+                <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{testFormatPushMut.isPending ? "推送中..." : "保存并测试"}</span>
+              </button>
+              <button
+                type="button"
+                disabled={saveOffsetsMut.isPending}
+                onClick={() => saveOffsetsMut.mutate()}
+                className="lt-btn-primary"
+              >
+                <Save className="h-4 w-4" aria-hidden="true" />
+                <span>{saveOffsetsMut.isPending ? "保存中..." : "保存偏好"}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* 1. 默认提醒规则 */}
+          <div className="lt-surface-tonal p-4 space-y-3">
+            <div className="flex items-center gap-1.5">
+              <h3 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+                默认提醒规则
+              </h3>
               <MdHelpPopover
                 triggerLabel="默认提醒规则说明"
                 title="统一默认提醒说明"
@@ -700,11 +746,11 @@ export function PersonalSettings() {
           </div>
 
           {/* 2. 推送事项与每日晨报 */}
-          <div className="space-y-4 pt-5 border-t border-border/70">
+          <div className="lt-surface-tonal p-4 space-y-3">
             <div className="flex items-center gap-1.5">
-              <h2 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+              <h3 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                 推送事项
-              </h2>
+              </h3>
               <MdHelpPopover
                 triggerLabel="推送事项开关说明"
                 title="通知范围说明"
@@ -715,18 +761,21 @@ export function PersonalSettings() {
               />
             </div>
 
-            <div className="grid grid-cols-1 gap-x-10 gap-y-3 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               {NOTIFY_EVENT_ITEMS.map((item) => (
-                <MdSwitch
+                <div
                   key={item.key}
-                  checked={notifyPrefs.events[item.key]}
-                  onChange={(checked) => updateEventToggle(item.key, checked)}
-                  label={item.label}
-                  className="min-h-8"
-                />
+                  className="rounded-[var(--md-sys-shape-corner-sm)] bg-[var(--md-sys-color-surface-container-lowest)] px-3.5 py-2.5 shadow-[0_1px_2px_rgb(15_23_42/0.025)]"
+                >
+                  <MdSwitch
+                    checked={notifyPrefs.events[item.key]}
+                    onChange={(checked) => updateEventToggle(item.key, checked)}
+                    label={item.label}
+                  />
+                </div>
               ))}
 
-              <div className="flex min-h-8 items-center justify-between gap-3">
+              <div className="flex items-center justify-between gap-3 rounded-[var(--md-sys-shape-corner-sm)] bg-[var(--md-sys-color-surface-container-lowest)] px-3.5 py-2.5 shadow-[0_1px_2px_rgb(15_23_42/0.025)]">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span className="text-sm font-medium text-[var(--md-sys-color-on-surface)]">
                     每日晨报汇总
@@ -740,7 +789,7 @@ export function PersonalSettings() {
                     ]}
                   />
                 </div>
-                <div className="flex items-center gap-2.5 shrink-0">
+                <div className="flex items-center gap-2 shrink-0">
                   {notifyPrefs.daily_digest_enabled && (
                     <input
                       type="time"
@@ -752,7 +801,7 @@ export function PersonalSettings() {
                           daily_digest_time: e.target.value || "08:30",
                         }))
                       }
-                      className="lt-input !w-28 !py-1"
+                      className="lt-input !w-24 !py-1 !text-xs"
                     />
                   )}
                   <MdSwitch
@@ -768,11 +817,11 @@ export function PersonalSettings() {
           </div>
 
           {/* 3. 消息格式 */}
-          <div className="space-y-4 pt-5 border-t border-border/70">
+          <div className="lt-surface-tonal p-4 space-y-4">
             <div className="flex items-center gap-1.5">
-              <h2 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+              <h3 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                 消息格式
-              </h2>
+              </h3>
               <MdHelpPopover
                 triggerLabel="消息格式说明"
                 title="自定义消息格式"
@@ -783,9 +832,9 @@ export function PersonalSettings() {
               />
             </div>
 
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 items-start">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 items-start">
               <div>
-                <span className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+                <span className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                   展示风格
                 </span>
                 <MdSegmentedButton<NotifyFormatStyle>
@@ -821,7 +870,7 @@ export function PersonalSettings() {
               <div>
                 <label
                   htmlFor="settings-title-prefix"
-                  className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]"
+                  className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]"
                 >
                   标题前缀
                 </label>
@@ -837,25 +886,29 @@ export function PersonalSettings() {
             </div>
 
             {notifyPrefs.message_format.style !== "custom" ? (
-              <div className="grid grid-cols-1 gap-x-10 gap-y-3.5 md:grid-cols-2">
-                <MdSwitch
-                  checked={notifyPrefs.message_format.include_case_info}
-                  onChange={(checked) => updateFormatField("include_case_info", checked)}
-                  label="显示关联案件与案号"
-                />
-                <MdSwitch
-                  checked={notifyPrefs.message_format.include_detail_link}
-                  onChange={(checked) => updateFormatField("include_detail_link", checked)}
-                  label="附带详情跳转链接"
-                />
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <div className="rounded-[var(--md-sys-shape-corner-sm)] bg-[var(--md-sys-color-surface-container-lowest)] px-3.5 py-2.5 shadow-[0_1px_2px_rgb(15_23_42/0.025)]">
+                  <MdSwitch
+                    checked={notifyPrefs.message_format.include_case_info}
+                    onChange={(checked) => updateFormatField("include_case_info", checked)}
+                    label="显示关联案件与案号"
+                  />
+                </div>
+                <div className="rounded-[var(--md-sys-shape-corner-sm)] bg-[var(--md-sys-color-surface-container-lowest)] px-3.5 py-2.5 shadow-[0_1px_2px_rgb(15_23_42/0.025)]">
+                  <MdSwitch
+                    checked={notifyPrefs.message_format.include_detail_link}
+                    onChange={(checked) => updateFormatField("include_detail_link", checked)}
+                    label="附带详情跳转链接"
+                  />
+                </div>
               </div>
             ) : (
               <div className="space-y-3.5">
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 items-start">
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 items-end">
                   <div>
                     <label
                       htmlFor="settings-custom-title-tpl"
-                      className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]"
+                      className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]"
                     >
                       标题模板
                     </label>
@@ -871,7 +924,7 @@ export function PersonalSettings() {
                       className="lt-input"
                     />
                   </div>
-                  <div className="md:pt-6">
+                  <div className="rounded-[var(--md-sys-shape-corner-sm)] bg-[var(--md-sys-color-surface-container-lowest)] px-3.5 py-2.5 shadow-[0_1px_2px_rgb(15_23_42/0.025)]">
                     <MdSwitch
                       checked={notifyPrefs.message_format.include_detail_link}
                       onChange={(checked) => updateFormatField("include_detail_link", checked)}
@@ -881,10 +934,10 @@ export function PersonalSettings() {
                 </div>
 
                 <div>
-                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <div className="mb-1 flex items-center justify-between gap-2">
                     <label
                       htmlFor="settings-custom-body-tpl"
-                      className="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]"
+                      className="block text-xs font-semibold text-[var(--md-sys-color-on-surface)]"
                     >
                       正文模板
                     </label>
@@ -913,7 +966,7 @@ export function PersonalSettings() {
                   />
                   <div className="mt-2 flex flex-wrap items-center gap-1">
                     <span className="mr-1 text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                      插入字段：
+                      插入字段
                     </span>
                     {NOTIFY_TEMPLATE_TOKENS.map((item) => (
                       <button
@@ -930,269 +983,263 @@ export function PersonalSettings() {
               </div>
             )}
 
-            {/* 平面效果预览（无嵌套灰卡片） */}
-            <div className="space-y-1.5 pt-1">
-              <span className="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+            <div className="rounded-[var(--md-sys-shape-corner-sm)] bg-[var(--md-sys-color-surface-container-lowest)] p-3.5 shadow-[0_1px_2px_rgb(15_23_42/0.025)] space-y-1.5">
+              <span className="block text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
                 效果预览
               </span>
-              <div className="border-l-2 border-primary/40 pl-3.5 py-0.5 space-y-1 text-sm">
+              <div className="space-y-1 text-sm">
                 <p className="font-semibold text-[var(--md-sys-color-on-surface)]">
                   {formatPreview.title}
                 </p>
                 {formatPreview.lines.map((line, idx) => (
                   <p
                     key={idx}
-                    className="text-[var(--md-sys-color-on-surface-variant)] leading-relaxed"
+                    className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed"
                   >
                     {line}
                   </p>
                 ))}
                 {formatPreview.linkText && (
-                  <p className="text-xs text-[var(--md-sys-color-primary)]">查看详情</p>
+                  <p className="text-xs font-medium text-[var(--md-sys-color-primary)]">查看详情</p>
                 )}
               </div>
             </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-4 border-t border-border/60">
-            <button
-              type="button"
-              disabled={testFormatPushMut.isPending}
-              onClick={() => testFormatPushMut.mutate()}
-              className="lt-btn-accent"
-            >
-              <Send className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{testFormatPushMut.isPending ? "推送中..." : "保存并测试推送"}</span>
-            </button>
-            <button
-              type="button"
-              disabled={saveOffsetsMut.isPending}
-              onClick={() => saveOffsetsMut.mutate()}
-              className="lt-btn-primary"
-            >
-              <Save className="h-4 w-4" aria-hidden="true" />
-              <span>{saveOffsetsMut.isPending ? "保存中..." : "保存偏好"}</span>
-            </button>
           </div>
         </section>
       )}
 
       {/* Tab 3: 手机短信转发 */}
       {activeTab === "sms" && (
-        <div className="space-y-5">
-          <section className="lt-card p-6 space-y-5">
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
-                  专属短信接收地址
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setRotateConfirmOpen(true)}
-                  className="lt-btn-secondary"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>重置地址</span>
-                </button>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 rounded-[var(--md-sys-shape-corner-sm)] border border-border/70 bg-[var(--md-sys-color-surface-container-low)] p-2.5">
-                <code className="flex-1 break-all px-1 text-xs font-mono text-[var(--md-sys-color-on-surface)]">
-                  {webhookUrl}
-                </code>
-                <button
-                  type="button"
-                  onClick={() => copyText("webhookUrl", webhookUrl)}
-                  className="lt-btn-primary shrink-0"
-                >
-                  {copiedKey === "webhookUrl" ? (
-                    <>
-                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>已复制</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>复制地址</span>
-                    </>
-                  )}
-                </button>
-              </div>
+        <section className="lt-card p-5 sm:p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+                <Smartphone className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
+                手机短信转发
+              </h2>
             </div>
 
-            <div className="border-t border-border/70 pt-4 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
-                  本地过滤正则
-                </p>
-                <button
-                  type="button"
-                  disabled={!smsFilterRegex}
-                  onClick={() => copyText("filterRegex", smsFilterRegex)}
-                  className="lt-btn-secondary shrink-0"
-                >
-                  {copiedKey === "filterRegex" ? "已复制" : "复制正则"}
-                </button>
-              </div>
-              <div className="rounded-[var(--md-sys-shape-corner-sm)] border border-border/70 bg-[var(--md-sys-color-surface-container-low)] p-2.5">
-                <code className="block break-all text-xs font-mono text-[var(--md-sys-color-on-surface-variant)]">
-                  {smsFilterRegex}
-                </code>
-              </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setRotateConfirmOpen(true)}
+                className="lt-btn-secondary"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>重置地址</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => copyText("webhookUrl", webhookUrl)}
+                className="lt-btn-primary"
+              >
+                {copiedKey === "webhookUrl" ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>已复制</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>复制地址</span>
+                  </>
+                )}
+              </button>
             </div>
+          </div>
 
-            <div className="border-t border-border/70 pt-4">
-              <details className="group">
-                <summary className="flex cursor-pointer list-none items-center gap-2 text-xs font-semibold text-[var(--md-sys-color-on-surface)] [&::-webkit-details-marker]:hidden">
+          <div className="lt-surface-tonal p-4 space-y-2.5">
+            <h3 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+              专属短信接收地址
+            </h3>
+            <div className="rounded-[var(--md-sys-shape-corner-sm)] bg-[var(--md-sys-color-surface-container-lowest)] px-3.5 py-2.5 shadow-[0_1px_2px_rgb(15_23_42/0.025)]">
+              <code className="block break-all text-xs font-mono text-[var(--md-sys-color-on-surface)]">
+                {webhookUrl}
+              </code>
+            </div>
+          </div>
+
+          <div className="lt-surface-tonal p-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+                本地过滤正则
+              </h3>
+              <button
+                type="button"
+                disabled={!smsFilterRegex}
+                onClick={() => copyText("filterRegex", smsFilterRegex)}
+                className="lt-btn-text min-h-7 px-2 text-xs font-semibold text-[var(--md-sys-color-primary)]"
+              >
+                {copiedKey === "filterRegex" ? "已复制" : "复制正则"}
+              </button>
+            </div>
+            <div className="rounded-[var(--md-sys-shape-corner-sm)] bg-[var(--md-sys-color-surface-container-lowest)] px-3.5 py-2.5 shadow-[0_1px_2px_rgb(15_23_42/0.025)]">
+              <code className="block break-all text-xs font-mono text-[var(--md-sys-color-on-surface-variant)]">
+                {smsFilterRegex}
+              </code>
+            </div>
+          </div>
+
+          <div className="lt-surface-tonal p-4">
+            <details className="group">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold text-[var(--md-sys-color-on-surface)] [&::-webkit-details-marker]:hidden">
+                <span className="inline-flex items-center gap-2">
                   <ChevronRight className="h-4 w-4 text-[var(--md-sys-color-on-surface-variant)] transition-transform group-open:rotate-90" aria-hidden="true" />
                   <KeyRound className="h-3.5 w-3.5 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
                   <span>高级安全（签名密钥）</span>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                      user?.has_sms_webhook_secret
-                        ? "bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]"
-                        : "bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)]"
-                    }`}
-                  >
-                    {user?.has_sms_webhook_secret ? "已启用" : "未启用"}
-                  </span>
-                </summary>
-                <div className="mt-3 space-y-2.5 pl-6">
-                  <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                    启用后需在转发请求标头附带 <code className="font-mono text-[var(--md-sys-color-on-surface)]">X-Webhook-Secret</code>（同时兼容 HMAC 签名）。
-                  </p>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      type="password"
-                      value={hmacSecret}
-                      onChange={(e) => setHmacSecret(e.target.value)}
-                      placeholder="至少 6 位密钥"
-                      aria-label="转发签名验证密钥"
-                      className="lt-input max-w-sm"
-                    />
-                    <button
-                      type="button"
-                      disabled={!hmacSecret.trim() || saveSecretMut.isPending}
-                      onClick={() => saveSecretMut.mutate(hmacSecret.trim())}
-                      className="lt-btn-primary"
-                    >
-                      保存密钥
-                    </button>
-                    {user?.has_sms_webhook_secret && (
-                      <button
-                        type="button"
-                        disabled={saveSecretMut.isPending}
-                        onClick={() => setClearSecretConfirmOpen(true)}
-                        className="lt-btn-danger"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>清除</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </details>
-            </div>
-          </section>
-
-          <section className="lt-card p-6 space-y-4">
-            <MdSegmentedButton<"ios" | "android" | "mac">
-              mode="tabs"
-              value={smsPlatformTab}
-              onChange={setSmsPlatformTab}
-              ariaLabel="手机短信转发指南"
-              options={[
-                { value: "ios", label: "iPhone 快捷指令" },
-                { value: "android", label: "Android 转发器" },
-                { value: "mac", label: "Mac 转发" },
-              ]}
-            />
-
-            {smsPlatformTab === "ios" && (
-              <details className="group">
-                <summary className="flex cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-[var(--md-sys-color-on-surface)] [&::-webkit-details-marker]:hidden">
-                  <ChevronRight className="h-4 w-4 text-[var(--md-sys-color-on-surface-variant)] transition-transform group-open:rotate-90" aria-hidden="true" />
-                  <span>配置步骤（本地筛选后直发）</span>
-                </summary>
-                <ol className="mt-3 list-decimal pl-5 space-y-1.5 text-sm text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
-                  <li>
-                    新建快捷指令：添加「匹配文本」（模式粘贴上方本地过滤正则，文本选“快捷指令输入”），再添加「如果」（条件为“匹配文本”有值）。
-                  </li>
-                  <li>
-                    在「如果」内添加「获取 URL 内容」：填入专属地址，方法选 <code className="font-mono text-xs text-[var(--md-sys-color-on-surface)]">POST</code>，请求体选 <strong>文件</strong>，直接选择 <strong>快捷指令输入</strong>。
-                  </li>
-                  <li>
-                    切到「自动化」新建 2 条「信息」触发器：信息包含分别填 <code className="font-mono text-xs text-[var(--md-sys-color-on-surface)]">【</code> 和 <code className="font-mono text-xs text-[var(--md-sys-color-on-surface)]">http</code>（捕获法院单独下发的裸链接），均选「立即运行」并运行上述快捷指令（将传入作为输入）。
-                  </li>
-                </ol>
-              </details>
-            )}
-
-            {smsPlatformTab === "android" && (
-              <details className="group">
-                <summary className="flex cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-[var(--md-sys-color-on-surface)] [&::-webkit-details-marker]:hidden">
-                  <ChevronRight className="h-4 w-4 text-[var(--md-sys-color-on-surface-variant)] transition-transform group-open:rotate-90" aria-hidden="true" />
-                  <span>配置步骤（MIT 开源免费）</span>
-                </summary>
-                <ol className="mt-3 list-decimal pl-5 space-y-1.5 text-sm text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
-                  <li>
-                    从 GitHub 或 F-Droid 安装免费开源应用{" "}
-                    <a
-                      href="https://github.com/bogkonstantin/android_income_sms_gateway_webhook"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="font-medium text-[var(--md-sys-color-primary)] hover:underline"
-                    >
-                      SMS to URL Forwarder
-                    </a>
-                    （MIT 协议，免费可商用）。
-                  </li>
-                  <li>
-                    新建转发规则：发件人填 <code className="font-mono text-xs text-[var(--md-sys-color-on-surface)]">*</code>，正文正则（Text filter）粘贴上方本地过滤正则，URL 填入专属地址，默认 JSON 模板无需改动即可直接使用。
-                  </li>
-                </ol>
-              </details>
-            )}
-
-            {smsPlatformTab === "mac" && (
-              <details className="group">
-                <summary className="flex cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-[var(--md-sys-color-on-surface)] [&::-webkit-details-marker]:hidden">
-                  <ChevronRight className="h-4 w-4 text-[var(--md-sys-color-on-surface-variant)] transition-transform group-open:rotate-90" aria-hidden="true" />
-                  <span>命令行推送示例</span>
-                </summary>
-                <div className="mt-3 space-y-2.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                </span>
+                <span
+                  className={`text-xs font-medium ${
+                    user?.has_sms_webhook_secret
+                      ? "text-[var(--md-sys-color-tertiary)]"
+                      : "text-[var(--md-sys-color-on-surface-variant)]"
+                  }`}
+                >
+                  {user?.has_sms_webhook_secret ? "已启用" : "未启用"}
+                </span>
+              </summary>
+              <div className="mt-3 space-y-2.5 pl-6">
+                <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                  启用后需在转发请求标头附带 <code className="font-mono text-[var(--md-sys-color-on-surface)]">X-Webhook-Secret</code>（兼容 HMAC 签名）。
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="password"
+                    value={hmacSecret}
+                    onChange={(e) => setHmacSecret(e.target.value)}
+                    placeholder="至少 6 位密钥"
+                    aria-label="转发签名验证密钥"
+                    className="lt-input max-w-sm"
+                  />
                   <button
                     type="button"
-                    onClick={() => copyText("mac", curlSample)}
-                    className="lt-btn-secondary py-1 px-3"
+                    disabled={!hmacSecret.trim() || saveSecretMut.isPending}
+                    onClick={() => saveSecretMut.mutate(hmacSecret.trim())}
+                    className="lt-btn-primary"
                   >
-                    {copiedKey === "mac" ? "已复制" : "复制命令"}
+                    保存密钥
                   </button>
-                  <pre className="overflow-x-auto rounded-lg bg-[var(--md-sys-color-surface-container-low)] p-3 font-mono text-xs text-[var(--md-sys-color-on-surface)]">
-                    {curlSample}
-                  </pre>
+                  {user?.has_sms_webhook_secret && (
+                    <button
+                      type="button"
+                      disabled={saveSecretMut.isPending}
+                      onClick={() => setClearSecretConfirmOpen(true)}
+                      className="lt-btn-danger"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>清除</span>
+                    </button>
+                  )}
                 </div>
-              </details>
-            )}
-          </section>
-        </div>
+              </div>
+            </details>
+          </div>
+
+          <div className="lt-surface-tonal p-4 space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+                设备配置指南
+              </h3>
+              <MdSegmentedButton<"ios" | "android" | "mac">
+                mode="tabs"
+                value={smsPlatformTab}
+                onChange={setSmsPlatformTab}
+                ariaLabel="手机短信转发指南"
+                options={[
+                  { value: "ios", label: "iPhone 快捷指令" },
+                  { value: "android", label: "Android 转发器" },
+                  { value: "mac", label: "Mac 转发" },
+                ]}
+              />
+            </div>
+
+            <div className="rounded-[var(--md-sys-shape-corner-sm)] bg-[var(--md-sys-color-surface-container-lowest)] p-3.5 shadow-[0_1px_2px_rgb(15_23_42/0.025)]">
+              {smsPlatformTab === "ios" && (
+                <details className="group">
+                  <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-semibold text-[var(--md-sys-color-on-surface)] [&::-webkit-details-marker]:hidden">
+                    <ChevronRight className="h-4 w-4 text-[var(--md-sys-color-on-surface-variant)] transition-transform group-open:rotate-90" aria-hidden="true" />
+                    <span>配置步骤（本地筛选后直发）</span>
+                  </summary>
+                  <ol className="mt-3 list-decimal pl-5 space-y-1.5 text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+                    <li>
+                      新建快捷指令：添加「匹配文本」（模式粘贴上方本地过滤正则，文本选“快捷指令输入”），再添加「如果」（条件为“匹配文本”有值）。
+                    </li>
+                    <li>
+                      在「如果」内添加「获取 URL 内容」：填入专属地址，方法选 <code className="font-mono text-[var(--md-sys-color-on-surface)]">POST</code>，请求体选 <strong>文件</strong>，直接选择 <strong>快捷指令输入</strong>。
+                    </li>
+                    <li>
+                      切到「自动化」新建 2 条「信息」触发器：信息包含分别填 <code className="font-mono text-[var(--md-sys-color-on-surface)]">【</code> 和 <code className="font-mono text-[var(--md-sys-color-on-surface)]">http</code>（捕获法院单独下发的裸链接），均选「立即运行」并运行上述快捷指令（将传入作为输入）。
+                    </li>
+                  </ol>
+                </details>
+              )}
+
+              {smsPlatformTab === "android" && (
+                <details className="group">
+                  <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-semibold text-[var(--md-sys-color-on-surface)] [&::-webkit-details-marker]:hidden">
+                    <ChevronRight className="h-4 w-4 text-[var(--md-sys-color-on-surface-variant)] transition-transform group-open:rotate-90" aria-hidden="true" />
+                    <span>配置步骤（MIT 开源免费）</span>
+                  </summary>
+                  <ol className="mt-3 list-decimal pl-5 space-y-1.5 text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+                    <li>
+                      从 GitHub 或 F-Droid 安装免费开源应用{" "}
+                      <a
+                        href="https://github.com/bogkonstantin/android_income_sms_gateway_webhook"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-medium text-[var(--md-sys-color-primary)] hover:underline"
+                      >
+                        SMS to URL Forwarder
+                      </a>
+                      （MIT 协议，免费可商用）。
+                    </li>
+                    <li>
+                      新建转发规则：发件人填 <code className="font-mono text-[var(--md-sys-color-on-surface)]">*</code>，正文正则粘贴上方本地过滤正则，URL 填入专属地址，默认模板无需改动即可使用。
+                    </li>
+                  </ol>
+                </details>
+              )}
+
+              {smsPlatformTab === "mac" && (
+                <details className="group">
+                  <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-semibold text-[var(--md-sys-color-on-surface)] [&::-webkit-details-marker]:hidden">
+                    <ChevronRight className="h-4 w-4 text-[var(--md-sys-color-on-surface-variant)] transition-transform group-open:rotate-90" aria-hidden="true" />
+                    <span>命令行推送示例</span>
+                  </summary>
+                  <div className="mt-3 space-y-2.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                    <button
+                      type="button"
+                      onClick={() => copyText("mac", curlSample)}
+                      className="lt-btn-secondary py-1 px-3"
+                    >
+                      {copiedKey === "mac" ? "已复制" : "复制命令"}
+                    </button>
+                    <pre className="overflow-x-auto rounded-lg bg-[var(--md-sys-color-surface-container-low)] p-3 font-mono text-xs text-[var(--md-sys-color-on-surface)]">
+                      {curlSample}
+                    </pre>
+                  </div>
+                </details>
+              )}
+            </div>
+          </div>
+        </section>
       )}
 
       {/* Tab 4: 推送记录 */}
       {activeTab === "deliveries" && (
-        <section className="lt-card p-5 space-y-4">
+        <section className="lt-card p-5 sm:p-6 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <MdSegmentedButton<string>
-              value={statusFilter}
-              onChange={setStatusFilter}
-              ariaLabel="推送状态筛选"
-              options={[
-                { value: "", label: "全部" },
-                { value: "sent", label: "已推送" },
-                { value: "failed", label: "投递失败" },
-                { value: "skipped_completed", label: "已办结跳过" },
-              ]}
-            />
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+                <History className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
+                推送记录
+              </h2>
+            </div>
+
             <button
               type="button"
               onClick={() => deliveriesQuery.refetch()}
@@ -1203,8 +1250,20 @@ export function PersonalSettings() {
             </button>
           </div>
 
+          <MdSegmentedButton<string>
+            value={statusFilter}
+            onChange={setStatusFilter}
+            ariaLabel="推送状态筛选"
+            options={[
+              { value: "", label: "全部" },
+              { value: "sent", label: "已推送" },
+              { value: "failed", label: "投递失败" },
+              { value: "skipped_completed", label: "已办结跳过" },
+            ]}
+          />
+
           {deliveriesQuery.isLoading ? (
-            <p className="py-8 text-center text-xs text-[var(--md-sys-color-on-surface-variant)]">
+            <p className="py-10 text-center text-xs text-[var(--md-sys-color-on-surface-variant)]">
               正在加载推送记录...
             </p>
           ) : deliveriesQuery.isError ? (
@@ -1212,31 +1271,36 @@ export function PersonalSettings() {
               推送记录加载失败：{(deliveriesQuery.error as Error)?.message || "请刷新重试"}
             </div>
           ) : (deliveriesQuery.data ?? []).length === 0 ? (
-            <p className="py-8 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
+            <div className="lt-surface-tonal py-10 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
               暂无推送记录
-            </p>
+            </div>
           ) : (
-            <div tabIndex={0} role="region" aria-label="提醒推送记录表" className="table-wrapper max-h-[560px]">
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label="提醒推送记录表"
+              className="table-wrapper max-h-[560px] rounded-[var(--md-sys-shape-corner-md)] border border-border/60"
+            >
               <table className="text-left text-sm">
                 <caption className="sr-only">提醒推送记录表</caption>
                 <thead className="bg-[var(--md-sys-color-surface-container-low)] text-xs text-[var(--md-sys-color-on-surface-variant)]">
                   <tr>
-                    <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold">
+                    <th scope="col" className="border-b border-border/60 px-4 py-3 font-semibold">
                       事项与关联案件
                     </th>
-                    <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold whitespace-nowrap">
+                    <th scope="col" className="border-b border-border/60 px-4 py-3 font-semibold whitespace-nowrap">
                       类型
                     </th>
-                    <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold">
+                    <th scope="col" className="border-b border-border/60 px-4 py-3 font-semibold">
                       接收人
                     </th>
-                    <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold whitespace-nowrap">
+                    <th scope="col" className="border-b border-border/60 px-4 py-3 font-semibold whitespace-nowrap">
                       状态
                     </th>
-                    <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold whitespace-nowrap">
+                    <th scope="col" className="border-b border-border/60 px-4 py-3 font-semibold whitespace-nowrap">
                       触发 / 投递时间
                     </th>
-                    <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold">
+                    <th scope="col" className="border-b border-border/60 px-4 py-3 font-semibold">
                       说明
                     </th>
                   </tr>
@@ -1245,8 +1309,14 @@ export function PersonalSettings() {
                   {(deliveriesQuery.data ?? []).map((row) => {
                     const stMeta = DELIVERY_STATUS_META[row.status] ?? {
                       label: row.status,
-                      badgeClass: "bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)]",
+                      badgeClass: "",
                     };
+                    const statusTextClass =
+                      row.status === "sent"
+                        ? "text-[var(--md-sys-color-tertiary)]"
+                        : row.status === "failed"
+                          ? "text-[var(--md-sys-color-error)]"
+                          : "text-[var(--md-sys-color-on-surface-variant)]";
                     return (
                       <tr key={row.id} className="align-top hover:bg-surface-low/50">
                         <td className="px-4 py-3">
@@ -1272,9 +1342,7 @@ export function PersonalSettings() {
                             : `${row.recipient_user_ids.length} 人`}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap">
-                          <span
-                            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${stMeta.badgeClass}`}
-                          >
+                          <span className={`text-xs font-semibold ${statusTextClass}`}>
                             {stMeta.label}
                           </span>
                         </td>

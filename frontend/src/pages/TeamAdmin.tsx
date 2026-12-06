@@ -228,41 +228,62 @@ export function TeamAdmin() {
         </div>
       )}
 
-      <div className="lt-card overflow-hidden">
+      <section aria-label="团队成员列表" className="lt-card p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+              <Users className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
+              成员列表
+              {usersQuery.data && (
+                <span className="ml-1.5 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                  {usersQuery.data.length}
+                </span>
+              )}
+            </h2>
+          </div>
+        </div>
+
         {usersQuery.isLoading ? (
-          <p className="py-12 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
+          <p className="py-10 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
             正在加载成员列表...
           </p>
         ) : usersQuery.isError ? (
-          <div role="alert" className="m-4 lt-alert-error">
+          <div role="alert" className="lt-alert-error">
             成员列表加载失败，请刷新重试。
           </div>
         ) : (usersQuery.data?.length ?? 0) === 0 ? (
-          <p className="py-12 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
-            暂无团队成员记录。
-          </p>
+          <div className="lt-surface-tonal py-10 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
+            暂无团队成员记录
+          </div>
         ) : (
-          <div tabIndex={0} role="region" aria-label="团队成员列表" className="table-wrapper">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="团队成员列表"
+            className="table-wrapper rounded-[var(--md-sys-shape-corner-md)] border border-border/60"
+          >
             <table className="text-left text-sm">
               <caption className="sr-only">团队成员列表</caption>
               <thead className="bg-[var(--md-sys-color-surface-container-low)] text-xs text-[var(--md-sys-color-on-surface-variant)]">
                 <tr>
-                  <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold">
+                  <th scope="col" className="border-b border-border/60 px-4 py-3 font-semibold">
                     成员
                   </th>
-                  <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold whitespace-nowrap">
+                  <th scope="col" className="border-b border-border/60 px-4 py-3 font-semibold whitespace-nowrap">
                     系统角色
                   </th>
-                  <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold">
+                  <th scope="col" className="border-b border-border/60 px-4 py-3 font-semibold">
                     提醒通道与目标
                   </th>
-                  <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold">
+                  <th scope="col" className="border-b border-border/60 px-4 py-3 font-semibold">
                     签收策略与尾号
                   </th>
-                  <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold whitespace-nowrap">
+                  <th scope="col" className="border-b border-border/60 px-4 py-3 font-semibold whitespace-nowrap">
                     状态
                   </th>
-                  <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-4 py-3 font-semibold text-right whitespace-nowrap">
+                  <th scope="col" className="border-b border-border/60 px-4 py-3 font-semibold text-right whitespace-nowrap">
                     操作
                   </th>
                 </tr>
@@ -345,10 +366,10 @@ export function TeamAdmin() {
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       <span
-                        className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                        className={`text-xs font-semibold ${
                           u.is_active
-                            ? "bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]"
-                            : "bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]"
+                            ? "text-[var(--md-sys-color-tertiary)]"
+                            : "text-[var(--md-sys-color-on-surface-variant)]"
                         }`}
                       >
                         {u.is_active ? "正常" : "已停用"}
@@ -371,7 +392,7 @@ export function TeamAdmin() {
             </table>
           </div>
         )}
-      </div>
+      </section>
 
       <ModalDialog
         open={modalOpen}

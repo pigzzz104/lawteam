@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, Edit3, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Copy, Edit3, Plus, RefreshCw, Scale, Trash2 } from "lucide-react";
 import { rulesApi } from "@/api/client";
 import { ModalDialog } from "@/components/ModalDialog";
 import { PageHeader } from "@/components/PageHeader";
@@ -345,37 +345,6 @@ export function RuleManager() {
         </div>
       )}
 
-      <search className="space-y-3">
-        <input
-          type="search"
-          aria-label="搜索规则名称、触发事件或法条依据"
-          value={searchText}
-          onChange={(e) => setSearchText(e.target.value)}
-          placeholder="搜索规则、事件或法条"
-          className="lt-input"
-        />
-        <div className="lt-scroll-strip">
-          <button
-            type="button"
-            onClick={() => setCategoryFilter("")}
-            className={`lt-chip ${categoryFilter === "" ? "lt-chip-active" : ""}`}
-          >
-            全部
-          </button>
-          {(Object.keys(CASE_CATEGORY_META) as CaseCategory[]).map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              title={CASE_CATEGORY_META[cat].label}
-              onClick={() => setCategoryFilter(cat)}
-              className={`lt-chip ${categoryFilter === cat ? "lt-chip-active" : ""}`}
-            >
-              {CASE_CATEGORY_META[cat].shortLabel}
-            </button>
-          ))}
-        </div>
-      </search>
-
       {isAdmin && pendingRecalcRule && (
         <div className="lt-alert-warning flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs font-medium">
@@ -405,45 +374,96 @@ export function RuleManager() {
         </div>
       )}
 
-      <div className="lt-card overflow-hidden">
+      <section aria-label="法定期限规则库" className="lt-card p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+              <Scale className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
+              规则库
+              <span className="ml-1.5 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                {filteredRules.length}
+              </span>
+            </h2>
+          </div>
+
+          <search className="w-full sm:w-72">
+            <input
+              type="search"
+              aria-label="搜索规则名称、触发事件或法条依据"
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              placeholder="搜索规则、事件或法条"
+              className="lt-input"
+            />
+          </search>
+        </div>
+
+        <div className="lt-scroll-strip">
+          <button
+            type="button"
+            onClick={() => setCategoryFilter("")}
+            className={`lt-chip ${categoryFilter === "" ? "lt-chip-active" : ""}`}
+          >
+            全部
+          </button>
+          {(Object.keys(CASE_CATEGORY_META) as CaseCategory[]).map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              title={CASE_CATEGORY_META[cat].label}
+              onClick={() => setCategoryFilter(cat)}
+              className={`lt-chip ${categoryFilter === cat ? "lt-chip-active" : ""}`}
+            >
+              {CASE_CATEGORY_META[cat].shortLabel}
+            </button>
+          ))}
+        </div>
+
         {rulesQuery.isLoading ? (
-          <p className="py-12 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
+          <p className="py-10 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
             正在加载规则库...
           </p>
         ) : rulesQuery.isError ? (
-          <div role="alert" className="m-4 lt-alert-error">
+          <div role="alert" className="lt-alert-error">
             规则库加载失败，请刷新重试。
           </div>
         ) : filteredRules.length === 0 ? (
-          <p className="py-12 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
-            没有匹配的法定期限规则。
-          </p>
+          <div className="lt-surface-tonal py-10 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
+            没有匹配的法定期限规则
+          </div>
         ) : (
-          <div tabIndex={0} role="region" aria-label="法定期限规则表" className="table-wrapper max-h-[650px]">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="法定期限规则表"
+            className="table-wrapper max-h-[650px] rounded-[var(--md-sys-shape-corner-md)] border border-border/60"
+          >
             <table className="text-left text-sm">
               <caption className="sr-only">法定期限规则表</caption>
               <thead className="bg-[var(--md-sys-color-surface-container-low)] text-xs text-[var(--md-sys-color-on-surface-variant)]">
                 <tr>
-                  <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-3.5 py-3 font-semibold">
+                  <th scope="col" className="border-b border-border/60 px-3.5 py-3 font-semibold">
                     规则名称与依据
                   </th>
-                  <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-3 py-3 font-semibold whitespace-nowrap">
+                  <th scope="col" className="border-b border-border/60 px-3 py-3 font-semibold whitespace-nowrap">
                     案种
                   </th>
-                  <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-3 py-3 font-semibold whitespace-nowrap">
+                  <th scope="col" className="border-b border-border/60 px-3 py-3 font-semibold whitespace-nowrap">
                     触发事件与条件
                   </th>
-                  <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-3 py-3 font-semibold whitespace-nowrap">
+                  <th scope="col" className="border-b border-border/60 px-3 py-3 font-semibold whitespace-nowrap">
                     期限与顺延
                   </th>
-                  <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-3 py-3 font-semibold whitespace-nowrap">
+                  <th scope="col" className="border-b border-border/60 px-3 py-3 font-semibold whitespace-nowrap">
                     重要程度
                   </th>
-                  <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-3 py-3 font-semibold whitespace-nowrap">
+                  <th scope="col" className="border-b border-border/60 px-3 py-3 font-semibold whitespace-nowrap">
                     启用
                   </th>
                   {isAdmin && (
-                    <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-3.5 py-3 font-semibold text-right whitespace-nowrap">
+                    <th scope="col" className="border-b border-border/60 px-3.5 py-3 font-semibold text-right whitespace-nowrap">
                       操作
                     </th>
                   )}
@@ -510,10 +530,10 @@ export function RuleManager() {
                           />
                         ) : (
                           <span
-                            className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                            className={`text-xs font-semibold ${
                               rule.is_enabled
-                                ? "bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]"
-                                : "bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]"
+                                ? "text-[var(--md-sys-color-tertiary)]"
+                                : "text-[var(--md-sys-color-on-surface-variant)]"
                             }`}
                           >
                             {rule.is_enabled ? "启用中" : "已停用"}
@@ -571,7 +591,7 @@ export function RuleManager() {
             </table>
           </div>
         )}
-      </div>
+      </section>
 
       {/* Create / Edit Rule Modal */}
       <ModalDialog

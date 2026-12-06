@@ -341,7 +341,7 @@ export function AdminAIConfigPanel() {
   const deleteTarget = providers.find((p) => p.id === deleteTargetId) ?? null;
 
   return (
-    <section aria-label="AI 助手配置" className="lt-card p-5 space-y-5">
+    <section aria-label="AI 助手配置" className="lt-card p-5 sm:p-6 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">

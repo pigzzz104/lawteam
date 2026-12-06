@@ -732,8 +732,8 @@ export function InboxTriage() {
       <div className="lt-page-body">
 
       {/* Status Filter Tabs & Search */}
-      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3">
-        <div className="-mx-4 px-4 sm:mx-0 sm:px-0 overflow-x-auto [scrollbar-width:none]">
+      <div className="lt-card p-3.5 sm:px-4 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3">
+        <div className="-mx-1 px-1 sm:mx-0 sm:px-0 overflow-x-auto [scrollbar-width:none]">
           <MdSegmentedButton<InboxViewTab>
             mode="tabs"
             value={viewTab}
@@ -818,11 +818,13 @@ export function InboxTriage() {
           </button>
         </div>
       ) : items.length === 0 ? (
-        <div className="lt-surface-tonal p-12 text-center space-y-2">
-          <Inbox className="h-8 w-8 text-[var(--md-sys-color-on-surface-variant)] mx-auto" aria-hidden="true" />
-          <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
-            {viewTab === "needs_action" ? "当前没有待处理的短信或文书" : "当前分类下暂无记录"}
-          </p>
+        <div className="lt-card p-6">
+          <div className="lt-surface-tonal flex flex-col items-center justify-center gap-3 px-4 py-10 text-center">
+            <Inbox className="h-7 w-7 text-[var(--md-sys-color-on-surface-variant)]" aria-hidden="true" />
+            <p className="text-sm font-medium text-[var(--md-sys-color-on-surface-variant)]">
+              {viewTab === "needs_action" ? "当前没有待处理的短信或文书" : "当前分类下暂无记录"}
+            </p>
+          </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -913,30 +915,35 @@ export function InboxTriage() {
           {selectedItem && (
             <div ref={detailPanelRef} className="lg:col-span-7 lt-card p-6 space-y-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <TriageStatusBadge status={selectedItem.status} />
-                    {selectedItem.auto_archived && (
-                      <span className="text-xs font-medium text-[var(--md-sys-color-tertiary)]">
-                        规则自动归档
+                <div className="flex items-start gap-3 min-w-0">
+                  <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] mt-0.5">
+                    <Inbox className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)] break-words">
+                      {(selectedPayload.case_number as string) ||
+                        (selectedPayload.doc_title_hint as string) ||
+                        (selectedItem.item_type === "invoice_archive" ? "电子发票归档" : "待确认事项")}
+                    </h2>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                      <TriageStatusBadge status={selectedItem.status} />
+                      {selectedItem.auto_archived && (
+                        <span className="text-xs font-medium text-[var(--md-sys-color-tertiary)]">
+                          规则自动归档
+                        </span>
+                      )}
+                      {isAutoCreatedCase && (
+                        <span className="text-xs font-medium text-[var(--md-sys-color-primary)]">
+                          已自动建案
+                        </span>
+                      )}
+                      <span className="inline-flex items-center gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                        <span>#{selectedItem.id}</span>
+                        <span aria-hidden="true" className="lt-vsep" />
+                        <span>{selectedItem.sms_sender || "手动上传"}</span>
                       </span>
-                    )}
-                    {isAutoCreatedCase && (
-                      <span className="text-xs font-medium text-[var(--md-sys-color-primary)]">
-                        已自动建案
-                      </span>
-                    )}
-                    <span className="inline-flex items-center gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                      <span>#{selectedItem.id}</span>
-                      <span aria-hidden="true" className="lt-vsep" />
-                      <span>{selectedItem.sms_sender || "手动上传"}</span>
-                    </span>
+                    </div>
                   </div>
-                  <h2 className="mt-1.5 text-lg font-bold text-[var(--md-sys-color-on-surface)]">
-                    {(selectedPayload.case_number as string) ||
-                      (selectedPayload.doc_title_hint as string) ||
-                      (selectedItem.item_type === "invoice_archive" ? "电子发票归档" : "待确认事项")}
-                  </h2>
                 </div>
                 {selectedItem.status !== "confirmed" && selectedItem.status !== "ignored" && (
                   <button
@@ -966,7 +973,7 @@ export function InboxTriage() {
               )}
 
               {selectedItem.sms_content && (
-                <div className="border-l-2 border-[var(--md-sys-color-outline-variant)] pl-3.5 py-0.5 space-y-1">
+                <div className="lt-surface-tonal p-4">
                   <p className="text-[13px] text-[var(--md-sys-color-on-surface)] whitespace-pre-wrap break-all leading-relaxed">
                     {selectedItem.sms_content}
                   </p>
@@ -992,7 +999,7 @@ export function InboxTriage() {
                 ].filter((x): x is { label: string; value: string } => x !== null);
                 if (facts.length === 0) return null;
                 return (
-                  <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 border-t border-border/60 pt-3.5 text-xs">
+                  <dl className="lt-surface-tonal p-4 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5 text-xs">
                     {facts.map((f) => (
                       <div key={f.label} className="flex items-baseline gap-2 min-w-0">
                         <dt className="shrink-0 text-[var(--md-sys-color-on-surface-variant)]">{f.label}</dt>
@@ -1073,17 +1080,17 @@ export function InboxTriage() {
               )}
 
               {selectedItem.downloaded_files.length > 0 && (
-                <div className="space-y-2 border-t border-border/60 pt-4">
-                  <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
-                    {selectedItem.status === "confirmed" ? "已归档文件" : "已暂存文件"}
+                <div className="lt-surface-tonal p-4 space-y-2.5">
+                  <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+                    {selectedItem.status === "confirmed" ? "已归档文件" : "已暂存文件"}（{selectedItem.downloaded_files.length}）
                   </p>
-                  <ul className="divide-y divide-border/50">
+                  <ul className="space-y-2">
                     {selectedItem.downloaded_files.map((fp) => {
                       const fname = fp.split("/").pop() || "document.pdf";
                       return (
                         <li
                           key={fp}
-                          className="flex items-center justify-between gap-2 py-2 text-xs text-[var(--md-sys-color-on-surface)]"
+                          className="flex items-center justify-between gap-2 rounded-[var(--md-sys-shape-corner-sm)] border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] px-3 py-2 text-xs text-[var(--md-sys-color-on-surface)]"
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             <FileText className="h-3.5 w-3.5 text-[var(--md-sys-color-primary)] shrink-0" aria-hidden="true" />
@@ -1174,199 +1181,201 @@ export function InboxTriage() {
                     e.preventDefault();
                     confirmMut.mutate();
                   }}
-                  className="space-y-4 border-t border-border/60 pt-4"
+                  className="space-y-4"
                 >
-                  <MdSegmentedButton<"existing" | "new">
-                    value={caseMode}
-                    onChange={(v) => {
-                      setCaseModeTouched(true);
-                      setCaseMode(v);
-                    }}
-                    ariaLabel="案件归属方式"
-                    options={[
-                      { value: "existing", label: "归入已有案件" },
-                      { value: "new", label: "确认时新建案件" },
-                    ]}
-                  />
+                  <div className="lt-surface-tonal p-4 space-y-4">
+                    <MdSegmentedButton<"existing" | "new">
+                      value={caseMode}
+                      onChange={(v) => {
+                        setCaseModeTouched(true);
+                        setCaseMode(v);
+                      }}
+                      ariaLabel="案件归属方式"
+                      options={[
+                        { value: "existing", label: "归入已有案件" },
+                        { value: "new", label: "确认时新建案件" },
+                      ]}
+                    />
 
-                  {caseMode === "existing" ? (
-                    <div className="space-y-2">
-                      {ambiguousCases.length > 0 && (
-                        <div className="space-y-1.5">
-                          <span className="block text-xs font-semibold text-[var(--md-sys-color-on-warning-container)]">
-                            候选案件
-                          </span>
-                          <div className="flex flex-wrap gap-1.5">
-                            {ambiguousCases.map((c) => (
-                              <button
-                                key={c.id}
-                                type="button"
-                                onClick={() => setTargetCaseId(String(c.id))}
-                                className={`lt-chip ${targetCaseId === String(c.id) ? "lt-chip-active" : ""}`}
-                              >
+                    {caseMode === "existing" ? (
+                      <div className="space-y-2.5">
+                        {ambiguousCases.length > 0 && (
+                          <div className="space-y-1.5">
+                            <span className="block text-xs font-semibold text-[var(--md-sys-color-on-warning-container)]">
+                              候选案件
+                            </span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {ambiguousCases.map((c) => (
+                                <button
+                                  key={c.id}
+                                  type="button"
+                                  onClick={() => setTargetCaseId(String(c.id))}
+                                  className={`lt-chip ${targetCaseId === String(c.id) ? "lt-chip-active" : ""}`}
+                                >
+                                  {c.case_title}
+                                  {c.case_number ? ` (${c.case_number})` : ""}
+                                  {c.is_archived ? "（已归档）" : ""}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                        <div>
+                          <label
+                            htmlFor="cf-case"
+                            className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]"
+                          >
+                            目标归档案件 *
+                          </label>
+                          <MdSelect
+                            id="cf-case"
+                            required
+                            value={targetCaseId}
+                            onChange={(e) => setTargetCaseId(e.target.value)}
+                          >
+                            <option value="">请选择案件...</option>
+                            {selectedItem.matched_case_id &&
+                              !sortedCases.some((c) => c.id === selectedItem.matched_case_id) && (
+                                <option value={selectedItem.matched_case_id}>
+                                  {selectedItem.matched_case_title || `案件 #${selectedItem.matched_case_id}`}
+                                  {selectedItem.matched_case_number
+                                    ? ` (${selectedItem.matched_case_number})`
+                                    : ""}
+                                </option>
+                              )}
+                            {sortedCases.map((c) => (
+                              <option key={c.id} value={c.id}>
                                 {c.case_title}
                                 {c.case_number ? ` (${c.case_number})` : ""}
                                 {c.is_archived ? "（已归档）" : ""}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                      <div>
-                        <label
-                          htmlFor="cf-case"
-                          className="block text-xs font-semibold text-[var(--md-sys-color-on-surface)] mb-1"
-                        >
-                          目标归档案件 *
-                        </label>
-                        <MdSelect
-                          id="cf-case"
-                          required
-                          value={targetCaseId}
-                          onChange={(e) => setTargetCaseId(e.target.value)}
-                        >
-                          <option value="">请选择案件...</option>
-                          {selectedItem.matched_case_id &&
-                            !sortedCases.some((c) => c.id === selectedItem.matched_case_id) && (
-                              <option value={selectedItem.matched_case_id}>
-                                {selectedItem.matched_case_title || `案件 #${selectedItem.matched_case_id}`}
-                                {selectedItem.matched_case_number
-                                  ? ` (${selectedItem.matched_case_number})`
-                                  : ""}
                               </option>
-                            )}
-                          {sortedCases.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.case_title}
-                              {c.case_number ? ` (${c.case_number})` : ""}
-                              {c.is_archived ? "（已归档）" : ""}
-                            </option>
-                          ))}
-                        </MdSelect>
+                            ))}
+                          </MdSelect>
+                        </div>
                       </div>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                      <div className="sm:col-span-2">
-                        <label htmlFor="cf-ntitle" className="block text-xs font-semibold mb-1">
-                          新案件名称 *
-                        </label>
-                        <input
-                          id="cf-ntitle"
-                          type="text"
-                          required
-                          value={newCaseTitle}
-                          onChange={(e) => setNewCaseTitle(e.target.value)}
-                          className="lt-input"
-                        />
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="sm:col-span-2">
+                          <label htmlFor="cf-ntitle" className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+                            新案件名称 *
+                          </label>
+                          <input
+                            id="cf-ntitle"
+                            type="text"
+                            required
+                            value={newCaseTitle}
+                            onChange={(e) => setNewCaseTitle(e.target.value)}
+                            className="lt-input"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="cf-ncat" className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+                            案种
+                          </label>
+                          <MdSelect
+                            id="cf-ncat"
+                            value={newCaseCategory}
+                            onChange={(e) => setNewCaseCategory(e.target.value as CaseCategory)}
+                          >
+                            {(Object.keys(CASE_CATEGORY_META) as CaseCategory[]).map((cat) => (
+                              <option key={cat} value={cat}>
+                                {CASE_CATEGORY_META[cat].label}
+                              </option>
+                            ))}
+                          </MdSelect>
+                        </div>
+                        <div>
+                          <label htmlFor="cf-nnum" className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+                            案号
+                          </label>
+                          <input
+                            id="cf-nnum"
+                            type="text"
+                            value={newCaseNumber}
+                            onChange={(e) => setNewCaseNumber(e.target.value)}
+                            className="lt-input"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="cf-nclient" className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+                            委托人 *
+                          </label>
+                          <input
+                            id="cf-nclient"
+                            type="text"
+                            required
+                            value={newClientName}
+                            onChange={(e) => setNewClientName(e.target.value)}
+                            className="lt-input"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="cf-nagency" className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+                            承办机关
+                          </label>
+                          <input
+                            id="cf-nagency"
+                            type="text"
+                            value={newAgency}
+                            onChange={(e) => setNewAgency(e.target.value)}
+                            className="lt-input"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="cf-nvis" className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+                            可见性
+                          </label>
+                          <MdSelect
+                            id="cf-nvis"
+                            value={newVisibility}
+                            onChange={(e) => setNewVisibility(e.target.value as CaseVisibility)}
+                          >
+                            <option value="team">团队协同</option>
+                            <option value="private">个人私密</option>
+                          </MdSelect>
+                        </div>
+                        {newCaseCategory === "criminal" && (
+                          <>
+                            <div>
+                              <label htmlFor="cf-ncrime" className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+                                案件情形
+                              </label>
+                              <MdSelect
+                                id="cf-ncrime"
+                                value={newCrimeType}
+                                onChange={(e) => setNewCrimeType(e.target.value)}
+                              >
+                                {CRIME_TYPE_OPTIONS.map((opt) => (
+                                  <option key={opt.value} value={opt.value}>
+                                    {opt.label}
+                                  </option>
+                                ))}
+                              </MdSelect>
+                            </div>
+                            <div>
+                              <label htmlFor="cf-ncharge" className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+                                涉嫌罪名
+                              </label>
+                              <input
+                                id="cf-ncharge"
+                                type="text"
+                                value={newChargeName}
+                                onChange={(e) => setNewChargeName(e.target.value)}
+                                className="lt-input"
+                              />
+                            </div>
+                          </>
+                        )}
                       </div>
-                      <div>
-                        <label htmlFor="cf-ncat" className="block text-xs font-semibold mb-1">
-                          案种
-                        </label>
-                        <MdSelect
-                          id="cf-ncat"
-                          value={newCaseCategory}
-                          onChange={(e) => setNewCaseCategory(e.target.value as CaseCategory)}
-                        >
-                          {(Object.keys(CASE_CATEGORY_META) as CaseCategory[]).map((cat) => (
-                            <option key={cat} value={cat}>
-                              {CASE_CATEGORY_META[cat].label}
-                            </option>
-                          ))}
-                        </MdSelect>
-                      </div>
-                      <div>
-                        <label htmlFor="cf-nnum" className="block text-xs font-semibold mb-1">
-                          案号
-                        </label>
-                        <input
-                          id="cf-nnum"
-                          type="text"
-                          value={newCaseNumber}
-                          onChange={(e) => setNewCaseNumber(e.target.value)}
-                          className="lt-input"
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor="cf-nclient" className="block text-xs font-semibold mb-1">
-                          委托人 *
-                        </label>
-                        <input
-                          id="cf-nclient"
-                          type="text"
-                          required
-                          value={newClientName}
-                          onChange={(e) => setNewClientName(e.target.value)}
-                          className="lt-input"
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor="cf-nagency" className="block text-xs font-semibold mb-1">
-                          承办机关
-                        </label>
-                        <input
-                          id="cf-nagency"
-                          type="text"
-                          value={newAgency}
-                          onChange={(e) => setNewAgency(e.target.value)}
-                          className="lt-input"
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor="cf-nvis" className="block text-xs font-semibold mb-1">
-                          可见性
-                        </label>
-                        <MdSelect
-                          id="cf-nvis"
-                          value={newVisibility}
-                          onChange={(e) => setNewVisibility(e.target.value as CaseVisibility)}
-                        >
-                          <option value="team">团队协同</option>
-                          <option value="private">个人私密</option>
-                        </MdSelect>
-                      </div>
-                      {newCaseCategory === "criminal" && (
-                        <>
-                          <div>
-                            <label htmlFor="cf-ncrime" className="block text-xs font-semibold mb-1">
-                              案件情形
-                            </label>
-                            <MdSelect
-                              id="cf-ncrime"
-                              value={newCrimeType}
-                              onChange={(e) => setNewCrimeType(e.target.value)}
-                            >
-                              {CRIME_TYPE_OPTIONS.map((opt) => (
-                                <option key={opt.value} value={opt.value}>
-                                  {opt.label}
-                                </option>
-                              ))}
-                            </MdSelect>
-                          </div>
-                          <div>
-                            <label htmlFor="cf-ncharge" className="block text-xs font-semibold mb-1">
-                              涉嫌罪名
-                            </label>
-                            <input
-                              id="cf-ncharge"
-                              type="text"
-                              value={newChargeName}
-                              onChange={(e) => setNewChargeName(e.target.value)}
-                              className="lt-input"
-                            />
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  )}
+                    )}
+                  </div>
 
-                  <div className="border-t border-border/60 pt-3">
+                  <div className="lt-surface-tonal p-4 space-y-3">
                     <button
                       type="button"
                       aria-expanded={advancedOpen}
                       onClick={() => setAdvancedOpen((prev) => !prev)}
-                      className="flex w-full items-center justify-between gap-3 py-1 text-left"
+                      className="flex w-full items-center justify-between gap-3 text-left"
                     >
                       <div className="min-w-0">
                         <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
@@ -1403,10 +1412,10 @@ export function InboxTriage() {
                     </button>
 
                     {advancedOpen && (
-                      <div className="space-y-4 pt-3">
+                      <div className="space-y-4 pt-1">
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div>
-                            <label htmlFor="cf-folder" className="block text-xs font-semibold mb-1">
+                            <label htmlFor="cf-folder" className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                               归档目录
                             </label>
                             <MdSelect
@@ -1422,7 +1431,7 @@ export function InboxTriage() {
                             </MdSelect>
                           </div>
                           <div>
-                            <label htmlFor="cf-stage" className="block text-xs font-semibold mb-1">
+                            <label htmlFor="cf-stage" className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                               推进阶段
                             </label>
                             <MdSelect
@@ -1443,9 +1452,9 @@ export function InboxTriage() {
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 border-t border-border/50 pt-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div>
-                            <label htmlFor="cf-evtype" className="block text-xs font-semibold mb-1">
+                            <label htmlFor="cf-evtype" className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                               程序事件
                             </label>
                             <MdSelect
@@ -1465,7 +1474,7 @@ export function InboxTriage() {
                             </MdSelect>
                           </div>
                           <div>
-                            <label htmlFor="cf-evdate" className="block text-xs font-semibold mb-1">
+                            <label htmlFor="cf-evdate" className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                               送达日期
                             </label>
                             <input
@@ -1477,7 +1486,7 @@ export function InboxTriage() {
                             />
                           </div>
                           <div>
-                            <label htmlFor="cf-evmethod" className="block text-xs font-semibold mb-1">
+                            <label htmlFor="cf-evmethod" className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                               送达方式
                             </label>
                             <MdSelect
@@ -1494,7 +1503,7 @@ export function InboxTriage() {
                           </div>
                           {eventType === "evidence_notice_served" && (
                             <div>
-                              <label htmlFor="cf-evdays" className="block text-xs font-semibold mb-1">
+                              <label htmlFor="cf-evdays" className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                                 指定举证天数
                               </label>
                               <input
@@ -1509,7 +1518,7 @@ export function InboxTriage() {
                           )}
                         </div>
 
-                        <div className="space-y-3 border-t border-border/50 pt-3">
+                        <div className="rounded-[var(--md-sys-shape-corner-sm)] border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] p-3.5 space-y-3">
                           <MdCheckbox
                             checked={createHearing}
                             onChange={setCreateHearing}
@@ -1518,7 +1527,7 @@ export function InboxTriage() {
                           {createHearing && (
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                               <div>
-                                <label htmlFor="cf-htitle" className="block text-xs font-semibold mb-1">
+                                <label htmlFor="cf-htitle" className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                                   日程标题
                                 </label>
                                 <input
@@ -1530,7 +1539,7 @@ export function InboxTriage() {
                                 />
                               </div>
                               <div>
-                                <label htmlFor="cf-hloc" className="block text-xs font-semibold mb-1">
+                                <label htmlFor="cf-hloc" className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                                   法庭地点
                                 </label>
                                 <input
@@ -1542,7 +1551,7 @@ export function InboxTriage() {
                                 />
                               </div>
                               <div>
-                                <label htmlFor="cf-hstart" className="block text-xs font-semibold mb-1">
+                                <label htmlFor="cf-hstart" className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                                   开始时间
                                 </label>
                                 <input
@@ -1554,7 +1563,7 @@ export function InboxTriage() {
                                 />
                               </div>
                               <div>
-                                <label htmlFor="cf-hend" className="block text-xs font-semibold mb-1">
+                                <label htmlFor="cf-hend" className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                                   结束时间
                                 </label>
                                 <input
@@ -1605,11 +1614,11 @@ export function InboxTriage() {
               正在加载规则开关...
             </p>
           ) : (
-            <div className="divide-y divide-border/60">
+            <div className="space-y-2.5">
               {(policiesQuery.data ?? []).map((policy: AutoTriagePolicy) => {
                 const isAuto = policy.mode === "auto_archive";
                 return (
-                  <div key={policy.policy_key} className="py-3.5 first:pt-0 last:pb-0">
+                  <div key={policy.policy_key} className="lt-surface-tonal p-3.5">
                     <MdSwitch
                       checked={isAuto}
                       disabled={user?.system_role !== "admin" || updatePolicyMut.isPending}
@@ -1659,8 +1668,8 @@ export function InboxTriage() {
             </div>
           )}
 
-          <div className="space-y-1.5">
-            <span className="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+          <div className="lt-surface-tonal p-3.5 space-y-2">
+            <span className="block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
               短信样本
             </span>
             <div className="flex flex-wrap gap-1.5">
@@ -1730,7 +1739,7 @@ export function InboxTriage() {
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-3 border-t border-border/50">
+          <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setSimOpen(false)} className="lt-btn-text">
               取消
             </button>
@@ -1820,7 +1829,7 @@ export function InboxTriage() {
             label="命中规则时自动归档"
           />
 
-          <div className="flex justify-end gap-2 pt-3 border-t border-border/50">
+          <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setUploadOpen(false)} className="lt-btn-text">
               取消
             </button>

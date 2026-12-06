@@ -890,7 +890,7 @@ export function CalendarWorkbench() {
         </div>
       )}
 
-      <search className="space-y-2.5">
+      <search className="lt-card p-3.5 sm:px-4 space-y-2.5">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="lt-scroll-strip">
             <button
@@ -1007,7 +1007,7 @@ export function CalendarWorkbench() {
 
               return (
                 <>
-                  <div className="space-y-2 border-b border-border/60 pb-3.5">
+                  <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                         <RiskBadge risk={selectedEvent.risk_level} />
@@ -1033,7 +1033,7 @@ export function CalendarWorkbench() {
                         <X className="h-4 w-4" aria-hidden="true" />
                       </button>
                     </div>
-                    <h2 className="text-base font-bold text-[var(--md-sys-color-on-surface)] leading-snug break-words [text-wrap:pretty]">
+                    <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)] leading-snug break-words [text-wrap:pretty]">
                       {parts.caseDisplayName ? (
                         <>
                           <span>{parts.caseDisplayName}</span>
@@ -1069,7 +1069,7 @@ export function CalendarWorkbench() {
                   )}
 
                   {/* Concise Metadata */}
-                  <dl className="space-y-2.5 text-[13px]">
+                  <dl className="lt-surface-tonal p-4 space-y-2.5 text-[13px]">
                     <div className="flex items-baseline justify-between gap-3">
                       <dt className="text-[var(--md-sys-color-on-surface-variant)] shrink-0">
                         {isDeadline
@@ -1271,10 +1271,10 @@ export function CalendarWorkbench() {
                             </div>
 
                             {selectedEvent.case_id && (
-                              <div className="space-y-1.5 border-t border-border/60 pt-3">
+                              <div className="space-y-1.5 pt-1">
                                 <label
                                   htmlFor="sched-notify-type"
-                                  className="block text-xs text-[var(--md-sys-color-on-surface-variant)]"
+                                  className="block text-xs font-semibold text-[var(--md-sys-color-on-surface)]"
                                 >
                                   接收范围
                                 </label>
@@ -1376,7 +1376,7 @@ export function CalendarWorkbench() {
                           className="lt-disclosure-body space-y-2.5"
                         >
                           <div>
-                            <label htmlFor="override-due-date" className="block text-xs text-[var(--md-sys-color-on-surface-variant)] mb-1">
+                            <label htmlFor="override-due-date" className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                               新到期日
                             </label>
                             <input
@@ -1389,7 +1389,7 @@ export function CalendarWorkbench() {
                             />
                           </div>
                           <div>
-                            <label htmlFor="override-reason" className="block text-xs text-[var(--md-sys-color-on-surface-variant)] mb-1">
+                            <label htmlFor="override-reason" className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                               调整原因
                             </label>
                             <input
@@ -1426,7 +1426,7 @@ export function CalendarWorkbench() {
                             </p>
                           ) : (
                             <div>
-                              <label htmlFor="dl-notify-type" className="block text-xs text-[var(--md-sys-color-on-surface-variant)] mb-1">
+                              <label htmlFor="dl-notify-type" className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                                 接收范围
                               </label>
                               <MdSelect
@@ -1484,7 +1484,7 @@ export function CalendarWorkbench() {
                           )}
 
                           <div className="space-y-1.5">
-                            <span className="block text-xs text-[var(--md-sys-color-on-surface-variant)]">重要程度</span>
+                            <span className="block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">重要程度</span>
                             <MdSegmentedButton<RiskLevel>
                               value={activeDeadline?.risk_level ?? selectedEvent.risk_level}
                               onChange={(nextRisk) => {
@@ -1499,9 +1499,9 @@ export function CalendarWorkbench() {
                             />
                           </div>
 
-                          <div className="space-y-1.5 border-t border-border/60 pt-3">
+                          <div className="space-y-1.5 pt-1">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                              <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                                 提醒时间
                               </span>
                               <Link
@@ -1588,29 +1588,30 @@ export function CalendarWorkbench() {
             ]}
           />
 
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              readOnly
-              aria-label="日历订阅链接"
-              value={icsUrl}
-              className="lt-input flex-1 py-1.5 text-xs font-mono"
-            />
-            <button type="button" onClick={copyIcsUrl} className="lt-btn-primary py-1.5 shrink-0">
-              {copiedIcs ? (
-                <Check className="h-3.5 w-3.5" aria-hidden="true" />
-              ) : (
-                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-              <span>{copiedIcs ? "已复制" : "复制"}</span>
-            </button>
+          <div className="lt-surface-tonal p-4 space-y-2.5">
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                readOnly
+                aria-label="日历订阅链接"
+                value={icsUrl}
+                className="lt-input flex-1 py-1.5 text-xs font-mono"
+              />
+              <button type="button" onClick={copyIcsUrl} className="lt-btn-primary py-1.5 shrink-0">
+                {copiedIcs ? (
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span>{copiedIcs ? "已复制" : "复制"}</span>
+              </button>
+            </div>
+            <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+              链接含个人凭证，泄露请重置。
+            </p>
           </div>
 
-          <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-            链接含个人凭证，泄露请重置。
-          </p>
-
-          <div className="flex justify-end gap-2 pt-2 border-t border-border/50">
+          <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
               disabled={rotateIcsMut.isPending}
@@ -1823,9 +1824,9 @@ export function CalendarWorkbench() {
             </div>
           )}
 
-          <div className="space-y-1.5">
+          <div className="lt-surface-tonal p-3.5 space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="block text-xs font-semibold">提醒</span>
+              <span className="block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">提醒</span>
               <Link
                 to="/settings?tab=offsets"
                 onClick={() => setCreateModalOpen(false)}
@@ -1850,7 +1851,7 @@ export function CalendarWorkbench() {
             />
           </div>
 
-          <div className="flex justify-end gap-2 pt-3 border-t border-border/50">
+          <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setCreateModalOpen(false)} className="lt-btn-text">
               取消
             </button>

@@ -885,7 +885,7 @@ export function CaseDetail() {
 
       <div className="lt-page-body">
       {/* Case Summary Card */}
-      <section className="lt-card p-5 space-y-4">
+      <section className="lt-card p-5 sm:p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5 text-sm text-[var(--md-sys-color-on-surface-variant)]">
             <span className="font-semibold text-[var(--md-sys-color-primary)]">
@@ -942,7 +942,7 @@ export function CaseDetail() {
         {showStageStepper && (
           <nav
             aria-label="案件程序阶段进度"
-            className="flex items-center gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none]"
+            className="lt-surface-tonal flex items-center gap-2 overflow-x-auto px-4 py-3 [scrollbar-width:none]"
           >
             {stepperStages.map((sg, idx) => {
               const isCurrent = sg === c.current_stage;
@@ -956,7 +956,7 @@ export function CaseDetail() {
                     onClick={() => updateCaseMut.mutate({ current_stage: sg })}
                     title={
                       isCurrent
-                        ? `当前阶段 · 进入于 ${formatShanghaiDateTime(c.stage_entered_at)}`
+                        ? `当前阶段（进入于 ${formatShanghaiDateTime(c.stage_entered_at)}）`
                         : `切换至「${sg}」`
                     }
                     className={`group inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs transition-colors ${
@@ -1000,7 +1000,7 @@ export function CaseDetail() {
                             : "text-[var(--md-sys-color-on-surface-variant)]"
                         }`}
                       >
-                        · {detail.stage_days_elapsed}天
+                        {detail.stage_days_elapsed} 天
                       </span>
                     )}
                   </button>
@@ -1020,7 +1020,7 @@ export function CaseDetail() {
           </nav>
         )}
 
-        <dl className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 border-t border-border/60 pt-4 text-sm">
+        <dl className="lt-surface-tonal grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 p-4 text-sm">
           <div>
             <dt className="text-xs text-[var(--md-sys-color-on-surface-variant)]">委托人</dt>
             <dd className="mt-0.5 font-semibold">
@@ -1086,10 +1086,10 @@ export function CaseDetail() {
           </div>
         </dl>
 
-        {/* Next-Up Focus Strip (frameless two-line layout) */}
+        {/* Next-Up Focus Strip */}
         {(nextDeadline || nextSchedule) && (
           <div
-            className={`grid gap-3 border-t border-border/60 pt-3 ${
+            className={`grid gap-3 ${
               nextDeadline && nextSchedule ? "grid-cols-1 md:grid-cols-2" : "grid-cols-1"
             }`}
           >
@@ -1097,7 +1097,7 @@ export function CaseDetail() {
               <button
                 type="button"
                 onClick={() => setActiveTab("deadlines")}
-                className="flex flex-col gap-1 rounded-lg px-2 py-1.5 -mx-2 text-left transition-colors hover:bg-[var(--md-sys-color-surface-container-low)]"
+                className="lt-surface-tonal flex flex-col gap-1 p-3.5 text-left transition-colors hover:border-primary/40 hover:bg-[var(--md-sys-color-surface-container)]"
               >
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <Clock className="h-4 w-4 shrink-0 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
@@ -1130,7 +1130,7 @@ export function CaseDetail() {
                 <button
                   type="button"
                   onClick={() => setActiveTab("schedules")}
-                  className="flex flex-col gap-1 rounded-lg px-2 py-1.5 -mx-2 text-left transition-colors hover:bg-[var(--md-sys-color-surface-container-low)]"
+                  className="lt-surface-tonal flex flex-col gap-1 p-3.5 text-left transition-colors hover:border-primary/40 hover:bg-[var(--md-sys-color-surface-container)]"
                 >
                   <div className="flex flex-wrap items-center gap-2 text-sm">
                     <CalendarClock className="h-4 w-4 shrink-0 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
@@ -1197,15 +1197,22 @@ export function CaseDetail() {
 
       {/* Tab 1: Procedural Events */}
       {activeTab === "events" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-5 lt-card p-5 space-y-4">
-            <h2 className="text-base font-semibold">录入程序事件</h2>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div className="lg:col-span-5 lt-card p-5 sm:p-6 space-y-5">
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+                <Plus className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
+                录入程序事件
+              </h2>
+            </div>
             <form
               onSubmit={(e: FormEvent) => {
                 e.preventDefault();
                 createEventMut.mutate();
               }}
-              className="space-y-3"
+              className="space-y-3.5"
             >
               <div>
                 <label htmlFor="ev-type" className="block text-xs font-semibold mb-1">
@@ -1312,23 +1319,37 @@ export function CaseDetail() {
             </form>
           </div>
 
-          <div className="lg:col-span-7 lt-card p-5 space-y-4">
-            <h2 className="text-base font-semibold">事件时间线</h2>
+          <div className="lg:col-span-7 lt-card p-5 sm:p-6 space-y-5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+                  <History className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
+                  事件时间线
+                </h2>
+              </div>
+              {sortedEvents.length > 0 && (
+                <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                  共 {sortedEvents.length} 条
+                </span>
+              )}
+            </div>
             {sortedEvents.length === 0 ? (
-              <p className="py-8 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
+              <div className="lt-surface-tonal px-4 py-8 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
                 暂无程序事件
-              </p>
+              </div>
             ) : (
-              <ol className="relative space-y-4 border-l-2 border-[var(--md-sys-color-outline-variant)] ml-2 pl-5">
+              <ol className="relative space-y-3 border-l-2 border-[var(--md-sys-color-outline-variant)] ml-2 pl-5">
                 {sortedEvents.map((ev) => {
                   const linkedDls = deadlinesByEventId.get(ev.id) ?? [];
                   return (
                     <li key={ev.id} className="relative">
                       <span
                         aria-hidden="true"
-                        className="absolute -left-[25px] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-surface-container-lowest)]"
+                        className="absolute -left-[25px] top-4 h-2.5 w-2.5 rounded-full border-2 border-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-surface-container-lowest)]"
                       />
-                      <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="lt-surface-tonal p-3.5 flex flex-wrap items-start justify-between gap-2">
                         <div className="space-y-1 min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-semibold text-sm text-[var(--md-sys-color-on-surface)]">
@@ -1393,16 +1414,23 @@ export function CaseDetail() {
 
       {/* Tab 2: Deadlines */}
       {activeTab === "deadlines" && (
-        <div className="lt-card p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="lt-card p-5 sm:p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <h2 className="text-base font-semibold">法定期限</h2>
-              {detail.deadlines.length > 0 && (
-                <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                  待办 {openDeadlines.length}
-                  {completedDeadlines.length > 0 ? ` / 已办结 ${completedDeadlines.length}` : ""}
-                </span>
-              )}
+              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+                <Clock className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <div className="flex items-baseline gap-2.5">
+                <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
+                  法定期限
+                </h2>
+                {detail.deadlines.length > 0 && (
+                  <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                    待办 {openDeadlines.length}
+                    {completedDeadlines.length > 0 ? ` / 已办结 ${completedDeadlines.length}` : ""}
+                  </span>
+                )}
+              </div>
             </div>
             <button
               type="button"
@@ -1438,21 +1466,21 @@ export function CaseDetail() {
           </div>
 
           {detail.deadlines.length === 0 ? (
-            <p className="py-8 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
+            <div className="lt-surface-tonal px-4 py-8 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
               暂无法定期限
-            </p>
+            </div>
           ) : (
             <div className="space-y-4">
               {openDeadlines.length > 0 && (
-                <div className="divide-y divide-border/60">
+                <div className="space-y-3">
                   {openDeadlines.map((dl) => {
                     const cd = getDeadlineCountdownMeta(dl.due_date, false);
                     return (
                       <div
                         key={dl.id}
-                        className="flex flex-wrap items-center justify-between gap-4 py-4 first:pt-1 last:pb-0"
+                        className="rounded-[var(--md-sys-shape-corner-md)] border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] p-4 flex flex-wrap items-center justify-between gap-4"
                       >
-                        <div className="min-w-0 flex-1 space-y-1">
+                        <div className="min-w-0 flex-1 space-y-1.5">
                           <div className="flex flex-wrap items-center gap-2">
                             <RiskBadge risk={dl.risk_level} />
                             <span className="font-semibold text-sm text-[var(--md-sys-color-on-surface)]">
@@ -1481,10 +1509,13 @@ export function CaseDetail() {
                               {c.visibility === "private"
                                 ? "仅本人"
                                 : NOTIFY_TARGET_LABELS[dl.notify_target_type]}
-                              {dl.reminder_offsets_days.length > 0
-                                ? ` · 提前 ${dl.reminder_offsets_days.join("/")} 天`
-                                : ""}
                             </span>
+                            {dl.reminder_offsets_days.length > 0 && (
+                              <>
+                                <span aria-hidden="true" className="lt-vsep" />
+                                <span>提前 {dl.reminder_offsets_days.join("/")} 天</span>
+                              </>
+                            )}
                           </div>
                           {(dl.roll_reason || dl.override_reason) && (
                             <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
@@ -1502,7 +1533,7 @@ export function CaseDetail() {
                               setOverrideDueDate(dl.due_date);
                               setOverrideReason(dl.override_reason || "");
                             }}
-                            className="lt-btn-text"
+                            className="lt-btn-secondary min-h-8 px-3 text-xs"
                           >
                             调整到期日
                           </button>
@@ -1515,7 +1546,7 @@ export function CaseDetail() {
                                 payload: { is_completed: true },
                               })
                             }
-                            className="lt-btn-primary"
+                            className="lt-btn-primary min-h-8 px-3.5 text-xs"
                           >
                             <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>办结</span>
@@ -1533,11 +1564,11 @@ export function CaseDetail() {
                     <span>已办结期限（{completedDeadlines.length}）</span>
                     <ChevronDown className="h-4 w-4 lt-disclosure-chevron" aria-hidden="true" />
                   </summary>
-                  <div className="lt-disclosure-body divide-y divide-border/50">
+                  <div className="lt-disclosure-body space-y-2">
                     {completedDeadlines.map((dl) => (
                       <div
                         key={dl.id}
-                        className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0 opacity-80"
+                        className="lt-surface-tonal flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 opacity-80"
                       >
                         <div className="space-y-0.5 min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
@@ -1576,15 +1607,22 @@ export function CaseDetail() {
 
       {/* Tab 3: Schedules */}
       {activeTab === "schedules" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-5 lt-card p-5 space-y-3">
-            <h2 className="text-base font-semibold">新建日程</h2>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div className="lg:col-span-5 lt-card p-5 sm:p-6 space-y-5">
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+                <Plus className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
+                新建日程
+              </h2>
+            </div>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 createSchedMut.mutate();
               }}
-              className="space-y-3"
+              className="space-y-3.5"
             >
               <div>
                 <label htmlFor="cs-title" className="block text-xs font-semibold mb-1">
@@ -1659,9 +1697,16 @@ export function CaseDetail() {
             </form>
           </div>
 
-          <div className="lg:col-span-7 lt-card p-5 space-y-4">
+          <div className="lg:col-span-7 lt-card p-5 sm:p-6 space-y-5">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-base font-semibold">日程列表</h2>
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+                  <CalendarClock className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
+                  日程列表
+                </h2>
+              </div>
               {(schedulesQuery.data?.length ?? 0) > 0 && (
                 <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
                   待进行 {openSchedules.length}
@@ -1678,19 +1723,19 @@ export function CaseDetail() {
                 日程加载失败。
               </div>
             ) : (schedulesQuery.data?.length ?? 0) === 0 ? (
-              <p className="py-8 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
+              <div className="lt-surface-tonal px-4 py-8 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
                 暂无日程
-              </p>
+              </div>
             ) : (
               <div className="space-y-4">
                 {openSchedules.length > 0 && (
-                  <div className="divide-y divide-border/60">
+                  <div className="space-y-3">
                     {openSchedules.map((s) => {
                       const schedCd = getScheduleCountdownMeta(s.start_time);
                       return (
                         <div
                           key={s.id}
-                          className="flex flex-wrap items-center justify-between gap-3 py-3.5 first:pt-1 last:pb-0"
+                          className="rounded-[var(--md-sys-shape-corner-md)] border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] p-4 flex flex-wrap items-center justify-between gap-3"
                         >
                           <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
@@ -1725,7 +1770,7 @@ export function CaseDetail() {
                               type="button"
                               disabled={toggleSchedMut.isPending}
                               onClick={() => toggleSchedMut.mutate({ schedId: s.id, completed: true })}
-                              className="lt-btn-text min-h-8 px-2.5 text-xs"
+                              className="lt-btn-secondary min-h-8 px-3 text-xs"
                             >
                               标为已完成
                             </button>
@@ -1751,27 +1796,32 @@ export function CaseDetail() {
                       <span>已完成日程（{completedSchedules.length}）</span>
                       <ChevronDown className="h-4 w-4 lt-disclosure-chevron" aria-hidden="true" />
                     </summary>
-                    <div className="lt-disclosure-body divide-y divide-border/50">
+                    <div className="lt-disclosure-body space-y-2">
                       {completedSchedules.map((s) => (
                         <div
                           key={s.id}
-                          className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0 opacity-75"
+                          className="lt-surface-tonal flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 opacity-80"
                         >
-                          <div className="min-w-0">
+                          <div className="min-w-0 space-y-0.5">
                             <p className="text-sm font-medium line-through text-[var(--md-sys-color-on-surface-variant)]">
                               {s.title}
                             </p>
-                            <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                              {formatShanghaiTimeRange(s.start_time, s.end_time)}
-                              {s.location ? ` · ${s.location}` : ""}
-                            </p>
+                            <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                              <span>{formatShanghaiTimeRange(s.start_time, s.end_time)}</span>
+                              {s.location && (
+                                <>
+                                  <span aria-hidden="true" className="lt-vsep" />
+                                  <span>{s.location}</span>
+                                </>
+                              )}
+                            </div>
                           </div>
                           <div className="flex items-center gap-1.5">
                             <button
                               type="button"
                               disabled={toggleSchedMut.isPending}
                               onClick={() => toggleSchedMut.mutate({ schedId: s.id, completed: false })}
-                              className="lt-btn-text min-h-8 px-2.5 text-xs"
+                              className="lt-btn-secondary min-h-8 px-2.5 text-xs"
                             >
                               重开
                             </button>
@@ -1798,18 +1848,25 @@ export function CaseDetail() {
 
       {/* Tab 4: 5 Standard Folders Tree & Upload */}
       {activeTab === "files" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-4 lt-card p-5 space-y-3">
-            <h2 className="text-base font-semibold">上传文件</h2>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div className="lg:col-span-4 lt-card p-5 sm:p-6 space-y-5">
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+                <Upload className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
+                上传文件
+              </h2>
+            </div>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 uploadMut.mutate();
               }}
-              className="space-y-3"
+              className="space-y-3.5"
             >
               <div>
-                <label htmlFor="up-folder" className="block text-xs font-semibold mb-1">
+                <label htmlFor="up-folder" className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                   归档目录
                 </label>
                 <MdSelect
@@ -1825,7 +1882,7 @@ export function CaseDetail() {
                 </MdSelect>
               </div>
               <div>
-                <label htmlFor="up-subtype" className="block text-xs font-semibold mb-1">
+                <label htmlFor="up-subtype" className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                   文书标签
                 </label>
                 <input
@@ -1854,99 +1911,105 @@ export function CaseDetail() {
             </form>
           </div>
 
-          <div className="lg:col-span-8 lt-card divide-y divide-border/60 overflow-hidden">
-            <div className="flex items-center justify-between px-4 py-3 bg-[var(--md-sys-color-surface-container-low)]">
-              <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
-                标准案卷目录
-              </span>
+          <div className="lg:col-span-8 lt-card p-5 sm:p-6 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+                  <FolderOpen className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
+                  标准案卷目录
+                </h2>
+              </div>
               <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
                 共 {totalArchivedFiles} 份文书
               </span>
             </div>
-            {STANDARD_CASE_SUBFOLDERS.map((sf) => {
-              const entries = detail.files_tree[sf] ?? [];
-              const isSelectedFolder = uploadSubfolder === sf;
-              return (
-                <div key={sf} className={entries.length > 0 ? "p-4" : "px-4 py-3"}>
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="flex items-center gap-2 text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
-                      <FolderOpen
-                        className={`h-4 w-4 ${
-                          entries.length > 0
-                            ? "text-[var(--md-sys-color-primary)]"
-                            : "text-[var(--md-sys-color-outline)]"
-                        }`}
-                        aria-hidden="true"
-                      />
-                      <span className={entries.length === 0 ? "font-medium text-[var(--md-sys-color-on-surface-variant)]" : ""}>
-                        {sf}
-                      </span>
-                    </h3>
-                    <div className="flex items-center gap-2">
-                      {!isSelectedFolder && (
-                        <button
-                          type="button"
-                          onClick={() => setUploadSubfolder(sf)}
-                          className="text-xs text-[var(--md-sys-color-primary)] hover:underline"
-                        >
-                          传到此目录
-                        </button>
-                      )}
-                      <span className="rounded-full bg-[var(--md-sys-color-surface-container)] px-2 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                        {entries.length}
-                      </span>
-                    </div>
-                  </div>
-                  {entries.length > 0 && (
-                    <ul className="mt-2 divide-y divide-border/45 pl-6">
-                      {entries.map((entry) => (
-                        <li
-                          key={entry.rel_path}
-                          className="flex items-center justify-between gap-3 py-2 text-xs"
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <FileText
-                              className="h-3.5 w-3.5 text-[var(--md-sys-color-primary)] shrink-0"
-                              aria-hidden="true"
-                            />
-                            <span className="truncate font-medium">{entry.file_name}</span>
-                            <span className="text-[var(--md-sys-color-on-surface-variant)] shrink-0 tabular-nums">
-                              {Math.max(1, Math.round(entry.size_bytes / 1024))} KB
-                            </span>
-                          </div>
+            <div className="space-y-3">
+              {STANDARD_CASE_SUBFOLDERS.map((sf) => {
+                const entries = detail.files_tree[sf] ?? [];
+                const isSelectedFolder = uploadSubfolder === sf;
+                return (
+                  <div key={sf} className="lt-surface-tonal p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="flex items-center gap-2 text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                        <FolderOpen
+                          className={`h-4 w-4 ${
+                            entries.length > 0
+                              ? "text-[var(--md-sys-color-primary)]"
+                              : "text-[var(--md-sys-color-outline)]"
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span className={entries.length === 0 ? "font-medium text-[var(--md-sys-color-on-surface-variant)]" : ""}>
+                          {sf}
+                        </span>
+                      </h3>
+                      <div className="flex items-center gap-2">
+                        {!isSelectedFolder && (
                           <button
                             type="button"
-                            onClick={() => handleDownload(entry.rel_path, entry.file_name)}
-                            className="lt-btn-text min-h-8 px-2.5 text-xs shrink-0"
+                            onClick={() => setUploadSubfolder(sf)}
+                            className="text-xs font-medium text-[var(--md-sys-color-primary)] hover:underline"
                           >
-                            <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>下载</span>
+                            传到此目录
                           </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              );
-            })}
+                        )}
+                        <span className="rounded-full bg-[var(--md-sys-color-surface-container)] px-2 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                          {entries.length}
+                        </span>
+                      </div>
+                    </div>
+                    {entries.length > 0 && (
+                      <ul className="space-y-2">
+                        {entries.map((entry) => (
+                          <li
+                            key={entry.rel_path}
+                            className="flex items-center justify-between gap-3 rounded-[var(--md-sys-shape-corner-sm)] border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] px-3 py-2 text-xs"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <FileText
+                                className="h-3.5 w-3.5 text-[var(--md-sys-color-primary)] shrink-0"
+                                aria-hidden="true"
+                              />
+                              <span className="truncate font-medium text-[var(--md-sys-color-on-surface)]">
+                                {entry.file_name}
+                              </span>
+                              <span className="text-[var(--md-sys-color-on-surface-variant)] shrink-0 tabular-nums">
+                                {Math.max(1, Math.round(entry.size_bytes / 1024))} KB
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleDownload(entry.rel_path, entry.file_name)}
+                              className="lt-btn-text min-h-8 px-2.5 text-xs shrink-0"
+                            >
+                              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>下载</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}
 
       {/* Tab 5: Team Members & Roles */}
       {activeTab === "members" && (
-        <div className="lt-card p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="flex items-center gap-2 text-base font-semibold">
-                <Users className="h-4 w-4 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
-                <span>办案成员</span>
+        <div className="lt-card p-5 sm:p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+                <Users className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
+                办案成员
               </h2>
-              {c.visibility === "private" && (
-                <p className="mt-1 text-xs text-[var(--md-sys-color-on-warning-container)]">
-                  私密案件仅本人可见，不支持添加成员。
-                </p>
-              )}
             </div>
             {isManager && c.visibility !== "private" && (
               <button
@@ -1961,8 +2024,12 @@ export function CaseDetail() {
             )}
           </div>
 
-          {c.visibility !== "private" && (
-            <div className="divide-y divide-border/50">
+          {c.visibility === "private" ? (
+            <div className="lt-surface-tonal p-4 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+              私密案件仅本人可见，不支持添加成员。
+            </div>
+          ) : (
+            <div className="space-y-2.5">
               {visibleMemberUsers.map((u) => {
                 const currentRole = effectiveMembersMap[u.id] ?? "none";
                 if (!isManager && currentRole === "none") return null;
@@ -1970,7 +2037,7 @@ export function CaseDetail() {
                 return (
                   <div
                     key={u.id}
-                    className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm"
+                    className="lt-surface-tonal flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm"
                   >
                     <div className="flex items-center gap-2.5">
                       <span
@@ -1984,7 +2051,7 @@ export function CaseDetail() {
                         {u.full_name.slice(0, 1)}
                       </span>
                       <div>
-                        <p className="font-semibold">{u.full_name}</p>
+                        <p className="font-semibold text-[var(--md-sys-color-on-surface)]">{u.full_name}</p>
                         <p className="flex items-center gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">
                           <span>{u.username}</span>
                           {!u.is_active && (
@@ -2034,10 +2101,21 @@ export function CaseDetail() {
 
       {/* Tab 6: Audit Logs */}
       {activeTab === "audit" && (
-        <div className="lt-card p-5 space-y-3">
-          <div className="flex items-center gap-2">
-            <History className="h-4 w-4 text-[var(--md-sys-color-on-surface-variant)]" aria-hidden="true" />
-            <h2 className="text-base font-bold">案件操作记录</h2>
+        <div className="lt-card p-5 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+                <History className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
+                案件操作记录
+              </h2>
+            </div>
+            {(auditQuery.data?.length ?? 0) > 0 && (
+              <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                共 {auditQuery.data!.length} 条
+              </span>
+            )}
           </div>
           {auditQuery.isLoading ? (
             <p className="py-8 text-center text-xs text-[var(--md-sys-color-on-surface-variant)]">
@@ -2048,25 +2126,30 @@ export function CaseDetail() {
               操作记录加载失败。
             </div>
           ) : (auditQuery.data?.length ?? 0) === 0 ? (
-            <p className="py-8 text-center text-xs text-[var(--md-sys-color-on-surface-variant)]">
-              暂无操作记录。
-            </p>
+            <div className="lt-surface-tonal px-4 py-8 text-center text-xs text-[var(--md-sys-color-on-surface-variant)]">
+              暂无操作记录
+            </div>
           ) : (
-            <div tabIndex={0} role="region" aria-label="案件操作记录表" className="table-wrapper max-h-[520px]">
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label="案件操作记录表"
+              className="table-wrapper max-h-[520px] rounded-[var(--md-sys-shape-corner-md)] border border-[var(--md-sys-color-outline-variant)]"
+            >
               <table className="text-left text-sm">
                 <caption className="sr-only">案件操作记录表</caption>
                 <thead className="bg-[var(--md-sys-color-surface-container-low)] text-xs text-[var(--md-sys-color-on-surface-variant)]">
                   <tr>
-                    <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-3 py-2.5 font-semibold">
+                    <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-3.5 py-2.5 font-semibold">
                       时间
                     </th>
-                    <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-3 py-2.5 font-semibold">
+                    <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-3.5 py-2.5 font-semibold">
                       操作人
                     </th>
-                    <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-3 py-2.5 font-semibold">
+                    <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-3.5 py-2.5 font-semibold">
                       操作类型
                     </th>
-                    <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-3 py-2.5 font-semibold">
+                    <th scope="col" className="border-b border-[var(--md-sys-color-outline-variant)] px-3.5 py-2.5 font-semibold">
                       详情
                     </th>
                   </tr>
@@ -2074,14 +2157,14 @@ export function CaseDetail() {
                 <tbody className="divide-y divide-border/50">
                   {auditQuery.data!.map((log) => (
                     <tr key={log.id} className="hover:bg-surface-low/50">
-                      <td className="px-3 py-2.5 whitespace-nowrap text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                      <td className="px-3.5 py-2.5 whitespace-nowrap text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
                         {formatShanghaiDateTime(log.created_at)}
                       </td>
-                      <td className="px-3 py-2.5 font-medium whitespace-nowrap">{log.actor_name}</td>
-                      <td className="px-3 py-2.5 font-semibold text-[var(--md-sys-color-primary)] whitespace-nowrap">
+                      <td className="px-3.5 py-2.5 font-medium whitespace-nowrap">{log.actor_name}</td>
+                      <td className="px-3.5 py-2.5 font-semibold text-[var(--md-sys-color-primary)] whitespace-nowrap">
                         {getCaseAuditActionLabel(log.action)}
                       </td>
-                      <td className="px-3 py-2.5 text-[var(--md-sys-color-on-surface-variant)] break-words">
+                      <td className="px-3.5 py-2.5 text-[var(--md-sys-color-on-surface-variant)] break-words">
                         {formatAuditDetail(log.detail, userNameMap)}
                       </td>
                     </tr>
@@ -2271,9 +2354,9 @@ export function CaseDetail() {
           </div>
 
           {c.case_category === "criminal" && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 border-t border-border/60 pt-3">
+            <div className="lt-surface-tonal p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label htmlFor="ed-crime-type" className="block text-xs font-semibold mb-1">
+                <label htmlFor="ed-crime-type" className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                   案件情形
                 </label>
                 <MdSelect
@@ -2289,7 +2372,7 @@ export function CaseDetail() {
                 </MdSelect>
               </div>
               <div>
-                <label htmlFor="ed-charge" className="block text-xs font-semibold mb-1">
+                <label htmlFor="ed-charge" className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                   涉嫌罪名
                 </label>
                 <input
@@ -2311,7 +2394,7 @@ export function CaseDetail() {
 
           {user?.id === c.owner_id && (
             <div className="space-y-1.5">
-              <span className="block text-xs font-semibold">可见性权限</span>
+              <span className="block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">可见性权限</span>
               <MdRadioGroup<CaseVisibility>
                 value={editVisibility}
                 onChange={setEditVisibility}
@@ -2325,7 +2408,7 @@ export function CaseDetail() {
             </div>
           )}
 
-          <div className="flex justify-end gap-2 pt-3 border-t border-border/50">
+          <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setEditCaseOpen(false)} className="lt-btn-text">
               取消
             </button>
@@ -2408,9 +2491,9 @@ export function CaseDetail() {
             </div>
           </div>
 
-          <div className="space-y-1.5">
+          <div className="lt-surface-tonal p-3.5 space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="block text-xs font-semibold">提醒</span>
+              <span className="block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">提醒</span>
               <Link
                 to="/settings?tab=offsets"
                 onClick={() => setDlModalOpen(false)}
@@ -2520,7 +2603,7 @@ export function CaseDetail() {
               label="遇节假日顺延至工作日"
             />
           </div>
-          <div className="flex justify-end gap-2 pt-3 border-t border-border/50">
+          <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setDlModalOpen(false)} className="lt-btn-text">
               取消
             </button>
@@ -2584,7 +2667,7 @@ export function CaseDetail() {
                 className="lt-input"
               />
             </div>
-            <div className="flex justify-end gap-2 pt-3 border-t border-border/50">
+            <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setOverrideTarget(null)} className="lt-btn-text">
                 取消
               </button>
@@ -2645,7 +2728,7 @@ export function CaseDetail() {
               className="lt-input"
             />
           </div>
-          <div className="flex justify-end gap-2 pt-3 border-t border-border/50">
+          <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setCustodyEditOpen(false)} className="lt-btn-text">
               取消
             </button>
