@@ -14,6 +14,7 @@ interface MdRadioGroupProps<T extends string> {
   options: Array<MdRadioOption<T>>;
   ariaLabel?: string;
   columns?: 1 | 2 | 3;
+  variant?: "card" | "list";
   disabled?: boolean;
   className?: string;
 }
@@ -24,6 +25,7 @@ export function MdRadioGroup<T extends string>({
   options,
   ariaLabel,
   columns = 1,
+  variant = "card",
   disabled = false,
   className = "",
 }: MdRadioGroupProps<T>) {
@@ -56,10 +58,26 @@ export function MdRadioGroup<T extends string>({
     <div
       role="radiogroup"
       aria-label={ariaLabel}
-      className={`grid gap-2.5 ${gridClass} ${className}`}
+      className={
+        variant === "list"
+          ? `grid gap-1 ${gridClass} ${className}`
+          : `grid gap-2.5 ${gridClass} ${className}`
+      }
     >
       {options.map((opt, idx) => {
         const selected = opt.value === value;
+        const itemClass =
+          variant === "list"
+            ? `flex items-start gap-3 rounded-lg px-2.5 py-2.5 -mx-2.5 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--md-sys-color-primary)] disabled:cursor-not-allowed disabled:opacity-55 ${
+                selected
+                  ? "bg-primary-container/25"
+                  : "hover:bg-[var(--md-sys-color-surface-container-low)]"
+              }`
+            : `flex items-start gap-3 rounded-[var(--md-sys-shape-corner-md)] border px-3.5 py-3 text-left transition-[border-color,background-color,box-shadow] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--md-sys-color-primary)] disabled:cursor-not-allowed disabled:opacity-55 ${
+                selected
+                  ? "border-[var(--md-sys-color-primary)] bg-primary-container/65 shadow-sm ring-1 ring-primary/25"
+                  : "border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] hover:border-outline/50 hover:bg-[var(--md-sys-color-surface-container-low)]"
+              }`;
         return (
           <button
             key={opt.value}
@@ -73,11 +91,7 @@ export function MdRadioGroup<T extends string>({
             disabled={disabled}
             onKeyDown={(e) => handleKeyDown(e, idx)}
             onClick={() => onChange(opt.value)}
-            className={`flex items-start gap-3 rounded-[var(--md-sys-shape-corner-md)] border px-3.5 py-3 text-left transition-[border-color,background-color,box-shadow] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--md-sys-color-primary)] disabled:cursor-not-allowed disabled:opacity-55 ${
-              selected
-                ? "border-[var(--md-sys-color-primary)] bg-primary-container/65 shadow-sm ring-1 ring-primary/25"
-                : "border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] hover:border-outline/50 hover:bg-[var(--md-sys-color-surface-container-low)]"
-            }`}
+            className={itemClass}
           >
             <span
               aria-hidden="true"

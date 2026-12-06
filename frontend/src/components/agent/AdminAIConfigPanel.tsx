@@ -343,480 +343,482 @@ export function AdminAIConfigPanel() {
   const deleteTarget = providers.find((p) => p.id === deleteTargetId) ?? null;
 
   return (
-    <section aria-label="AI 助手配置" className="lt-card p-5 sm:p-6 space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
-            <Sparkles className="h-4 w-4" aria-hidden="true" />
-          </span>
-          <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
-            AI 助手与模型配置
-          </h2>
-        </div>
-
-        <button
-          type="button"
-          disabled={saveMut.isPending || configQuery.isLoading}
-          onClick={() => saveMut.mutate()}
-          className="lt-btn-primary"
-        >
-          {saveMut.isPending ? (
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-          ) : (
-            <Save className="h-4 w-4" aria-hidden="true" />
-          )}
-          <span>{saveMut.isPending ? "保存中..." : "保存 AI 配置"}</span>
-        </button>
-      </div>
-
-      {feedback && (
-        <div role="status" className="lt-alert-success">
-          {feedback}
-        </div>
-      )}
-      {errorMsg && (
-        <div role="alert" className="lt-alert-error">
-          {errorMsg}
-        </div>
-      )}
-
-      {configQuery.isLoading ? (
-        <p className="py-8 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
-          正在加载 AI 配置...
-        </p>
-      ) : configQuery.isError ? (
-        <div role="alert" className="lt-alert-error">
-          AI 配置加载失败，请刷新重试。
-        </div>
-      ) : (
-        <>
-          {/* Master toggles */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="lt-surface-tonal p-4">
-              <MdSwitch
-                checked={assistantEnabled}
-                onChange={setAssistantEnabled}
-                label="AI 助手"
-              />
-            </div>
-            <div className="lt-surface-tonal p-4">
-              <MdSwitch
-                checked={proactiveEnabled}
-                onChange={setProactiveEnabled}
-                label="收件箱智能补全"
-              />
-            </div>
+    <div aria-label="AI 助手配置" className="space-y-4">
+      <section className="lt-card p-5 sm:p-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
+              AI 模型配置
+            </h2>
           </div>
 
-          {/* Default model */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 items-end">
-            <div>
-              <label
-                htmlFor="ai-default-model"
-                className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]"
-              >
-                默认模型
-              </label>
-              <MdSelect
-                id="ai-default-model"
-                value={defaultModelId}
-                onChange={(e) => setDefaultModelId(e.target.value)}
-                disabled={allModelOptions.length === 0}
-              >
-                {allModelOptions.length === 0 ? (
-                  <option value="">请先在下方添加可用模型</option>
-                ) : (
-                  <>
-                    <option value="">自动选用首个可用模型</option>
-                    {allModelOptions.map((opt) => (
-                      <option key={opt.id} value={opt.id}>
-                        {opt.label}（{opt.providerLabel}）
-                      </option>
-                    ))}
-                  </>
-                )}
-              </MdSelect>
-            </div>
-            <div className="flex sm:justify-end">
-              <button
-                type="button"
-                onClick={addProvider}
-                className="lt-btn-accent"
-              >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                <span>添加模型服务商</span>
-              </button>
-            </div>
+          <button
+            type="button"
+            disabled={saveMut.isPending || configQuery.isLoading}
+            onClick={() => saveMut.mutate()}
+            className="lt-btn-primary"
+          >
+            {saveMut.isPending ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Save className="h-4 w-4" aria-hidden="true" />
+            )}
+            <span>{saveMut.isPending ? "保存中..." : "保存 AI 配置"}</span>
+          </button>
+        </div>
+
+        {feedback && (
+          <div role="status" className="lt-alert-success">
+            {feedback}
           </div>
+        )}
+        {errorMsg && (
+          <div role="alert" className="lt-alert-error">
+            {errorMsg}
+          </div>
+        )}
 
-          {/* Providers list */}
-          {providers.length === 0 ? (
-            <div className="lt-surface-tonal flex flex-col items-center justify-center gap-3 px-4 py-8 text-center">
-              <p className="text-sm text-[var(--md-sys-color-on-surface-variant)]">
-                尚未配置模型服务商，添加后即可选用模型并测试连接。
-              </p>
-              <button type="button" onClick={addProvider} className="lt-btn-secondary">
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                <span>添加首个服务商</span>
-              </button>
+        {configQuery.isLoading ? (
+          <p className="py-8 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
+            正在加载 AI 配置...
+          </p>
+        ) : configQuery.isError ? (
+          <div role="alert" className="lt-alert-error">
+            AI 配置加载失败，请刷新重试。
+          </div>
+        ) : (
+          <>
+            {/* Master toggles directly on white card */}
+            <div className="grid grid-cols-1 gap-x-10 gap-y-3 sm:grid-cols-2">
+              <div className="py-1">
+                <MdSwitch
+                  checked={assistantEnabled}
+                  onChange={setAssistantEnabled}
+                  label="AI 助手"
+                />
+              </div>
+              <div className="py-1">
+                <MdSwitch
+                  checked={proactiveEnabled}
+                  onChange={setProactiveEnabled}
+                  label="收件箱智能补全"
+                />
+              </div>
             </div>
-          ) : (
-            <div className="space-y-4">
-              {providers.map((provider, providerIdx) => {
-                const fetched = fetchedModelsByProvider[provider.id];
-                const testRes = testResults[provider.id];
-                const keyVisible = Boolean(revealedKeys[provider.id]);
 
-                return (
-                  <div
-                    key={provider.id}
-                    className="lt-surface-tonal p-4 space-y-4"
-                  >
-                    {/* Provider header */}
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 items-end">
-                      <div className="sm:col-span-4">
-                        <label
-                          htmlFor={`ai-provider-label-${providerIdx}`}
-                          className="mb-1 block text-xs font-semibold"
-                        >
-                          服务商名称
-                        </label>
-                        <input
-                          id={`ai-provider-label-${providerIdx}`}
-                          type="text"
-                          value={provider.label}
-                          onChange={(e) =>
-                            updateProvider(provider.id, (p) => ({
-                              ...p,
-                              label: e.target.value,
-                            }))
-                          }
-                          placeholder="如：主力聚合接口 / 官方 Claude"
-                          className="lt-input"
-                        />
-                      </div>
+            {/* Default model + add provider */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 items-end">
+              <div>
+                <label
+                  htmlFor="ai-default-model"
+                  className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]"
+                >
+                  默认模型
+                </label>
+                <MdSelect
+                  id="ai-default-model"
+                  value={defaultModelId}
+                  onChange={(e) => setDefaultModelId(e.target.value)}
+                  disabled={allModelOptions.length === 0}
+                >
+                  {allModelOptions.length === 0 ? (
+                    <option value="">请先添加可用模型</option>
+                  ) : (
+                    <>
+                      <option value="">自动选用首个可用模型</option>
+                      {allModelOptions.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.label}（{opt.providerLabel}）
+                        </option>
+                      ))}
+                    </>
+                  )}
+                </MdSelect>
+              </div>
+              <div className="flex sm:justify-end">
+                <button
+                  type="button"
+                  onClick={addProvider}
+                  className="lt-btn-accent"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  <span>添加模型服务商</span>
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </section>
 
-                      <div className="sm:col-span-5">
-                        <label
-                          htmlFor={`ai-provider-proto-${providerIdx}`}
-                          className="mb-1 block text-xs font-semibold"
-                        >
-                          接口协议
-                        </label>
-                        <MdSelect
-                          id={`ai-provider-proto-${providerIdx}`}
-                          value={provider.protocol}
-                          onChange={(e) =>
-                            handleProtocolChange(
-                              provider.id,
-                              e.target.value as AgentProtocol
-                            )
-                          }
-                        >
-                          {PROTOCOL_OPTIONS.map((opt) => (
-                            <option key={opt.value} value={opt.value}>
-                              {opt.label}
-                            </option>
-                          ))}
-                        </MdSelect>
-                      </div>
+      {/* Providers list: each provider is its own flat top-level lt-card */}
+      {!configQuery.isLoading && !configQuery.isError && (
+        providers.length === 0 ? (
+          <section className="lt-card flex flex-col items-center justify-center gap-3 px-6 py-10 text-center">
+            <p className="text-sm text-[var(--md-sys-color-on-surface-variant)]">
+              尚未配置模型服务商，添加后即可选用模型并测试连接。
+            </p>
+            <button type="button" onClick={addProvider} className="lt-btn-secondary">
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>添加首个服务商</span>
+            </button>
+          </section>
+        ) : (
+          providers.map((provider, providerIdx) => {
+            const fetched = fetchedModelsByProvider[provider.id];
+            const testRes = testResults[provider.id];
+            const keyVisible = Boolean(revealedKeys[provider.id]);
 
-                      <div className="sm:col-span-3 flex justify-end">
-                        <button
-                          type="button"
-                          onClick={() => setDeleteTargetId(provider.id)}
-                          className="lt-btn-text min-h-9 px-3 text-xs text-[var(--md-sys-color-error)]"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>移除服务商</span>
-                        </button>
-                      </div>
-                    </div>
+            return (
+              <section
+                key={provider.id}
+                className="lt-card p-5 sm:p-6 space-y-4"
+              >
+                {/* Provider header */}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 items-end">
+                  <div className="sm:col-span-4">
+                    <label
+                      htmlFor={`ai-provider-label-${providerIdx}`}
+                      className="mb-1 block text-xs font-semibold"
+                    >
+                      服务商名称
+                    </label>
+                    <input
+                      id={`ai-provider-label-${providerIdx}`}
+                      type="text"
+                      value={provider.label}
+                      onChange={(e) =>
+                        updateProvider(provider.id, (p) => ({
+                          ...p,
+                          label: e.target.value,
+                        }))
+                      }
+                      placeholder="如：主力聚合接口 / 官方 Claude"
+                      className="lt-input"
+                    />
+                  </div>
 
-                    {/* URL + API Key */}
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <div>
-                        <label
-                          htmlFor={`ai-provider-url-${providerIdx}`}
-                          className="mb-1 block text-xs font-semibold"
-                        >
-                          接口地址
-                        </label>
-                        <input
-                          id={`ai-provider-url-${providerIdx}`}
-                          type="url"
-                          value={provider.base_url}
-                          onChange={(e) =>
-                            updateProvider(provider.id, (p) => ({
-                              ...p,
-                              base_url: e.target.value,
-                            }))
-                          }
-                          placeholder="https://api.example.com/v1"
-                          className="lt-input"
-                        />
-                      </div>
+                  <div className="sm:col-span-5">
+                    <label
+                      htmlFor={`ai-provider-proto-${providerIdx}`}
+                      className="mb-1 block text-xs font-semibold"
+                    >
+                      接口协议
+                    </label>
+                    <MdSelect
+                      id={`ai-provider-proto-${providerIdx}`}
+                      value={provider.protocol}
+                      onChange={(e) =>
+                        handleProtocolChange(
+                          provider.id,
+                          e.target.value as AgentProtocol
+                        )
+                      }
+                    >
+                      {PROTOCOL_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </MdSelect>
+                  </div>
 
-                      <div>
-                        <div className="mb-1 flex items-center justify-between gap-2">
-                          <label
-                            htmlFor={`ai-provider-key-${providerIdx}`}
-                            className="block text-xs font-semibold"
-                          >
-                            API Key
-                          </label>
-                          {provider.has_api_key && !provider.api_key && (
-                            <span className="text-[11px] font-medium text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                              {provider.api_key_masked
-                                ? `已保存（${provider.api_key_masked}）`
-                                : "已保存"}
-                            </span>
-                          )}
-                        </div>
-                        <div className="relative">
-                          <input
-                            id={`ai-provider-key-${providerIdx}`}
-                            type={keyVisible ? "text" : "password"}
-                            autoComplete="new-password"
-                            value={provider.api_key}
-                            onChange={(e) =>
-                              updateProvider(provider.id, (p) => ({
-                                ...p,
-                                api_key: e.target.value,
-                              }))
-                            }
-                            placeholder={
-                              provider.has_api_key
-                                ? "留空保持原密钥不变"
-                                : "输入服务商 API Key"
-                            }
-                            className="lt-input pr-10"
-                          />
-                          <button
-                            type="button"
-                            aria-label={keyVisible ? "隐藏密钥" : "显示密钥"}
-                            onClick={() =>
-                              setRevealedKeys((prev) => ({
-                                ...prev,
-                                [provider.id]: !prev[provider.id],
-                              }))
-                            }
-                            className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container)]"
-                          >
-                            {keyVisible ? (
-                              <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-                            ) : (
-                              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                            )}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
+                  <div className="sm:col-span-3 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTargetId(provider.id)}
+                      className="lt-btn-text min-h-9 px-3 text-xs text-[var(--md-sys-color-error)]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>移除服务商</span>
+                    </button>
+                  </div>
+                </div>
 
-                    {/* Provider toolbar */}
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={fetchingProviderId === provider.id}
-                        onClick={() => void handleFetchModels(provider)}
-                        className="lt-btn-secondary min-h-8 px-3 text-xs"
+                {/* URL + API Key */}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor={`ai-provider-url-${providerIdx}`}
+                      className="mb-1 block text-xs font-semibold"
+                    >
+                      接口地址
+                    </label>
+                    <input
+                      id={`ai-provider-url-${providerIdx}`}
+                      type="url"
+                      value={provider.base_url}
+                      onChange={(e) =>
+                        updateProvider(provider.id, (p) => ({
+                          ...p,
+                          base_url: e.target.value,
+                        }))
+                      }
+                      placeholder="https://api.example.com/v1"
+                      className="lt-input"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <label
+                        htmlFor={`ai-provider-key-${providerIdx}`}
+                        className="block text-xs font-semibold"
                       >
-                        {fetchingProviderId === provider.id ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                        ) : (
-                          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                        )}
-                        <span>拉取模型列表</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={testingProviderId === provider.id}
-                        onClick={() => void handleTestProvider(provider)}
-                        className="lt-btn-secondary min-h-8 px-3 text-xs"
-                      >
-                        {testingProviderId === provider.id ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                        ) : (
-                          <PlugZap className="h-3.5 w-3.5" aria-hidden="true" />
-                        )}
-                        <span>测试连接</span>
-                      </button>
-
-                      {testRes && (
-                        <span
-                          className={`inline-flex items-center gap-1.5 text-xs font-medium ${
-                            testRes.ok
-                              ? "text-[var(--md-sys-color-tertiary)]"
-                              : "text-[var(--md-sys-color-error)]"
-                          }`}
-                        >
-                          {testRes.ok ? (
-                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                          ) : (
-                            <XCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                          )}
-                          <span>
-                            {testRes.message}
-                            {typeof testRes.latencyMs === "number"
-                              ? ` ${testRes.latencyMs}ms`
-                              : ""}
-                          </span>
+                        API Key
+                      </label>
+                      {provider.has_api_key && !provider.api_key && (
+                        <span className="text-[11px] font-medium text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                          {provider.api_key_masked
+                            ? `已保存（${provider.api_key_masked}）`
+                            : "已保存"}
                         </span>
                       )}
                     </div>
-
-                    {/* Fetched candidate models */}
-                    {fetched && fetched.length > 0 && (
-                      <div className="space-y-2 pt-1">
-                        <div className="flex items-center justify-between gap-2 text-xs">
-                          <span className="font-semibold text-[var(--md-sys-color-on-surface)]">
-                            发现 {fetched.length} 个模型，点击加入可用清单
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setFetchedModelsByProvider((prev) => {
-                                const next = { ...prev };
-                                delete next[provider.id];
-                                return next;
-                              })
-                            }
-                            className="lt-btn-text min-h-7 px-2 text-xs"
-                          >
-                            收起
-                          </button>
-                        </div>
-                        <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
-                          {fetched.map((m) => {
-                            const exists = provider.models.some((cur) => cur.id === m.id);
-                            return (
-                              <button
-                                key={m.id}
-                                type="button"
-                                disabled={exists}
-                                onClick={() => addFetchedModel(provider.id, m)}
-                                className={`lt-chip ${
-                                  exists ? "opacity-50 cursor-default" : "cursor-pointer"
-                                }`}
-                              >
-                                <Plus className="h-3 w-3" aria-hidden="true" />
-                                <span>{m.label || m.id}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Configured models */}
-                    <div className="space-y-2.5 pt-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
-                          可用模型（{provider.models.length}）
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => addModelRow(provider.id)}
-                          className="lt-btn-text min-h-8 px-2.5 text-xs text-[var(--md-sys-color-primary)]"
-                        >
-                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>手动添加模型</span>
-                        </button>
-                      </div>
-
-                      {provider.models.length === 0 ? (
-                        <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                          暂无模型，可点击「拉取模型列表」或「手动添加模型」。
-                        </p>
-                      ) : (
-                        <div className="space-y-2">
-                          {provider.models.map((model, mIdx) => (
-                            <div
-                              key={`${provider.id}-model-${mIdx}`}
-                              className="grid grid-cols-1 gap-2 py-0.5 sm:grid-cols-12 items-center"
-                            >
-                              <div className="sm:col-span-4">
-                                <input
-                                  type="text"
-                                  aria-label="模型名称"
-                                  value={model.id}
-                                  onChange={(e) =>
-                                    updateModelRow(provider.id, mIdx, {
-                                      id: e.target.value,
-                                      label:
-                                        !model.label || model.label === model.id
-                                          ? e.target.value
-                                          : model.label,
-                                    })
-                                  }
-                                  placeholder="模型标识，如 claude-sonnet-4"
-                                  className="lt-input py-1.5 text-xs"
-                                />
-                              </div>
-                              <div className="sm:col-span-3">
-                                <input
-                                  type="text"
-                                  aria-label="显示名称"
-                                  value={model.label}
-                                  onChange={(e) =>
-                                    updateModelRow(provider.id, mIdx, {
-                                      label: e.target.value,
-                                    })
-                                  }
-                                  placeholder="显示名称"
-                                  className="lt-input py-1.5 text-xs"
-                                />
-                              </div>
-                              <div className="sm:col-span-2 flex items-center gap-2">
-                                <MdSwitch
-                                  checked={model.supports_thinking}
-                                  onChange={(checked) =>
-                                    updateModelRow(provider.id, mIdx, {
-                                      supports_thinking: checked,
-                                    })
-                                  }
-                                  ariaLabel="支持思考"
-                                />
-                                <span className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                                  思考
-                                </span>
-                              </div>
-                              <div className="sm:col-span-2 flex items-center gap-2">
-                                <MdSwitch
-                                  checked={model.supports_vision}
-                                  onChange={(checked) =>
-                                    updateModelRow(provider.id, mIdx, {
-                                      supports_vision: checked,
-                                    })
-                                  }
-                                  ariaLabel="支持识图"
-                                />
-                                <span className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                                  识图
-                                </span>
-                              </div>
-                              <div className="sm:col-span-1 flex justify-end">
-                                <button
-                                  type="button"
-                                  aria-label="删除模型"
-                                  onClick={() => removeModelRow(provider.id, mIdx)}
-                                  className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-error)]"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                </button>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                    <div className="relative">
+                      <input
+                        id={`ai-provider-key-${providerIdx}`}
+                        type={keyVisible ? "text" : "password"}
+                        autoComplete="new-password"
+                        value={provider.api_key}
+                        onChange={(e) =>
+                          updateProvider(provider.id, (p) => ({
+                            ...p,
+                            api_key: e.target.value,
+                          }))
+                        }
+                        placeholder={
+                          provider.has_api_key
+                            ? "留空保持原密钥不变"
+                            : "输入服务商 API Key"
+                        }
+                        className="lt-input pr-10"
+                      />
+                      <button
+                        type="button"
+                        aria-label={keyVisible ? "隐藏密钥" : "显示密钥"}
+                        onClick={() =>
+                          setRevealedKeys((prev) => ({
+                            ...prev,
+                            [provider.id]: !prev[provider.id],
+                          }))
+                        }
+                        className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container)]"
+                      >
+                        {keyVisible ? (
+                          <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : (
+                          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                      </button>
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </>
+                </div>
+
+                {/* Provider toolbar */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={fetchingProviderId === provider.id}
+                    onClick={() => void handleFetchModels(provider)}
+                    className="lt-btn-secondary min-h-8 px-3 text-xs"
+                  >
+                    {fetchingProviderId === provider.id ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    <span>拉取模型列表</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={testingProviderId === provider.id}
+                    onClick={() => void handleTestProvider(provider)}
+                    className="lt-btn-secondary min-h-8 px-3 text-xs"
+                  >
+                    {testingProviderId === provider.id ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <PlugZap className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    <span>测试连接</span>
+                  </button>
+
+                  {testRes && (
+                    <span
+                      className={`inline-flex items-center gap-1.5 text-xs font-medium ${
+                        testRes.ok
+                          ? "text-[var(--md-sys-color-tertiary)]"
+                          : "text-[var(--md-sys-color-error)]"
+                      }`}
+                    >
+                      {testRes.ok ? (
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <XCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      )}
+                      <span>
+                        {testRes.message}
+                        {typeof testRes.latencyMs === "number"
+                          ? ` ${testRes.latencyMs}ms`
+                          : ""}
+                      </span>
+                    </span>
+                  )}
+                </div>
+
+                {/* Fetched candidate models */}
+                {fetched && fetched.length > 0 && (
+                  <div className="space-y-2 pt-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-[var(--md-sys-color-on-surface)]">
+                        发现 {fetched.length} 个模型，点击加入可用清单
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFetchedModelsByProvider((prev) => {
+                            const next = { ...prev };
+                            delete next[provider.id];
+                            return next;
+                          })
+                        }
+                        className="lt-btn-text min-h-7 px-2 text-xs"
+                      >
+                        收起
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
+                      {fetched.map((m) => {
+                        const exists = provider.models.some((cur) => cur.id === m.id);
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            disabled={exists}
+                            onClick={() => addFetchedModel(provider.id, m)}
+                            className={`lt-chip ${
+                              exists ? "opacity-50 cursor-default" : "cursor-pointer"
+                            }`}
+                          >
+                            <Plus className="h-3 w-3" aria-hidden="true" />
+                            <span>{m.label || m.id}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Configured models directly on white card */}
+                <div className="space-y-2.5 pt-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+                      可用模型（{provider.models.length}）
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => addModelRow(provider.id)}
+                      className="lt-btn-text min-h-8 px-2.5 text-xs text-[var(--md-sys-color-primary)]"
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>手动添加模型</span>
+                    </button>
+                  </div>
+
+                  {provider.models.length === 0 ? (
+                    <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                      暂无模型，可点击「拉取模型列表」或「手动添加模型」。
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {provider.models.map((model, mIdx) => (
+                        <div
+                          key={`${provider.id}-model-${mIdx}`}
+                          className="grid grid-cols-1 gap-2 py-0.5 sm:grid-cols-12 items-center"
+                        >
+                          <div className="sm:col-span-4">
+                            <input
+                              type="text"
+                              aria-label="模型名称"
+                              value={model.id}
+                              onChange={(e) =>
+                                updateModelRow(provider.id, mIdx, {
+                                  id: e.target.value,
+                                  label:
+                                    !model.label || model.label === model.id
+                                      ? e.target.value
+                                      : model.label,
+                                })
+                              }
+                              placeholder="模型标识，如 claude-sonnet-4"
+                              className="lt-input py-1.5 text-xs"
+                            />
+                          </div>
+                          <div className="sm:col-span-3">
+                            <input
+                              type="text"
+                              aria-label="显示名称"
+                              value={model.label}
+                              onChange={(e) =>
+                                updateModelRow(provider.id, mIdx, {
+                                  label: e.target.value,
+                                })
+                              }
+                              placeholder="显示名称"
+                              className="lt-input py-1.5 text-xs"
+                            />
+                          </div>
+                          <div className="sm:col-span-2 flex items-center gap-2">
+                            <MdSwitch
+                              checked={model.supports_thinking}
+                              onChange={(checked) =>
+                                updateModelRow(provider.id, mIdx, {
+                                  supports_thinking: checked,
+                                })
+                              }
+                              ariaLabel="支持思考"
+                            />
+                            <span className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                              思考
+                            </span>
+                          </div>
+                          <div className="sm:col-span-2 flex items-center gap-2">
+                            <MdSwitch
+                              checked={model.supports_vision}
+                              onChange={(checked) =>
+                                updateModelRow(provider.id, mIdx, {
+                                  supports_vision: checked,
+                                })
+                              }
+                              ariaLabel="支持识图"
+                            />
+                            <span className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                              识图
+                            </span>
+                          </div>
+                          <div className="sm:col-span-1 flex justify-end">
+                            <button
+                              type="button"
+                              aria-label="删除模型"
+                              onClick={() => removeModelRow(provider.id, mIdx)}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-error)]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </section>
+            );
+          })
+        )
       )}
 
       <ConfirmDialog
@@ -833,6 +835,6 @@ export function AdminAIConfigPanel() {
         confirmLabel="确认移除"
         tone="danger"
       />
-    </section>
+    </div>
   );
 }
