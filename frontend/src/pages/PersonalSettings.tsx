@@ -1325,7 +1325,11 @@ export function PersonalSettings() {
                           </div>
                           {row.case_id && (
                             <Link
-                              to={`/cases/${row.case_id}`}
+                              to={
+                                row.source_type === "schedule"
+                                  ? `/cases/${row.case_id}?tab=schedules`
+                                  : `/cases/${row.case_id}`
+                              }
                               className="mt-0.5 inline-block text-xs font-medium text-[var(--md-sys-color-primary)] hover:underline"
                             >
                               {row.case_title || "查看案件"}

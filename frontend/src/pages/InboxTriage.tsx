@@ -1194,7 +1194,14 @@ export function InboxTriage() {
                   <div className="flex flex-wrap items-center gap-3 pt-1">
                     {selectedItem.matched_case_id && (
                       <Link
-                        to={`/cases/${selectedItem.matched_case_id}`}
+                        to={
+                          selectedItem.item_type === "invoice_archive"
+                            ? `/cases/${selectedItem.matched_case_id}?tab=files`
+                            : Boolean(selectedPayload.auto_created_schedule_id) &&
+                                selectedPayload.event_type_guess === "hearing_scheduled"
+                              ? `/cases/${selectedItem.matched_case_id}?tab=schedules`
+                              : `/cases/${selectedItem.matched_case_id}`
+                        }
                         className="lt-btn-accent py-1.5 px-3"
                       >
                         查看归档案件 →
@@ -1431,7 +1438,7 @@ export function InboxTriage() {
                     >
                       <div className="min-w-0">
                         <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
-                          归档与程序事件
+                          归档与程序节点
                         </span>
                         <span className="ml-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">
                           {selectedItem.item_type === "invoice_archive"
@@ -1507,14 +1514,14 @@ export function InboxTriage() {
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div>
                             <label htmlFor="cf-evtype" className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
-                              程序事件
+                              程序节点
                             </label>
                             <MdSelect
                               id="cf-evtype"
                               value={eventType}
                               onChange={(e) => setEventType(e.target.value)}
                             >
-                              <option value="">不触发事件</option>
+                              <option value="">不触发节点</option>
                               {eventType && !filteredEventPresets.some((p) => p.value === eventType) && (
                                 <option value={eventType}>{getEventTypeLabel(eventType)}</option>
                               )}

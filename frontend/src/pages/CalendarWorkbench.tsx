@@ -1197,7 +1197,10 @@ export function CalendarWorkbench() {
                           <span>{selectedEvent.is_completed ? "重新打开" : "标记完成"}</span>
                         </button>
                         {selectedEvent.case_id && (
-                          <Link to={`/cases/${selectedEvent.case_id}`} className="lt-btn-secondary w-full">
+                          <Link
+                            to={`/cases/${selectedEvent.case_id}?tab=schedules`}
+                            className="lt-btn-secondary w-full"
+                          >
                             <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>案件详情</span>
                           </Link>

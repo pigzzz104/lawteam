@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -73,7 +73,14 @@ import type {
   RiskLevel,
 } from "@/types/api";
 
-type TabKey = "events" | "deadlines" | "schedules" | "files" | "members" | "audit";
+type TabKey = "deadlines" | "schedules" | "files" | "members" | "audit";
+
+function parseCaseDetailTab(raw: string | null): TabKey {
+  if (raw === "schedules" || raw === "files" || raw === "members" || raw === "audit") {
+    return raw;
+  }
+  return "deadlines";
+}
 
 const AUDIT_FIELD_LABELS: Record<string, string> = {
   case_title: "案件名称",
@@ -238,14 +245,28 @@ function formatAuditDetail(
 
 export function CaseDetail() {
   const { caseId } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user } = useAuth();
   const id = Number(caseId);
   const queryClient = useQueryClient();
 
-  const [activeTab, setActiveTab] = useState<TabKey>("events");
+  const activeTab = parseCaseDetailTab(searchParams.get("tab"));
+  const setActiveTab = (next: TabKey) => {
+    const params = new URLSearchParams(searchParams);
+    if (next === "deadlines") {
+      params.delete("tab");
+    } else {
+      params.set("tab", next);
+    }
+    setSearchParams(params, { replace: true });
+  };
+
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [eventModalOpen, setEventModalOpen] = useState(false);
+  const [eventModalError, setEventModalError] = useState<string | null>(null);
+  const [highlightedDeadlineId, setHighlightedDeadlineId] = useState<number | null>(null);
   const [dlModalError, setDlModalError] = useState<string | null>(null);
   const [overrideError, setOverrideError] = useState<string | null>(null);
   const [custodyError, setCustodyError] = useState<string | null>(null);
@@ -326,9 +347,11 @@ export function CaseDetail() {
   const [deleteSchedTarget, setDeleteSchedTarget] = useState<{ id: number; title: string } | null>(null);
 
   useEffect(() => {
-    setActiveTab("events");
     setFeedback(null);
     setErrorMsg(null);
+    setEventModalOpen(false);
+    setEventModalError(null);
+    setHighlightedDeadlineId(null);
     setDlModalError(null);
     setOverrideError(null);
     setCustodyError(null);
@@ -420,6 +443,27 @@ export function CaseDetail() {
     );
   }, [detail?.events]);
 
+  const eventById = useMemo(() => {
+    const map = new Map<number, (typeof sortedEvents)[number]>();
+    for (const ev of sortedEvents) {
+      map.set(ev.id, ev);
+    }
+    return map;
+  }, [sortedEvents]);
+
+  const focusDeadlineCard = (deadlineId: number) => {
+    setHighlightedDeadlineId(deadlineId);
+    window.setTimeout(() => {
+      document.getElementById(`deadline-${deadlineId}`)?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+    }, 30);
+    window.setTimeout(() => {
+      setHighlightedDeadlineId((cur) => (cur === deadlineId ? null : cur));
+    }, 2200);
+  };
+
   const stageChoices = useMemo(() => {
     if (!c || !templatesQuery.data) return [];
     const catTpl = templatesQuery.data.categories[c.case_category];
@@ -491,16 +535,23 @@ export function CaseDetail() {
     },
     onSuccess: (res) => {
       refreshCase();
+      setEventModalOpen(false);
+      setEventModalError(null);
       setEventNotes("");
       setAuthorityDays("");
+      setCustomEventType("");
       setFeedback(
-        `已记录事件「${getEventTypeLabel(res.event.event_type)}」，自动派生 ${res.derived_deadlines.length} 条法定期限`
+        `已记录程序节点「${getEventTypeLabel(res.event.event_type)}」，自动派生 ${res.derived_deadlines.length} 条法定期限`
       );
       setErrorMsg(null);
     },
     onError: (err: Error) => {
       setFeedback(null);
-      setErrorMsg(err.message);
+      if (eventModalOpen) {
+        setEventModalError(err.message);
+      } else {
+        setErrorMsg(err.message);
+      }
     },
   });
 
@@ -773,8 +824,7 @@ export function CaseDetail() {
   };
 
   const tabs: Array<{ key: TabKey; label: string; count?: number }> = [
-    { key: "events", label: "事件推进", count: detail.events.length },
-    { key: "deadlines", label: "法定期限", count: openDeadlines.length },
+    { key: "deadlines", label: "期限与节点", count: openDeadlines.length },
     { key: "schedules", label: "日程开庭", count: openSchedules.length },
     { key: "files", label: "归档文书", count: detail.documents.length },
     { key: "members", label: "办案成员", count: detail.members.length },
@@ -1183,7 +1233,7 @@ export function CaseDetail() {
         </div>
       )}
 
-      {/* 6 Tabs (Unified MD3 Segmented Tabs) */}
+      {/* 5 Tabs (Unified MD3 Segmented Tabs) */}
       <div className="-mx-4 px-4 sm:mx-0 sm:px-0 overflow-x-auto [scrollbar-width:none]">
         <MdSegmentedButton<TabKey>
           mode="tabs"
@@ -1195,154 +1245,247 @@ export function CaseDetail() {
         />
       </div>
 
-      {/* Tab 1: Procedural Events */}
-      {activeTab === "events" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <div className="lg:col-span-5 lt-card p-5 sm:p-6 space-y-5">
-            <div className="flex items-center gap-2.5">
-              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
-                <Plus className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
-                录入程序事件
-              </h2>
-            </div>
-            <form
-              onSubmit={(e: FormEvent) => {
-                e.preventDefault();
-                createEventMut.mutate();
-              }}
-              className="space-y-3.5"
-            >
-              <div>
-                <label htmlFor="ev-type" className="block text-xs font-semibold mb-1">
-                  事件类型 *
-                </label>
-                <MdSelect
-                  id="ev-type"
-                  value={eventType || categoryEventPresets[0]?.value || ""}
-                  onChange={(e) => setEventType(e.target.value)}
-                >
-                  {categoryEventPresets.map((p) => (
-                    <option key={p.value} value={p.value}>
-                      {p.label}
-                    </option>
-                  ))}
-                  <option value="__custom__">其他程序事件...</option>
-                </MdSelect>
-              </div>
-
-              {eventType === "__custom__" && (
-                <div>
-                  <label htmlFor="ev-custom-type" className="block text-xs font-semibold mb-1">
-                    自定义事件名称 *
-                  </label>
-                  <input
-                    id="ev-custom-type"
-                    type="text"
-                    required
-                    value={customEventType}
-                    onChange={(e) => setCustomEventType(e.target.value)}
-                    className="lt-input"
-                  />
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="ev-date" className="block text-xs font-semibold mb-1">
-                    送达日期 *
-                  </label>
-                  <input
-                    id="ev-date"
-                    type="date"
-                    required
-                    value={eventDate}
-                    onChange={(e) => setEventDate(e.target.value)}
-                    className="lt-input"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="ev-method" className="block text-xs font-semibold mb-1">
-                    送达方式
-                  </label>
-                  <MdSelect
-                    id="ev-method"
-                    value={serviceMethod}
-                    onChange={(e) => setServiceMethod(e.target.value)}
-                  >
-                    {SERVICE_METHOD_OPTIONS.map((m) => (
-                      <option key={m.value} value={m.value}>
-                        {m.label}
-                      </option>
-                    ))}
-                  </MdSelect>
-                </div>
-              </div>
-
-              {activeResolvedEventType === "evidence_notice_served" && (
-                <div>
-                  <label htmlFor="ev-days" className="block text-xs font-semibold mb-1">
-                    指定举证天数
-                  </label>
-                  <input
-                    id="ev-days"
-                    type="number"
-                    min={1}
-                    value={authorityDays}
-                    onChange={(e) => setAuthorityDays(e.target.value)}
-                    className="lt-input"
-                  />
-                </div>
-              )}
-
-              <div>
-                <label htmlFor="ev-notes" className="block text-xs font-semibold mb-1">
-                  备注
-                </label>
-                <textarea
-                  id="ev-notes"
-                  rows={2}
-                  value={eventNotes}
-                  onChange={(e) => setEventNotes(e.target.value)}
-                  className="lt-input"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={createEventMut.isPending}
-                className="lt-btn-primary w-full py-2.5 text-sm"
-              >
-                {createEventMut.isPending ? "正在计算..." : "记录并推算期限"}
-              </button>
-            </form>
-          </div>
-
-          <div className="lg:col-span-7 lt-card p-5 sm:p-6 space-y-5">
-            <div className="flex items-center justify-between gap-2">
+      {/* Tab 1: Deadlines & Procedural Nodes (Unified) */}
+      {activeTab === "deadlines" && (
+        <div className="space-y-5">
+          <div className="lt-card p-5 sm:p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
-                  <History className="h-4 w-4" aria-hidden="true" />
+                  <Clock className="h-4 w-4" aria-hidden="true" />
                 </span>
-                <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
-                  事件时间线
-                </h2>
+                <div className="flex items-baseline gap-2.5">
+                  <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
+                    法定期限
+                  </h2>
+                  {detail.deadlines.length > 0 && (
+                    <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                      待办 {openDeadlines.length}
+                      {completedDeadlines.length > 0 ? ` / 已办结 ${completedDeadlines.length}` : ""}
+                    </span>
+                  )}
+                </div>
               </div>
-              {sortedEvents.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEventModalError(null);
+                    setEventDate(todayShanghaiIso());
+                    setEventModalOpen(true);
+                  }}
+                  className="lt-btn-primary"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>记录程序节点</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDlModalError(null);
+                    setDlRisk("high");
+                    const defaultTime = user?.deadline_notify_time || "09:00";
+                    const userDayRules = (user?.default_reminder_rules ?? []).filter(
+                      (r) => r.unit === "day" || r.unit === "week"
+                    );
+                    setDlRules(
+                      userDayRules.length > 0
+                        ? userDayRules.map((r) => ({ ...r, at_time: r.at_time || defaultTime }))
+                        : RISK_LEVEL_DEADLINE_PRESETS.high.offsets.map((d) => ({
+                            unit: "day",
+                            value: d,
+                            at_time: defaultTime,
+                          }))
+                    );
+                    setDlExactAlerts([]);
+                    setDlNotifyTarget(c.visibility === "private" ? "self" : "case_team");
+                    setDlNotifyOwnerId(
+                      c.visibility === "private" ? String(c.owner_id) : user ? String(user.id) : ""
+                    );
+                    setDlCustomNotifyIds([]);
+                    setDlModalOpen(true);
+                  }}
+                  className="lt-btn-secondary"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>新增自定义期限</span>
+                </button>
+              </div>
+            </div>
+
+            {detail.deadlines.length === 0 ? (
+              <div className="lt-surface-tonal px-4 py-8 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
+                暂无法定期限
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {openDeadlines.length > 0 && (
+                  <div className="space-y-3">
+                    {openDeadlines.map((dl) => {
+                      const cd = getDeadlineCountdownMeta(dl.due_date, false);
+                      const sourceEv = dl.source_event_id !== null ? eventById.get(dl.source_event_id) : undefined;
+                      const isHighlighted = highlightedDeadlineId === dl.id;
+                      return (
+                        <div
+                          key={dl.id}
+                          id={`deadline-${dl.id}`}
+                          className={`rounded-[var(--md-sys-shape-corner-md)] border p-4 flex flex-wrap items-center justify-between gap-4 transition-colors ${
+                            isHighlighted
+                              ? "border-[var(--md-sys-color-primary)] bg-primary-container/35 ring-1 ring-primary/30"
+                              : "border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)]"
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <RiskBadge risk={dl.risk_level} />
+                              <span className="font-semibold text-sm text-[var(--md-sys-color-on-surface)]">
+                                {dl.title}
+                              </span>
+                              {dl.is_manual_override && (
+                                <span className="rounded-full bg-[var(--md-sys-color-warning-container)] px-2 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-warning-container)]">
+                                  手动调整
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                              <strong className="text-[var(--md-sys-color-on-surface)]">{dl.due_date}</strong>
+                              <span className={cd.textClass}>{cd.label}</span>
+                              <span aria-hidden="true" className="lt-vsep" />
+                              <span>
+                                起算 {dl.base_date}
+                                {dl.raw_due_date && dl.raw_due_date !== dl.due_date
+                                  ? `（原 ${dl.raw_due_date}）`
+                                  : ""}
+                              </span>
+                              {sourceEv && (
+                                <>
+                                  <span aria-hidden="true" className="lt-vsep" />
+                                  <span>{getEventTypeLabel(sourceEv.event_type)}</span>
+                                </>
+                              )}
+                              <span aria-hidden="true" className="lt-vsep" />
+                              <span>{HOLIDAY_ROLL_LABELS[dl.holiday_roll_mode]}</span>
+                              <span aria-hidden="true" className="lt-vsep" />
+                              <span>
+                                {c.visibility === "private"
+                                  ? "仅本人"
+                                  : NOTIFY_TARGET_LABELS[dl.notify_target_type]}
+                              </span>
+                              {dl.reminder_offsets_days.length > 0 && (
+                                <>
+                                  <span aria-hidden="true" className="lt-vsep" />
+                                  <span>提前 {dl.reminder_offsets_days.join("/")} 天</span>
+                                </>
+                              )}
+                            </div>
+                            {(dl.roll_reason || dl.override_reason) && (
+                              <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                                {[dl.roll_reason, dl.override_reason].filter(Boolean).join("；")}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOverrideError(null);
+                                setOverrideTarget(dl);
+                                setOverrideDueDate(dl.due_date);
+                                setOverrideReason(dl.override_reason || "");
+                              }}
+                              className="lt-btn-secondary min-h-8 px-3 text-xs"
+                            >
+                              调整到期日
+                            </button>
+                            <button
+                              type="button"
+                              disabled={updateDeadlineMut.isPending}
+                              onClick={() =>
+                                updateDeadlineMut.mutate({
+                                  deadlineId: dl.id,
+                                  payload: { is_completed: true },
+                                })
+                              }
+                              className="lt-btn-primary min-h-8 px-3.5 text-xs"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>办结</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {completedDeadlines.length > 0 && (
+                  <details className="lt-disclosure" open={openDeadlines.length === 0}>
+                    <summary>
+                      <span>已办结期限（{completedDeadlines.length}）</span>
+                      <ChevronDown className="h-4 w-4 lt-disclosure-chevron" aria-hidden="true" />
+                    </summary>
+                    <div className="lt-disclosure-body space-y-2">
+                      {completedDeadlines.map((dl) => (
+                        <div
+                          key={dl.id}
+                          id={`deadline-${dl.id}`}
+                          className="lt-surface-tonal flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 opacity-80"
+                        >
+                          <div className="space-y-0.5 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <RiskBadge risk={dl.risk_level} />
+                              <span className="font-semibold text-sm line-through text-[var(--md-sys-color-on-surface-variant)]">
+                                {dl.title}
+                              </span>
+                              <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                                {dl.due_date}
+                              </span>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={updateDeadlineMut.isPending}
+                            onClick={() =>
+                              updateDeadlineMut.mutate({
+                                deadlineId: dl.id,
+                                payload: { is_completed: false },
+                              })
+                            }
+                            className="lt-btn-secondary min-h-8 px-3 py-1 text-xs"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>重开</span>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </details>
+                )}
+              </div>
+            )}
+          </div>
+
+          {sortedEvents.length > 0 && (
+            <div className="lt-card p-5 sm:p-6 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+                    <History className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
+                    程序节点记录
+                  </h2>
+                </div>
                 <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
                   共 {sortedEvents.length} 条
                 </span>
-              )}
-            </div>
-            {sortedEvents.length === 0 ? (
-              <div className="lt-surface-tonal px-4 py-8 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
-                暂无程序事件
               </div>
-            ) : (
+
               <ol className="relative space-y-3 border-l-2 border-[var(--md-sys-color-outline-variant)] ml-2 pl-5">
                 {sortedEvents.map((ev) => {
                   const linkedDls = deadlinesByEventId.get(ev.id) ?? [];
+                  const hasCaseSchedules = openSchedules.length + completedSchedules.length > 0;
                   return (
                     <li key={ev.id} className="relative">
                       <span
@@ -1374,7 +1517,7 @@ export function CaseDetail() {
                               </>
                             ) : null}
                           </div>
-                          {linkedDls.length > 0 && (
+                          {(linkedDls.length > 0 || (ev.event_type === "hearing_scheduled" && hasCaseSchedules)) && (
                             <div className="flex flex-wrap items-center gap-1.5 pt-1">
                               {linkedDls.map((dl) => {
                                 const cd = getDeadlineCountdownMeta(dl.due_date, dl.is_completed);
@@ -1382,7 +1525,7 @@ export function CaseDetail() {
                                   <button
                                     key={dl.id}
                                     type="button"
-                                    onClick={() => setActiveTab("deadlines")}
+                                    onClick={() => focusDeadlineCard(dl.id)}
                                     className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-opacity hover:opacity-85 tabular-nums ${cd.badgeClass}`}
                                   >
                                     <span className={dl.is_completed ? "line-through" : ""}>{dl.title}</span>
@@ -1390,6 +1533,16 @@ export function CaseDetail() {
                                   </button>
                                 );
                               })}
+                              {ev.event_type === "hearing_scheduled" && hasCaseSchedules && (
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveTab("schedules")}
+                                  className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary-container/50 px-2.5 py-0.5 text-[11px] font-medium text-[var(--md-sys-color-on-primary-container)] hover:opacity-85"
+                                >
+                                  <CalendarClock className="h-3 w-3" aria-hidden="true" />
+                                  <span>查看日程开庭 →</span>
+                                </button>
+                              )}
                             </div>
                           )}
                         </div>
@@ -1407,199 +1560,6 @@ export function CaseDetail() {
                   );
                 })}
               </ol>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Tab 2: Deadlines */}
-      {activeTab === "deadlines" && (
-        <div className="lt-card p-5 sm:p-6 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
-                <Clock className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <div className="flex items-baseline gap-2.5">
-                <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
-                  法定期限
-                </h2>
-                {detail.deadlines.length > 0 && (
-                  <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                    待办 {openDeadlines.length}
-                    {completedDeadlines.length > 0 ? ` / 已办结 ${completedDeadlines.length}` : ""}
-                  </span>
-                )}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setDlModalError(null);
-                setDlRisk("high");
-                const defaultTime = user?.deadline_notify_time || "09:00";
-                const userDayRules = (user?.default_reminder_rules ?? []).filter(
-                  (r) => r.unit === "day" || r.unit === "week"
-                );
-                setDlRules(
-                  userDayRules.length > 0
-                    ? userDayRules.map((r) => ({ ...r, at_time: r.at_time || defaultTime }))
-                    : RISK_LEVEL_DEADLINE_PRESETS.high.offsets.map((d) => ({
-                        unit: "day",
-                        value: d,
-                        at_time: defaultTime,
-                      }))
-                );
-                setDlExactAlerts([]);
-                setDlNotifyTarget(c.visibility === "private" ? "self" : "case_team");
-                setDlNotifyOwnerId(
-                  c.visibility === "private" ? String(c.owner_id) : user ? String(user.id) : ""
-                );
-                setDlCustomNotifyIds([]);
-                setDlModalOpen(true);
-              }}
-              className="lt-btn-primary"
-            >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>新增期限</span>
-            </button>
-          </div>
-
-          {detail.deadlines.length === 0 ? (
-            <div className="lt-surface-tonal px-4 py-8 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
-              暂无法定期限
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {openDeadlines.length > 0 && (
-                <div className="space-y-3">
-                  {openDeadlines.map((dl) => {
-                    const cd = getDeadlineCountdownMeta(dl.due_date, false);
-                    return (
-                      <div
-                        key={dl.id}
-                        className="rounded-[var(--md-sys-shape-corner-md)] border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] p-4 flex flex-wrap items-center justify-between gap-4"
-                      >
-                        <div className="min-w-0 flex-1 space-y-1.5">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <RiskBadge risk={dl.risk_level} />
-                            <span className="font-semibold text-sm text-[var(--md-sys-color-on-surface)]">
-                              {dl.title}
-                            </span>
-                            {dl.is_manual_override && (
-                              <span className="rounded-full bg-[var(--md-sys-color-warning-container)] px-2 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-warning-container)]">
-                                手动调整
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                            <strong className="text-[var(--md-sys-color-on-surface)]">{dl.due_date}</strong>
-                            <span className={cd.textClass}>{cd.label}</span>
-                            <span aria-hidden="true" className="lt-vsep" />
-                            <span>
-                              起算 {dl.base_date}
-                              {dl.raw_due_date && dl.raw_due_date !== dl.due_date
-                                ? `（原 ${dl.raw_due_date}）`
-                                : ""}
-                            </span>
-                            <span aria-hidden="true" className="lt-vsep" />
-                            <span>{HOLIDAY_ROLL_LABELS[dl.holiday_roll_mode]}</span>
-                            <span aria-hidden="true" className="lt-vsep" />
-                            <span>
-                              {c.visibility === "private"
-                                ? "仅本人"
-                                : NOTIFY_TARGET_LABELS[dl.notify_target_type]}
-                            </span>
-                            {dl.reminder_offsets_days.length > 0 && (
-                              <>
-                                <span aria-hidden="true" className="lt-vsep" />
-                                <span>提前 {dl.reminder_offsets_days.join("/")} 天</span>
-                              </>
-                            )}
-                          </div>
-                          {(dl.roll_reason || dl.override_reason) && (
-                            <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                              {[dl.roll_reason, dl.override_reason].filter(Boolean).join("；")}
-                            </p>
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-2 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setOverrideError(null);
-                              setOverrideTarget(dl);
-                              setOverrideDueDate(dl.due_date);
-                              setOverrideReason(dl.override_reason || "");
-                            }}
-                            className="lt-btn-secondary min-h-8 px-3 text-xs"
-                          >
-                            调整到期日
-                          </button>
-                          <button
-                            type="button"
-                            disabled={updateDeadlineMut.isPending}
-                            onClick={() =>
-                              updateDeadlineMut.mutate({
-                                deadlineId: dl.id,
-                                payload: { is_completed: true },
-                              })
-                            }
-                            className="lt-btn-primary min-h-8 px-3.5 text-xs"
-                          >
-                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>办结</span>
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              {completedDeadlines.length > 0 && (
-                <details className="lt-disclosure" open={openDeadlines.length === 0}>
-                  <summary>
-                    <span>已办结期限（{completedDeadlines.length}）</span>
-                    <ChevronDown className="h-4 w-4 lt-disclosure-chevron" aria-hidden="true" />
-                  </summary>
-                  <div className="lt-disclosure-body space-y-2">
-                    {completedDeadlines.map((dl) => (
-                      <div
-                        key={dl.id}
-                        className="lt-surface-tonal flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 opacity-80"
-                      >
-                        <div className="space-y-0.5 min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <RiskBadge risk={dl.risk_level} />
-                            <span className="font-semibold text-sm line-through text-[var(--md-sys-color-on-surface-variant)]">
-                              {dl.title}
-                            </span>
-                            <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                              {dl.due_date}
-                            </span>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={updateDeadlineMut.isPending}
-                          onClick={() =>
-                            updateDeadlineMut.mutate({
-                              deadlineId: dl.id,
-                              payload: { is_completed: false },
-                            })
-                          }
-                          className="lt-btn-secondary min-h-8 px-3 py-1 text-xs"
-                        >
-                          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>重开</span>
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </details>
-              )}
             </div>
           )}
         </div>
@@ -2414,6 +2374,130 @@ export function CaseDetail() {
             </button>
             <button type="submit" disabled={updateCaseMut.isPending} className="lt-btn-primary">
               {updateCaseMut.isPending ? "保存中..." : "保存更改"}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      {/* Record Procedural Node Modal */}
+      <ModalDialog
+        open={eventModalOpen}
+        onClose={() => setEventModalOpen(false)}
+        title="记录程序节点并推算期限"
+      >
+        <form
+          onSubmit={(e: FormEvent) => {
+            e.preventDefault();
+            createEventMut.mutate();
+          }}
+          className="space-y-3.5"
+        >
+          {eventModalError && (
+            <div role="alert" className="lt-alert-error">
+              {eventModalError}
+            </div>
+          )}
+          <div>
+            <label htmlFor="ev-type" className="block text-xs font-semibold mb-1">
+              程序节点 *
+            </label>
+            <MdSelect
+              id="ev-type"
+              value={eventType || categoryEventPresets[0]?.value || ""}
+              onChange={(e) => setEventType(e.target.value)}
+            >
+              {categoryEventPresets.map((p) => (
+                <option key={p.value} value={p.value}>
+                  {p.label}
+                </option>
+              ))}
+              <option value="__custom__">其他程序节点...</option>
+            </MdSelect>
+          </div>
+
+          {eventType === "__custom__" && (
+            <div>
+              <label htmlFor="ev-custom-type" className="block text-xs font-semibold mb-1">
+                自定义节点名称 *
+              </label>
+              <input
+                id="ev-custom-type"
+                type="text"
+                required
+                value={customEventType}
+                onChange={(e) => setCustomEventType(e.target.value)}
+                className="lt-input"
+              />
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="ev-date" className="block text-xs font-semibold mb-1">
+                送达/发生日期 *
+              </label>
+              <input
+                id="ev-date"
+                type="date"
+                required
+                value={eventDate}
+                onChange={(e) => setEventDate(e.target.value)}
+                className="lt-input"
+              />
+            </div>
+            <div>
+              <label htmlFor="ev-method" className="block text-xs font-semibold mb-1">
+                送达方式
+              </label>
+              <MdSelect
+                id="ev-method"
+                value={serviceMethod}
+                onChange={(e) => setServiceMethod(e.target.value)}
+              >
+                {SERVICE_METHOD_OPTIONS.map((m) => (
+                  <option key={m.value} value={m.value}>
+                    {m.label}
+                  </option>
+                ))}
+              </MdSelect>
+            </div>
+          </div>
+
+          {activeResolvedEventType === "evidence_notice_served" && (
+            <div>
+              <label htmlFor="ev-days" className="block text-xs font-semibold mb-1">
+                指定举证天数
+              </label>
+              <input
+                id="ev-days"
+                type="number"
+                min={1}
+                value={authorityDays}
+                onChange={(e) => setAuthorityDays(e.target.value)}
+                className="lt-input"
+              />
+            </div>
+          )}
+
+          <div>
+            <label htmlFor="ev-notes" className="block text-xs font-semibold mb-1">
+              备注
+            </label>
+            <textarea
+              id="ev-notes"
+              rows={2}
+              value={eventNotes}
+              onChange={(e) => setEventNotes(e.target.value)}
+              className="lt-input"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setEventModalOpen(false)} className="lt-btn-text">
+              取消
+            </button>
+            <button type="submit" disabled={createEventMut.isPending} className="lt-btn-primary">
+              {createEventMut.isPending ? "正在计算..." : "记录并推算期限"}
             </button>
           </div>
         </form>

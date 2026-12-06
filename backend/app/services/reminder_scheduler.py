@@ -673,7 +673,11 @@ def _evaluate_schedules(
         start_sh = start_utc.astimezone(SHANGHAI_TZ)
 
         base_url = settings.frontend_base_url.rstrip("/")
-        sched_url = f"{base_url}/cases/{sched.case_id}" if sched.case_id else f"{base_url}/calendar"
+        sched_url = (
+            f"{base_url}/cases/{sched.case_id}?tab=schedules"
+            if sched.case_id
+            else f"{base_url}/calendar"
+        )
         case_line = f"- **关联案件**：{case.case_title}\n" if case is not None else ""
         cat_label = get_schedule_category_label(sched.category)
         risk_label = RISK_LEVEL_LABELS.get(sched.risk_level, "重要")
