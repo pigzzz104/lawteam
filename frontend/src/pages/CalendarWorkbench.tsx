@@ -401,12 +401,9 @@ export function CalendarWorkbench() {
               </span>
             )}
             {!isDeadline && !ev.is_completed && (ev.conflicts?.length ?? 0) > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--md-sys-color-warning-container)] px-2 py-0.5 text-[11px] font-medium text-[var(--md-sys-color-on-warning-container)]">
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-[#9a5b13]">
                 <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
-                <span>
-                  撞期 · {ev.conflicts![0].title}（{formatConflictGapLabel(ev.conflicts![0])}）
-                  {ev.conflicts!.length > 1 ? ` +${ev.conflicts!.length - 1}` : ""}
-                </span>
+                <span>撞期</span>
               </span>
             )}
           </div>
@@ -436,13 +433,10 @@ export function CalendarWorkbench() {
           )}
           <span className="min-w-0 truncate font-medium opacity-95">{parts.eventLabel}</span>
           {!isDeadline && !ev.is_completed && (ev.conflicts?.length ?? 0) > 0 && (
-            <span
-              title={`与「${ev.conflicts![0].title}」${formatConflictGapLabel(ev.conflicts![0])}`}
-              className="ml-auto inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[var(--md-sys-color-warning-container)] px-1.5 py-0 text-[10px] font-semibold text-[var(--md-sys-color-on-warning-container)]"
-            >
-              <AlertTriangle className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
-              <span>撞期</span>
-            </span>
+            <AlertTriangle
+              className="ml-auto h-3 w-3 shrink-0 text-[#9a5b13]"
+              aria-label="日程撞期"
+            />
           )}
         </div>
         {parts.location && (
@@ -468,14 +462,14 @@ export function CalendarWorkbench() {
       parts.caseDisplayName,
       parts.eventLabel,
       timePart,
-      parts.location ? `地点：${parts.location}` : "",
+      parts.location ? `地点 ${parts.location}` : "",
       parts.caseNumber,
       !props.is_completed && (props.conflicts?.length ?? 0) > 0
-        ? `±2h 撞期：${props.conflicts!.map((c) => `${c.title}（${formatConflictGapLabel(c)}）`).join("、")}`
+        ? `撞期 ${props.conflicts!.map((c) => `${c.title} ${formatConflictGapLabel(c)}`).join("、")}`
         : "",
     ]
       .filter(Boolean)
-      .join(" · ");
+      .join(" ");
     info.el.title = tooltip;
   };
 
@@ -617,7 +611,7 @@ export function CalendarWorkbench() {
       setErrorMsg(null);
       const conflictNote =
         !updated.is_completed && (updated.conflicts?.length ?? 0) > 0
-          ? `（注意：与「${updated.conflicts![0].title}」${formatConflictGapLabel(updated.conflicts![0])}）`
+          ? `，与「${updated.conflicts![0].title}」${formatConflictGapLabel(updated.conflicts![0])}`
           : "";
       setActionMsg(`日程已更新${conflictNote}`);
       if (selectedEvent) {
@@ -721,7 +715,7 @@ export function CalendarWorkbench() {
       const firstConflict = createdSched?.conflicts?.[0];
       setActionMsg(
         firstConflict
-          ? `已新增到协同日历（注意：与「${firstConflict.title}」${formatConflictGapLabel(firstConflict)}）`
+          ? `已新增日程，与「${firstConflict.title}」${formatConflictGapLabel(firstConflict)}`
           : "已新增到协同日历"
       );
     },
@@ -1074,32 +1068,6 @@ export function CalendarWorkbench() {
                     </div>
                   )}
 
-                  {selectedEvent.source_type === "schedule" &&
-                    !selectedEvent.is_completed &&
-                    (selectedEvent.conflicts?.length ?? 0) > 0 && (
-                      <div
-                        role="status"
-                        className="lt-alert-warning space-y-1.5 px-3.5 py-2.5 text-xs"
-                      >
-                        <div className="flex items-center gap-1.5 font-semibold">
-                          <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                          <span>±2 小时内存在 {selectedEvent.conflicts!.length} 项撞期日程</span>
-                        </div>
-                        <ul className="space-y-1 pl-5 list-disc">
-                          {selectedEvent.conflicts!.map((c) => (
-                            <li key={c.schedule_id} className="leading-snug">
-                              <span className="font-semibold">{c.title}</span>
-                              {c.case_title ? `（${c.case_title}）` : ""}
-                              <span className="ml-1 opacity-85 tabular-nums">
-                                · {formatConflictGapLabel(c)}（
-                                {formatShanghaiTimeRange(c.start_time, c.end_time)}）
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-
                   {/* Concise Metadata */}
                   <dl className="space-y-2.5 text-[13px]">
                     <div className="flex items-baseline justify-between gap-3">
@@ -1150,6 +1118,30 @@ export function CalendarWorkbench() {
                         <dd className="text-right font-medium">{selectedEvent.owner_name}</dd>
                       </div>
                     )}
+                    {selectedEvent.source_type === "schedule" &&
+                      !selectedEvent.is_completed &&
+                      (selectedEvent.conflicts?.length ?? 0) > 0 && (
+                        <div className="flex items-baseline justify-between gap-3">
+                          <dt className="text-[var(--md-sys-color-on-surface-variant)] shrink-0">
+                            撞期日程
+                          </dt>
+                          <dd className="text-right space-y-1.5">
+                            {selectedEvent.conflicts!.map((c) => (
+                              <div key={c.schedule_id} className="leading-snug">
+                                <div className="font-medium text-[#9a5b13]">
+                                  <span className="tabular-nums mr-1.5">
+                                    {formatShanghaiTimeRange(c.start_time, c.end_time)}
+                                  </span>
+                                  <span>{c.title}</span>
+                                </div>
+                                <div className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                                  {formatConflictGapLabel(c)}
+                                </div>
+                              </div>
+                            ))}
+                          </dd>
+                        </div>
+                      )}
                   </dl>
 
                   {/* Primary Action Row */}
@@ -1422,7 +1414,7 @@ export function CalendarWorkbench() {
                               {isPrivateDeadlineCase
                                 ? "仅本人"
                                 : NOTIFY_TARGET_LABELS[activeDeadline?.notify_target_type ?? notifyTargetType]}
-                              {ownPersonalAlerts.length > 0 ? ` · 定点 ${ownPersonalAlerts.length}` : ""}
+                              {ownPersonalAlerts.length > 0 ? ` 定点 ${ownPersonalAlerts.length}` : ""}
                             </span>
                             <ChevronDown className="h-4 w-4 lt-disclosure-chevron" aria-hidden="true" />
                           </span>

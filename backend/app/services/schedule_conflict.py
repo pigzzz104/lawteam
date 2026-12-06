@@ -120,9 +120,9 @@ def _build_conflict_dict(
     if overlap_type == "overlap":
         summary = f"与《{other.title}》时间重叠"
     elif gap_minutes == 0:
-        summary = f"与《{other.title}》紧密衔接（间隔不足 1 分钟）"
+        summary = f"与《{other.title}》紧密衔接"
     else:
-        summary = f"与《{other.title}》仅间隔 {gap_minutes} 分钟"
+        summary = f"与《{other.title}》间隔 {gap_minutes} 分钟"
 
     return {
         "schedule_id": other.id,

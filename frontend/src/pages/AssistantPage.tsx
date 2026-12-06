@@ -16,9 +16,11 @@ import {
   Cpu,
   Edit3,
   FileText,
-  History,
   Loader2,
+  MessageSquare,
   MessageSquarePlus,
+  PanelLeftClose,
+  PanelLeftOpen,
   Paperclip,
   SendHorizontal,
   Sparkles,
@@ -27,7 +29,6 @@ import {
   X,
 } from "lucide-react";
 import { agentApi, casesApi } from "@/api/client";
-import { PageHeader } from "@/components/PageHeader";
 import {
   ProposalCard,
   ThinkingCollapsible,
@@ -46,12 +47,13 @@ import type {
 
 const STORAGE_MODEL_KEY = "lawteam_agent_model_id";
 const STORAGE_THINKING_KEY = "lawteam_agent_thinking_level";
+const STORAGE_HISTORY_COLLAPSED_KEY = "lawteam_assistant_history_collapsed";
 
 const THINKING_OPTIONS: Array<{ value: ThinkingLevel; label: string }> = [
-  { value: "auto", label: "思考：自动" },
-  { value: "fast", label: "思考：快速" },
-  { value: "balanced", label: "思考：均衡" },
-  { value: "deep", label: "思考：深度" },
+  { value: "auto", label: "自动思考" },
+  { value: "fast", label: "快速思考" },
+  { value: "balanced", label: "均衡思考" },
+  { value: "deep", label: "深度思考" },
 ];
 
 const STARTER_PROMPTS = [
@@ -85,6 +87,24 @@ export function AssistantPage() {
 
   const [activeSessionId, setActiveSessionId] = useState<number | null>(null);
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
+  const [historyCollapsed, setHistoryCollapsed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(STORAGE_HISTORY_COLLAPSED_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        STORAGE_HISTORY_COLLAPSED_KEY,
+        historyCollapsed ? "1" : "0"
+      );
+    } catch {
+      // ignore storage failure
+    }
+  }, [historyCollapsed]);
 
   const [selectedModelId, setSelectedModelId] = useState<string>(() => {
     try {
@@ -538,67 +558,81 @@ export function AssistantPage() {
   }, [messagesQuery.data?.proposals, streaming]);
 
   const sessions = sessionsQuery.data ?? [];
+  const activeSession = useMemo(
+    () => sessions.find((s) => s.id === activeSessionId) ?? messagesQuery.data?.session ?? null,
+    [sessions, activeSessionId, messagesQuery.data?.session]
+  );
 
   if (statusQuery.isLoading) {
     return (
-      <div className="flex h-full flex-col">
-        <PageHeader title="AI 助手" />
-        <div className="flex flex-1 items-center justify-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
-          正在加载工作台...
-        </div>
+      <div className="flex h-full min-h-0 flex-1 items-center justify-center bg-[var(--md-sys-color-surface)] text-sm text-[var(--md-sys-color-on-surface-variant)]">
+        正在加载工作台...
       </div>
     );
   }
 
   if (statusQuery.data && !statusQuery.data.assistant_enabled) {
     return (
-      <div className="flex h-full flex-col">
-        <PageHeader title="AI 助手" />
-        <div className="lt-page-body flex items-center justify-center">
-          <div className="lt-card max-w-md w-full p-6 text-center space-y-4">
-            <span className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
-              <Sparkles className="h-6 w-6" aria-hidden="true" />
-            </span>
-            <div className="space-y-1">
-              <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
-                AI 助手暂未开启
-              </h2>
-              <p className="text-sm text-[var(--md-sys-color-on-surface-variant)]">
-                {user?.system_role === "admin"
-                  ? "请前往个人设置 → AI 模型配置模型服务商并打开「AI 助手」开关。"
-                  : "请联系律所管理员在后台开启 AI 助手功能。"}
-              </p>
-            </div>
-            {user?.system_role === "admin" && (
-              <Link to="/settings?tab=ai" className="lt-btn-primary inline-flex">
-                前往配置
-              </Link>
-            )}
+      <div className="flex h-full min-h-0 flex-1 items-center justify-center bg-[var(--md-sys-color-surface)] p-6">
+        <div className="lt-card max-w-md w-full p-6 text-center space-y-4">
+          <span className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+            <Sparkles className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <div className="space-y-1">
+            <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
+              AI 助手暂未开启
+            </h2>
+            <p className="text-sm text-[var(--md-sys-color-on-surface-variant)]">
+              {user?.system_role === "admin"
+                ? "请前往个人设置 → AI 模型配置模型服务商并打开「AI 助手」开关。"
+                : "请联系律所管理员在后台开启 AI 助手功能。"}
+            </p>
           </div>
+          {user?.system_role === "admin" && (
+            <Link to="/settings?tab=ai" className="lt-btn-primary inline-flex">
+              前往配置
+            </Link>
+          )}
         </div>
       </div>
     );
   }
 
-  const renderSessionSidebar = () => (
-    <div className="flex h-full flex-col bg-[var(--md-sys-color-surface-container-low)]">
-      <div className="p-3 border-b border-border/60">
+  const renderSessionSidebar = (isMobileDrawer: boolean) => (
+    <div className="flex h-full w-[236px] flex-col bg-[var(--md-sys-color-surface-container-low)]">
+      {/* Compact seamless top bar inside history rail */}
+      <div className="flex h-14 lg:h-16 shrink-0 items-center justify-between gap-2 px-3">
         <button
           type="button"
           disabled={createSessionMut.isPending}
           onClick={() => createSessionMut.mutate({})}
-          className="lt-btn-primary w-full"
+          className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--md-sys-color-primary-container)] px-3 text-xs font-semibold text-[var(--md-sys-color-on-primary-container)] transition-colors hover:bg-[#cdddf8] disabled:cursor-not-allowed disabled:opacity-55"
         >
-          <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
-          <span>新建对话</span>
+          <MessageSquarePlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>新对话</span>
+        </button>
+
+        <button
+          type="button"
+          aria-label="收起历史对话"
+          title="收起历史对话"
+          onClick={() => {
+            if (isMobileDrawer) setMobileHistoryOpen(false);
+            else setHistoryCollapsed(true);
+          }}
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:bg-black/[0.05] hover:text-[var(--md-sys-color-on-surface)]"
+        >
+          <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-2 space-y-1">
+      {/* Session items */}
+      <div className="flex-1 min-h-0 overflow-y-auto px-2 pb-3 pt-0.5 space-y-0.5">
         {sessions.length === 0 ? (
-          <p className="px-3 py-8 text-center text-xs text-[var(--md-sys-color-on-surface-variant)]">
-            暂无历史对话
-          </p>
+          <div className="flex h-full flex-col items-center justify-center gap-2 pb-12 text-[var(--md-sys-color-on-surface-variant)]">
+            <MessageSquare className="h-5 w-5 opacity-35" aria-hidden="true" />
+            <span className="text-xs opacity-65">暂无历史对话</span>
+          </div>
         ) : (
           sessions.map((sess) => {
             const active = sess.id === activeSessionId;
@@ -607,10 +641,10 @@ export function AssistantPage() {
             return (
               <div
                 key={sess.id}
-                className={`group flex items-center gap-1.5 rounded-[var(--md-sys-shape-corner-md)] px-2.5 py-2 transition-colors ${
+                className={`group flex items-center gap-1.5 rounded-xl px-2.5 py-2 transition-colors ${
                   active
-                    ? "bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]"
-                    : "text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)]"
+                    ? "bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]"
+                    : "text-[var(--md-sys-color-on-surface)] hover:bg-black/[0.04]"
                 }`}
               >
                 {isRenaming ? (
@@ -665,8 +699,10 @@ export function AssistantPage() {
                       }}
                       className="min-w-0 flex-1 text-left"
                     >
-                      <p className="truncate text-[13px] font-medium">{sess.title}</p>
-                      <p className="mt-0.5 text-[11px] opacity-70 tabular-nums">
+                      <p className={`truncate text-[13px] ${active ? "font-semibold" : "font-medium"}`}>
+                        {sess.title}
+                      </p>
+                      <p className="mt-0.5 text-[11px] opacity-60 tabular-nums">
                         {formatShortTime(sess.updated_at)}
                       </p>
                     </button>
@@ -704,189 +740,249 @@ export function AssistantPage() {
     </div>
   );
 
+  const hasConversation = visibleMessages.length > 0 || Boolean(streaming);
+  const showHeaderTitle = Boolean(
+    activeSession && (hasConversation || (activeSession.title && activeSession.title !== "新对话"))
+  );
+
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <PageHeader
-        title="AI 助手"
-        leading={
+    <div className="flex h-full min-h-0 flex-col bg-[var(--md-sys-color-surface)]">
+      <div className="relative flex min-h-0 flex-1 flex-row overflow-hidden bg-[var(--md-sys-color-surface)]">
+      {/* Desktop collapsible history sidebar */}
+      <aside
+        aria-label="历史对话列表"
+        aria-hidden={historyCollapsed}
+        className={`hidden lg:flex shrink-0 flex-col overflow-hidden bg-[var(--md-sys-color-surface-container-low)] transition-[width,opacity] duration-200 ease-out ${
+          historyCollapsed
+            ? "w-0 opacity-0 pointer-events-none"
+            : "w-[236px] border-r border-black/[0.06] opacity-100"
+        }`}
+      >
+        {renderSessionSidebar(false)}
+      </aside>
+
+      {/* Mobile slide-over history drawer */}
+      {mobileHistoryOpen && (
+        <div className="absolute inset-0 z-30 flex lg:hidden">
+          <div className="h-full border-r border-border/45 shadow-xl">
+            {renderSessionSidebar(true)}
+          </div>
           <button
             type="button"
-            aria-label="切换历史对话"
-            onClick={() => setMobileHistoryOpen((prev) => !prev)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container)] lg:hidden"
-          >
-            <History className="h-4 w-4" aria-hidden="true" />
-          </button>
-        }
-        actions={
-          <button
-            type="button"
-            disabled={createSessionMut.isPending}
-            onClick={() => createSessionMut.mutate({})}
-            className="lt-btn-secondary lg:hidden"
-          >
-            <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
-            <span>新对话</span>
-          </button>
-        }
-      />
+            aria-label="关闭历史对话栏"
+            onClick={() => setMobileHistoryOpen(false)}
+            className="flex-1 bg-black/25 backdrop-blur-[1px]"
+          />
+        </div>
+      )}
 
-      <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        {/* Desktop session sidebar */}
-        <aside className="hidden lg:block w-64 shrink-0 border-r border-border/70">
-          {renderSessionSidebar()}
-        </aside>
-
-        {/* Mobile overlay sidebar */}
-        {mobileHistoryOpen && (
-          <div className="absolute inset-0 z-30 flex lg:hidden">
-            <div className="w-72 max-w-[82vw] border-r border-border/70 shadow-xl">
-              {renderSessionSidebar()}
-            </div>
+      {/* Unified seamless main chat canvas */}
+      <div className="flex min-w-0 min-h-0 flex-1 flex-col bg-[var(--md-sys-color-surface)]">
+        {/* Seamless floating inline top controls (zero border / zero split gray bar) */}
+        <div className="flex h-14 lg:h-16 shrink-0 items-center justify-between gap-3 px-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-1.5">
+            {/* Mobile history drawer toggle */}
             <button
               type="button"
-              aria-label="关闭历史对话栏"
-              onClick={() => setMobileHistoryOpen(false)}
-              className="flex-1 bg-black/25"
-            />
-          </div>
-        )}
+              aria-label="展开历史对话"
+              title="历史对话"
+              onClick={() => setMobileHistoryOpen(true)}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:bg-black/[0.05] hover:text-[var(--md-sys-color-on-surface)] lg:hidden"
+            >
+              <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+            </button>
 
-        {/* Main chat column */}
-        <div className="flex min-w-0 min-h-0 flex-1 flex-col bg-[var(--md-sys-color-surface)]">
-          {/* Messages viewport */}
-          <div className="flex-1 min-h-0 overflow-y-auto px-4 py-5 sm:px-6">
+            {/* Desktop expand + quick new chat when history sidebar is collapsed */}
+            {historyCollapsed && (
+              <div className="hidden lg:flex items-center gap-1">
+                <button
+                  type="button"
+                  aria-label="展开历史对话"
+                  title="展开历史对话"
+                  onClick={() => setHistoryCollapsed(false)}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:bg-black/[0.05] hover:text-[var(--md-sys-color-on-surface)]"
+                >
+                  <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  disabled={createSessionMut.isPending}
+                  aria-label="新建对话"
+                  title="新建对话"
+                  onClick={() => createSessionMut.mutate({})}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:bg-black/[0.05] hover:text-[var(--md-sys-color-on-surface)] disabled:opacity-55"
+                >
+                  <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>新对话</span>
+                </button>
+              </div>
+            )}
+
+            {/* Mobile quick new chat */}
+            <button
+              type="button"
+              disabled={createSessionMut.isPending}
+              aria-label="新建对话"
+              title="新建对话"
+              onClick={() => createSessionMut.mutate({})}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:bg-black/[0.05] hover:text-[var(--md-sys-color-on-surface)] lg:hidden"
+            >
+              <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
+            </button>
+
+            {showHeaderTitle && (
+              <h1 className="ml-1 truncate text-[13.5px] font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                {activeSession!.title}
+              </h1>
+            )}
+          </div>
+        </div>
+
+        {/* Messages viewport or centered empty state */}
+        {!hasConversation ? (
+          <div className="flex flex-1 min-h-0 flex-col items-center justify-center overflow-y-auto px-4 pb-6 sm:px-6">
+            <div className="mx-auto flex w-full max-w-2xl flex-col items-center text-center space-y-5">
+              <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] shadow-sm">
+                <Sparkles className="h-6 w-6" aria-hidden="true" />
+              </span>
+              <h2 className="text-xl font-semibold tracking-tight text-[var(--md-sys-color-on-surface)]">
+                今天需要协助处理什么案件事务？
+              </h2>
+              <div className="flex flex-wrap justify-center gap-2 max-w-xl">
+                {STARTER_PROMPTS.map((prompt) => (
+                  <button
+                    key={prompt}
+                    type="button"
+                    onClick={() => void handleSend(prompt)}
+                    className="lt-chip cursor-pointer px-3.5 py-1.5 text-xs shadow-[0_1px_2px_rgb(15_23_42/0.03)]"
+                  >
+                    {prompt}
+                  </button>
+                ))}
+              </div>
+              {streamError && (
+                <div role="alert" className="lt-alert-error flex w-full max-w-lg items-center justify-between gap-2 text-left">
+                  <span>{streamError}</span>
+                  <button
+                    type="button"
+                    aria-label="关闭错误提示"
+                    onClick={() => setStreamError(null)}
+                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full hover:bg-black/10"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-1 pb-6 sm:px-6">
             <div className="mx-auto max-w-3xl space-y-4">
-              {visibleMessages.length === 0 && !streaming ? (
-                <div className="flex flex-col items-center justify-center py-14 text-center space-y-5">
-                  <span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
-                    <Sparkles className="h-6 w-6" aria-hidden="true" />
-                  </span>
-                  <h2 className="text-lg font-semibold text-[var(--md-sys-color-on-surface)]">
-                    今天需要协助处理什么案件事务？
-                  </h2>
-                  <div className="flex flex-wrap justify-center gap-2 max-w-xl">
-                    {STARTER_PROMPTS.map((prompt) => (
-                      <button
-                        key={prompt}
-                        type="button"
-                        onClick={() => void handleSend(prompt)}
-                        className="lt-chip cursor-pointer px-3.5 py-1.5 text-xs"
-                      >
-                        {prompt}
-                      </button>
-                    ))}
+              {visibleMessages.map((msg) => {
+                if (msg.role === "user") {
+                  return (
+                    <div key={msg.id} className="flex justify-end">
+                      <div className="max-w-[85%] rounded-[20px] bg-[var(--md-sys-color-primary-container)] px-4 py-3 text-sm text-[var(--md-sys-color-on-primary-container)] space-y-2">
+                        {msg.attachments && msg.attachments.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {msg.attachments.map((att, idx) => {
+                              const attId =
+                                typeof att.attachment_id === "string"
+                                  ? att.attachment_id
+                                  : `${msg.id}-att-${idx}`;
+                              const fileName =
+                                typeof att.file_name === "string"
+                                  ? att.file_name
+                                  : "附件";
+                              return (
+                                <span
+                                  key={attId}
+                                  className="inline-flex items-center gap-1 rounded-full bg-white/75 px-2.5 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-surface)]"
+                                >
+                                  <FileText className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                  <span className="max-w-[180px] truncate">{fileName}</span>
+                                </span>
+                              );
+                            })}
+                          </div>
+                        )}
+                        <p className="whitespace-pre-wrap break-words leading-relaxed">
+                          {msg.content}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                }
+
+                const toolItems: ToolCallDisplayItem[] = (msg.tool_steps ?? []).map(
+                  (step, idx) => ({
+                    id: step.call_id || `${msg.id}-step-${idx}`,
+                    label: step.label,
+                    summary: step.summary,
+                    status: step.ok ? "done" : "error",
+                  })
+                );
+
+                return (
+                  <div key={msg.id} className="flex justify-start">
+                    <div className="w-full max-w-[92%] rounded-[20px] border border-border/60 bg-[var(--md-sys-color-surface-container-lowest)] px-4 py-3.5 shadow-[0_1px_3px_rgb(15_23_42/0.03)]">
+                      {msg.reasoning_text && (
+                        <ThinkingCollapsible text={msg.reasoning_text} />
+                      )}
+                      {toolItems.length > 0 && <ToolCallStrip items={toolItems} />}
+                      {msg.content && (
+                        <div className="whitespace-pre-wrap break-words text-sm leading-relaxed text-[var(--md-sys-color-on-surface)]">
+                          {msg.content}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+
+              {/* Active streaming reply */}
+              {streaming && (
+                <div className="flex justify-start">
+                  <div className="w-full max-w-[92%] rounded-[20px] border border-border/60 bg-[var(--md-sys-color-surface-container-lowest)] px-4 py-3.5 shadow-[0_1px_3px_rgb(15_23_42/0.03)]">
+                    {(streaming.reasoning || streaming.isThinking) && (
+                      <ThinkingCollapsible
+                        text={streaming.reasoning}
+                        isStreaming={streaming.isThinking}
+                      />
+                    )}
+                    {streaming.tools.length > 0 && (
+                      <ToolCallStrip items={streaming.tools} />
+                    )}
+                    {streaming.content ? (
+                      <div className="whitespace-pre-wrap break-words text-sm leading-relaxed text-[var(--md-sys-color-on-surface)]">
+                        {streaming.content}
+                      </div>
+                    ) : (
+                      !streaming.isThinking &&
+                      streaming.tools.length === 0 && (
+                        <div className="flex items-center gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                          <span>正在回复…</span>
+                        </div>
+                      )
+                    )}
                   </div>
                 </div>
-              ) : (
-                <>
-                  {visibleMessages.map((msg) => {
-                    if (msg.role === "user") {
-                      return (
-                        <div key={msg.id} className="flex justify-end">
-                          <div className="max-w-[85%] rounded-[var(--md-sys-shape-corner-lg)] bg-[var(--md-sys-color-primary-container)] px-4 py-3 text-sm text-[var(--md-sys-color-on-primary-container)] space-y-2">
-                            {msg.attachments && msg.attachments.length > 0 && (
-                              <div className="flex flex-wrap gap-1.5">
-                                {msg.attachments.map((att, idx) => {
-                                  const attId =
-                                    typeof att.attachment_id === "string"
-                                      ? att.attachment_id
-                                      : `${msg.id}-att-${idx}`;
-                                  const fileName =
-                                    typeof att.file_name === "string"
-                                      ? att.file_name
-                                      : "附件";
-                                  return (
-                                    <span
-                                      key={attId}
-                                      className="inline-flex items-center gap-1 rounded-full bg-white/75 px-2.5 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-surface)]"
-                                    >
-                                      <FileText className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                      <span className="max-w-[180px] truncate">{fileName}</span>
-                                    </span>
-                                  );
-                                })}
-                              </div>
-                            )}
-                            <p className="whitespace-pre-wrap break-words leading-relaxed">
-                              {msg.content}
-                            </p>
-                          </div>
-                        </div>
-                      );
-                    }
+              )}
 
-                    const toolItems: ToolCallDisplayItem[] = (msg.tool_steps ?? []).map(
-                      (step, idx) => ({
-                        id: step.call_id || `${msg.id}-step-${idx}`,
-                        label: step.label,
-                        summary: step.summary,
-                        status: step.ok ? "done" : "error",
-                      })
-                    );
-
-                    return (
-                      <div key={msg.id} className="flex justify-start">
-                        <div className="w-full max-w-[92%] rounded-[var(--md-sys-shape-corner-lg)] border border-border/70 bg-[var(--md-sys-color-surface-container-lowest)] px-4 py-3.5 shadow-sm">
-                          {msg.reasoning_text && (
-                            <ThinkingCollapsible text={msg.reasoning_text} />
-                          )}
-                          {toolItems.length > 0 && <ToolCallStrip items={toolItems} />}
-                          {msg.content && (
-                            <div className="whitespace-pre-wrap break-words text-sm leading-relaxed text-[var(--md-sys-color-on-surface)]">
-                              {msg.content}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-
-                  {/* Active streaming reply */}
-                  {streaming && (
-                    <div className="flex justify-start">
-                      <div className="w-full max-w-[92%] rounded-[var(--md-sys-shape-corner-lg)] border border-border/70 bg-[var(--md-sys-color-surface-container-lowest)] px-4 py-3.5 shadow-sm">
-                        {(streaming.reasoning || streaming.isThinking) && (
-                          <ThinkingCollapsible
-                            text={streaming.reasoning}
-                            isStreaming={streaming.isThinking}
-                          />
-                        )}
-                        {streaming.tools.length > 0 && (
-                          <ToolCallStrip items={streaming.tools} />
-                        )}
-                        {streaming.content ? (
-                          <div className="whitespace-pre-wrap break-words text-sm leading-relaxed text-[var(--md-sys-color-on-surface)]">
-                            {streaming.content}
-                          </div>
-                        ) : (
-                          !streaming.isThinking &&
-                          streaming.tools.length === 0 && (
-                            <div className="flex items-center gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                              <span>正在回复…</span>
-                            </div>
-                          )
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Confirmation proposals for this session */}
-                  {proposals.length > 0 && (
-                    <div className="space-y-2.5">
-                      {proposals.map((proposal) => (
-                        <ProposalCard
-                          key={proposal.id}
-                          proposal={proposal}
-                          busy={proposalBusyId === proposal.id}
-                          onConfirm={(id) => void handleProposalAction(id, "confirm")}
-                          onCancel={(id) => void handleProposalAction(id, "cancel")}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </>
+              {/* Confirmation proposals for this session */}
+              {proposals.length > 0 && (
+                <div className="space-y-2.5">
+                  {proposals.map((proposal) => (
+                    <ProposalCard
+                      key={proposal.id}
+                      proposal={proposal}
+                      busy={proposalBusyId === proposal.id}
+                      onConfirm={(id) => void handleProposalAction(id, "confirm")}
+                      onCancel={(id) => void handleProposalAction(id, "cancel")}
+                    />
+                  ))}
+                </div>
               )}
 
               {streamError && (
@@ -906,191 +1002,194 @@ export function AssistantPage() {
               <div ref={messagesEndRef} />
             </div>
           </div>
+        )}
 
-          {/* Composer bar */}
-          <div className="shrink-0 border-t border-border/70 bg-[var(--md-sys-color-surface-container-lowest)] px-4 py-3 sm:px-6">
-            <div
-              onDragOver={(e) => {
-                e.preventDefault();
-                setDraggingFiles(true);
-              }}
-              onDragLeave={() => setDraggingFiles(false)}
-              onDrop={handleDropFiles}
-              className={`mx-auto max-w-3xl rounded-[var(--md-sys-shape-corner-lg)] border transition-colors ${
-                draggingFiles
-                  ? "border-[var(--md-sys-color-primary)] bg-primary-container/25"
-                  : "border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)]"
-              }`}
-            >
-              {/* Pending attachments strip */}
-              {(pendingAttachments.length > 0 || uploadingFiles) && (
-                <div className="flex flex-wrap items-center gap-1.5 px-3 pt-2.5">
-                  {pendingAttachments.map((att) => (
-                    <span
-                      key={att.attachment_id}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] px-2.5 py-1 text-xs text-[var(--md-sys-color-on-surface)]"
+        {/* Seamless floating composer (transparent outer wrapper — zero white edges) */}
+        <div className="shrink-0 px-4 pb-5 pt-2 sm:px-6">
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDraggingFiles(true);
+            }}
+            onDragLeave={() => setDraggingFiles(false)}
+            onDrop={handleDropFiles}
+            className={`mx-auto max-w-3xl rounded-[24px] border transition-[border-color,box-shadow,background-color] ${
+              draggingFiles
+                ? "border-[var(--md-sys-color-primary)] bg-primary-container/25 shadow-md"
+                : "border-border/80 bg-[var(--md-sys-color-surface-container-lowest)] shadow-[0_2px_14px_rgb(15_23_42/0.055),0_1px_3px_rgb(15_23_42/0.03)] focus-within:border-primary/45 focus-within:shadow-[0_4px_20px_rgb(24_61_122/0.09)]"
+            }`}
+          >
+            {/* Pending attachments strip */}
+            {(pendingAttachments.length > 0 || uploadingFiles) && (
+              <div className="flex flex-wrap items-center gap-1.5 px-4 pt-3">
+                {pendingAttachments.map((att) => (
+                  <span
+                    key={att.attachment_id}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] px-2.5 py-1 text-xs text-[var(--md-sys-color-on-surface)]"
+                  >
+                    <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--md-sys-color-primary)]" />
+                    <span className="max-w-[180px] truncate font-medium">{att.file_name}</span>
+                    <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+                      {(att.size_bytes / 1024).toFixed(0)}KB
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`移除附件 ${att.file_name}`}
+                      onClick={() =>
+                        setPendingAttachments((prev) =>
+                          prev.filter((a) => a.attachment_id !== att.attachment_id)
+                        )
+                      }
+                      className="inline-flex h-4 w-4 items-center justify-center rounded-full hover:bg-black/10"
                     >
-                      <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--md-sys-color-primary)]" />
-                      <span className="max-w-[180px] truncate font-medium">{att.file_name}</span>
-                      <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-                        {(att.size_bytes / 1024).toFixed(0)}KB
-                      </span>
-                      <button
-                        type="button"
-                        aria-label={`移除附件 ${att.file_name}`}
-                        onClick={() =>
-                          setPendingAttachments((prev) =>
-                            prev.filter((a) => a.attachment_id !== att.attachment_id)
-                          )
-                        }
-                        className="inline-flex h-4 w-4 items-center justify-center rounded-full hover:bg-black/10"
-                      >
-                        <X className="h-3 w-3" aria-hidden="true" />
-                      </button>
-                    </span>
-                  ))}
-                  {uploadingFiles && (
-                    <span className="inline-flex items-center gap-1 text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                      <span>正在解析附件…</span>
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {/* Input area */}
-              <div className="px-3 pt-2.5 pb-1.5">
-                <textarea
-                  ref={textareaRef}
-                  rows={2}
-                  value={inputText}
-                  onChange={(e) => setInputText(e.target.value)}
-                  onKeyDown={handleTextareaKeyDown}
-                  placeholder="输入指令或问题，Enter 发送，Shift+Enter 换行，可拖入 PDF / 图片"
-                  aria-label="输入对话内容"
-                  className="w-full resize-none bg-transparent text-sm text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)] focus:outline-none"
-                />
+                      <X className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  </span>
+                ))}
+                {uploadingFiles && (
+                  <span className="inline-flex items-center gap-1 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    <span>正在解析附件…</span>
+                  </span>
+                )}
               </div>
+            )}
 
-              {/* Bottom pill controls & send button */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/50 px-2.5 py-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {/* Model pill */}
+            {/* Input area */}
+            <div className="px-4 pt-3.5 pb-1.5">
+              <textarea
+                ref={textareaRef}
+                rows={2}
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                onKeyDown={handleTextareaKeyDown}
+                placeholder="输入指令或问题，Enter 发送，Shift+Enter 换行，可拖入 PDF / 图片"
+                aria-label="输入对话内容"
+                className="w-full resize-none bg-transparent text-sm text-[var(--md-sys-color-on-surface)] placeholder:text-muted-foreground/75 focus:outline-none"
+              />
+            </div>
+
+            {/* Bottom pill controls & send button */}
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 pb-2.5 pt-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {/* Model pill */}
+                <div className="relative inline-flex items-center">
+                  <Cpu
+                    className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[var(--md-sys-color-primary)] z-10"
+                    aria-hidden="true"
+                  />
+                  <MdSelect
+                    aria-label="选择模型"
+                    value={selectedModelId}
+                    disabled={availableModels.length === 0 || Boolean(streaming)}
+                    onChange={(e) => setSelectedModelId(e.target.value)}
+                    className="!min-h-8 !rounded-full !border-border/70 !bg-[var(--md-sys-color-surface-container-low)] hover:!bg-[var(--md-sys-color-surface-container)] !py-1 !pl-7 !pr-7 !text-xs !w-auto max-w-[180px]"
+                  >
+                    {availableModels.length === 0 ? (
+                      <option value="">未配置模型</option>
+                    ) : (
+                      availableModels.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.label}
+                        </option>
+                      ))
+                    )}
+                  </MdSelect>
+                </div>
+
+                {/* Thinking level pill — shown & highlighted only when model supports thinking */}
+                {currentModel?.supports_thinking && (
                   <div className="relative inline-flex items-center">
-                    <Cpu
+                    <BrainCircuit
                       className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[var(--md-sys-color-primary)] z-10"
                       aria-hidden="true"
                     />
                     <MdSelect
-                      aria-label="选择模型"
-                      value={selectedModelId}
-                      disabled={availableModels.length === 0 || Boolean(streaming)}
-                      onChange={(e) => setSelectedModelId(e.target.value)}
-                      className="!min-h-8 !rounded-full !py-1 !pl-7 !pr-7 !text-xs !w-auto max-w-[180px]"
-                    >
-                      {availableModels.length === 0 ? (
-                        <option value="">未配置模型</option>
-                      ) : (
-                        availableModels.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.label}
-                          </option>
-                        ))
-                      )}
-                    </MdSelect>
-                  </div>
-
-                  {/* Thinking level pill — shown & highlighted only when model supports thinking */}
-                  {currentModel?.supports_thinking && (
-                    <div className="relative inline-flex items-center">
-                      <BrainCircuit
-                        className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[var(--md-sys-color-primary)] z-10"
-                        aria-hidden="true"
-                      />
-                      <MdSelect
-                        aria-label="思考档位"
-                        value={thinkingLevel}
-                        disabled={Boolean(streaming)}
-                        onChange={(e) => setThinkingLevel(e.target.value as ThinkingLevel)}
-                        className="!min-h-8 !rounded-full !border-primary/35 !bg-[var(--md-sys-color-primary-container)] !text-[var(--md-sys-color-on-primary-container)] !font-medium !py-1 !pl-7 !pr-7 !text-xs !w-auto"
-                      >
-                        {THINKING_OPTIONS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </MdSelect>
-                    </div>
-                  )}
-
-                  {/* Attachment upload button (wrapped in components/ui) */}
-                  <MdFilePickerButton
-                    accept=".pdf,image/png,image/jpeg,image/webp"
-                    disabled={uploadingFiles || Boolean(streaming)}
-                    onSelect={(files) => void handleUploadFiles(files)}
-                    ariaLabel="上传 PDF 或图片附件"
-                    title="上传 PDF 或图片附件"
-                  >
-                    <Paperclip className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>附件</span>
-                  </MdFilePickerButton>
-
-                  {/* Optional bound case pill */}
-                  <div className="relative inline-flex items-center">
-                    <Briefcase
-                      className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[var(--md-sys-color-on-surface-variant)] z-10"
-                      aria-hidden="true"
-                    />
-                    <MdSelect
-                      aria-label="关联案件"
-                      value={boundCaseId ? String(boundCaseId) : ""}
+                      aria-label="思考档位"
+                      value={thinkingLevel}
                       disabled={Boolean(streaming)}
-                      onChange={(e) =>
-                        void updateBoundCase(e.target.value ? Number(e.target.value) : null)
-                      }
-                      className="!min-h-8 !rounded-full !py-1 !pl-7 !pr-7 !text-xs !w-auto max-w-[190px]"
+                      onChange={(e) => setThinkingLevel(e.target.value as ThinkingLevel)}
+                      className="!min-h-8 !rounded-full !border-primary/30 !bg-[var(--md-sys-color-surface-container-low)] hover:!bg-[var(--md-sys-color-surface-container)] !text-[var(--md-sys-color-primary)] !font-medium !py-1 !pl-7 !pr-7 !text-xs !w-auto"
                     >
-                      <option value="">不关联案件</option>
-                      {(casesQuery.data ?? []).map((c) => (
-                        <option key={c.id} value={String(c.id)}>
-                          {c.case_title}
+                      {THINKING_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
                         </option>
                       ))}
                     </MdSelect>
                   </div>
-                </div>
+                )}
 
-                {/* Send / Stop button */}
-                <div>
-                  {streaming ? (
-                    <button
-                      type="button"
-                      onClick={handleStopStream}
-                      className="lt-btn-secondary min-h-8 px-3.5 py-1 text-xs"
-                    >
-                      <Square className="h-3 w-3 fill-current" aria-hidden="true" />
-                      <span>停止</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={
-                        (!inputText.trim() && pendingAttachments.length === 0) ||
-                        uploadingFiles ||
-                        availableModels.length === 0
-                      }
-                      onClick={() => void handleSend()}
-                      className="lt-btn-primary min-h-8 px-4 py-1 text-xs"
-                    >
-                      <SendHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>发送</span>
-                    </button>
-                  )}
+                {/* Attachment upload button (wrapped in components/ui) */}
+                <MdFilePickerButton
+                  accept=".pdf,image/png,image/jpeg,image/webp"
+                  disabled={uploadingFiles || Boolean(streaming)}
+                  onSelect={(files) => void handleUploadFiles(files)}
+                  ariaLabel="上传 PDF 或图片附件"
+                  title="上传 PDF 或图片附件"
+                  className="lt-chip !border-border/70 !bg-[var(--md-sys-color-surface-container-low)] hover:!bg-[var(--md-sys-color-surface-container)] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Paperclip className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>附件</span>
+                </MdFilePickerButton>
+
+                {/* Optional bound case pill */}
+                <div className="relative inline-flex items-center">
+                  <Briefcase
+                    className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[var(--md-sys-color-on-surface-variant)] z-10"
+                    aria-hidden="true"
+                  />
+                  <MdSelect
+                    aria-label="关联案件"
+                    value={boundCaseId ? String(boundCaseId) : ""}
+                    disabled={Boolean(streaming)}
+                    onChange={(e) =>
+                      void updateBoundCase(e.target.value ? Number(e.target.value) : null)
+                    }
+                    className="!min-h-8 !rounded-full !border-border/70 !bg-[var(--md-sys-color-surface-container-low)] hover:!bg-[var(--md-sys-color-surface-container)] !py-1 !pl-7 !pr-7 !text-xs !w-auto max-w-[190px]"
+                  >
+                    <option value="">不关联案件</option>
+                    {(casesQuery.data ?? []).map((c) => (
+                      <option key={c.id} value={String(c.id)}>
+                        {c.case_title}
+                      </option>
+                    ))}
+                  </MdSelect>
                 </div>
+              </div>
+
+              {/* Send / Stop button */}
+              <div>
+                {streaming ? (
+                  <button
+                    type="button"
+                    onClick={handleStopStream}
+                    className="lt-btn-secondary min-h-8 px-3.5 py-1 text-xs"
+                  >
+                    <Square className="h-3 w-3 fill-current" aria-hidden="true" />
+                    <span>停止</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={
+                      (!inputText.trim() && pendingAttachments.length === 0) ||
+                      uploadingFiles ||
+                      availableModels.length === 0
+                    }
+                    onClick={() => void handleSend()}
+                    className="lt-btn-primary min-h-8 px-4 py-1 text-xs"
+                  >
+                    <SendHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>发送</span>
+                  </button>
+                )}
               </div>
             </div>
           </div>
         </div>
+      </div>
+
       </div>
 
       <ConfirmDialog

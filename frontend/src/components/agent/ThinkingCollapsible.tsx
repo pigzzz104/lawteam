@@ -17,44 +17,34 @@ export function ThinkingCollapsible({
   if (!trimmed && !isStreaming) return null;
 
   return (
-    <div className="mb-2.5 rounded-[var(--md-sys-shape-corner-md)] border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)]">
+    <div className="mb-2.5">
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((prev) => !prev)}
-        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:text-[var(--md-sys-color-on-surface)]"
+        className="inline-flex items-center gap-1.5 py-1 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:text-[var(--md-sys-color-on-surface)]"
       >
-        <span className="flex min-w-0 items-center gap-1.5">
-          {isStreaming ? (
-            <Loader2
-              className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--md-sys-color-primary)]"
-              aria-hidden="true"
-            />
-          ) : (
-            <BrainCircuit
-              className="h-3.5 w-3.5 shrink-0 text-[var(--md-sys-color-primary)]"
-              aria-hidden="true"
-            />
-          )}
-          <span className="truncate">
-            {isStreaming
-              ? open
-                ? "正在思考 · 收起"
-                : "正在思考 · 展开查看"
-              : open
-                ? "已思考 · 收起"
-                : "已思考 · 展开查看"}
-          </span>
-        </span>
-        {open ? (
-          <ChevronUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        {isStreaming ? (
+          <Loader2
+            className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--md-sys-color-primary)]"
+            aria-hidden="true"
+          />
         ) : (
-          <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <BrainCircuit
+            className="h-3.5 w-3.5 shrink-0 text-[var(--md-sys-color-on-surface-variant)]"
+            aria-hidden="true"
+          />
+        )}
+        <span>{isStreaming ? "正在思考" : "思考过程"}</span>
+        {open ? (
+          <ChevronUp className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
+        ) : (
+          <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
         )}
       </button>
       {open && (
-        <div className="border-t border-[var(--md-sys-color-outline-variant)] px-3 py-2.5 text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)] whitespace-pre-wrap break-words">
-          {trimmed || "正在整理思路…"}
+        <div className="mt-1 border-l-2 border-[var(--md-sys-color-outline-variant)] pl-3 py-0.5 text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)] whitespace-pre-wrap break-words">
+          {trimmed || "正在整理思路"}
         </div>
       )}
     </div>

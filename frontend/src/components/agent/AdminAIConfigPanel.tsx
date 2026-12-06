@@ -318,8 +318,8 @@ export function AdminAIConfigPanel() {
       });
       const summary = res.ok
         ? res.tool_calling_ok
-          ? "连接正常 · 支持工具调用"
-          : "连接正常 · 基础对话可用"
+          ? "连接正常，支持工具调用"
+          : "连接正常，基础对话可用"
         : res.error || "连接测试未通过";
       setTestResults((prev) => ({
         ...prev,
@@ -395,7 +395,6 @@ export function AdminAIConfigPanel() {
                 checked={assistantEnabled}
                 onChange={setAssistantEnabled}
                 label="AI 助手"
-                description="开启后，成员可在侧边栏进入独立对话工作台"
               />
             </div>
             <div className="lt-surface-tonal p-4">
@@ -403,7 +402,6 @@ export function AdminAIConfigPanel() {
                 checked={proactiveEnabled}
                 onChange={setProactiveEnabled}
                 label="收件箱智能补全"
-                description="收件箱解析存在缺漏时辅助提取字段与推荐案件"
               />
             </div>
           </div>
@@ -566,10 +564,10 @@ export function AdminAIConfigPanel() {
                             API Key
                           </label>
                           {provider.has_api_key && !provider.api_key && (
-                            <span className="rounded-full bg-[var(--md-sys-color-tertiary-container)] px-2 py-0.5 text-[11px] font-medium text-[var(--md-sys-color-on-tertiary-container)]">
+                            <span className="text-[11px] font-medium text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
                               {provider.api_key_masked
-                                ? `已加密保存（${provider.api_key_masked}）`
-                                : "已加密保存"}
+                                ? `已保存（${provider.api_key_masked}）`
+                                : "已保存"}
                             </span>
                           )}
                         </div>
@@ -645,10 +643,10 @@ export function AdminAIConfigPanel() {
 
                       {testRes && (
                         <span
-                          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${
+                          className={`inline-flex items-center gap-1.5 text-xs font-medium ${
                             testRes.ok
-                              ? "bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]"
-                              : "bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]"
+                              ? "text-[var(--md-sys-color-tertiary)]"
+                              : "text-[var(--md-sys-color-error)]"
                           }`}
                         >
                           {testRes.ok ? (
@@ -659,7 +657,7 @@ export function AdminAIConfigPanel() {
                           <span>
                             {testRes.message}
                             {typeof testRes.latencyMs === "number"
-                              ? ` (${testRes.latencyMs}ms)`
+                              ? ` ${testRes.latencyMs}ms`
                               : ""}
                           </span>
                         </span>

@@ -367,7 +367,7 @@ def _sanitize_candidate_cases(
                 case_title=str(case_meta["case_title"]),
                 case_number=case_meta.get("case_number"),
                 confidence=conf,
-                reason=str(item.get("reason") or "案情/当事人信息相近").strip()[:140],
+                reason=str(item.get("reason") or "当事人信息相近").strip()[:140],
             )
         )
 
@@ -417,7 +417,7 @@ def _sanitize_reschedule_hint(
 
     new_loc_raw = raw_hint.get("new_location")
     new_location = str(new_loc_raw).strip()[:200] if new_loc_raw else None
-    reason = str(raw_hint.get("reason") or "通知显示开庭/会议时间或地点变更").strip()[:160]
+    reason = str(raw_hint.get("reason") or "时间或地点变更").strip()[:160]
     quote_raw = raw_hint.get("evidence_quote")
     evidence_quote = str(quote_raw).strip()[:240] if quote_raw else None
 
@@ -427,7 +427,7 @@ def _sanitize_reschedule_hint(
         title=(
             str(matched_sched["title"])
             if matched_sched
-            else str(raw_hint.get("title") or "开庭/会议日程").strip()[:120]
+            else str(raw_hint.get("title") or "待调整日程").strip()[:120]
         ),
         old_start_time=str(matched_sched["start_time"]) if matched_sched else None,
         old_end_time=str(matched_sched["end_time"]) if matched_sched else None,
@@ -538,7 +538,7 @@ def _build_proactive_prompts(
         "严禁编造不存在的案号、日期或案件 ID，也绝不要自行推算节假日顺延后的到期日。\n"
         "请严格返回一个合法 JSON 对象（不要包含多余解释），结构如下：\n"
         "{\n"
-        '  "summary": "一句话客观中文摘要（如无补充价值可留空）",\n'
+        '  "summary": "一句简洁自然的中文摘要，不用中圆点拼接（如无补充价值可留空）",\n'
         '  "suggested_fields": {\n'
         '    "case_number": "仅在原提取缺漏时补充",\n'
         '    "doc_title_hint": "文书名称提示",\n'

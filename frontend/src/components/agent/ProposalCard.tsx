@@ -68,7 +68,7 @@ const IMPACT_LABELS: Record<string, string> = {
 };
 
 const VALUE_LABELS: Record<string, string> = {
-  private: "仅本人可见（私密）",
+  private: "仅本人可见",
   team: "团队协作可见",
   civil: "民事",
   criminal: "刑事",
@@ -118,7 +118,6 @@ function extractProposalDetails(proposal: AgentProposalRead): {
   const stats: StatItem[] = [];
   const notes: Array<{ label: string; value: string }> = [];
 
-  // 1. Canonical AgentProposalChangeItem[] from backend
   if (Array.isArray(proposal.changes) && proposal.changes.length > 0) {
     for (const item of proposal.changes) {
       const hasOld = Boolean(item.old_value && item.old_value !== "—" && item.old_value !== "-");
@@ -131,11 +130,9 @@ function extractProposalDetails(proposal: AgentProposalRead): {
     }
   }
 
-  // 2. Canonical impact_stats from backend (numeric deletion impact counts only)
   if (proposal.impact_stats && typeof proposal.impact_stats === "object") {
     for (const [k, v] of Object.entries(proposal.impact_stats)) {
-      if (v === null || v === undefined) continue;
-      if (typeof v !== "number") continue;
+      if (v === null || v === undefined || typeof v !== "number") continue;
       const label = IMPACT_LABELS[k];
       if (label) {
         stats.push({ label, value: String(v) });
@@ -143,7 +140,6 @@ function extractProposalDetails(proposal: AgentProposalRead): {
     }
   }
 
-  // 3. Canonical preview object from backend (e.g. deadline calculation / holiday roll note)
   const preview = proposal.preview ?? {};
   const noteKeys = [
     "due_date",
@@ -201,14 +197,14 @@ export function ProposalCard({
     <div
       className={`mt-2.5 overflow-hidden rounded-[var(--md-sys-shape-corner-lg)] border bg-[var(--md-sys-color-surface-container-lowest)] shadow-sm ${
         isDestructive
-          ? "border-[#f0b9b4]"
+          ? "border-error/40"
           : "border-[var(--md-sys-color-outline-variant)]"
       }`}
     >
       {isDestructive && (
-        <div className="flex items-center gap-2 border-b border-[#f0b9b4] bg-[var(--md-sys-color-error-container)] px-4 py-2 text-xs font-semibold text-[var(--md-sys-color-on-error-container)]">
+        <div className="flex items-center gap-2 border-b border-error/25 bg-[var(--md-sys-color-error-container)] px-4 py-2 text-xs font-semibold text-[var(--md-sys-color-on-error-container)]">
           <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>高危操作 · 将永久删除案件及关联数据与磁盘卷宗，无法恢复</span>
+          <span>将永久删除案件及全部关联数据与磁盘卷宗，无法恢复</span>
         </div>
       )}
 
@@ -227,39 +223,39 @@ export function ProposalCard({
           </div>
 
           <span
-            className={`shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+            className={`shrink-0 inline-flex items-center gap-1 text-xs font-medium ${
               proposal.status === "confirmed"
-                ? "bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]"
+                ? "text-[var(--md-sys-color-tertiary)]"
                 : proposal.status === "cancelled"
-                  ? "bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]"
+                  ? "text-[var(--md-sys-color-on-surface-variant)]"
                   : isExpired
-                    ? "bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)]"
+                    ? "text-[#9a5b13]"
                     : isDestructive
-                      ? "bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]"
-                      : "bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]"
+                      ? "text-[var(--md-sys-color-error)]"
+                      : "text-[var(--md-sys-color-primary)]"
             }`}
           >
             {proposal.status === "confirmed" && (
               <>
-                <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>已执行</span>
               </>
             )}
             {proposal.status === "cancelled" && (
               <>
-                <XCircle className="h-3 w-3" aria-hidden="true" />
+                <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>已取消</span>
               </>
             )}
             {proposal.status !== "confirmed" && proposal.status !== "cancelled" && isExpired && (
               <>
-                <Clock className="h-3 w-3" aria-hidden="true" />
+                <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>已过期</span>
               </>
             )}
             {isPending && (
               <>
-                <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>待确认</span>
               </>
             )}
@@ -268,70 +264,73 @@ export function ProposalCard({
 
         {/* Impact stats */}
         {stats.length > 0 && (
-          <div className="flex flex-wrap gap-2">
+          <dl className="flex flex-wrap gap-x-5 gap-y-1.5 border-t border-border/50 pt-2.5 text-xs">
             {stats.map((st) => (
-              <div
-                key={st.label}
-                className={`inline-flex items-center gap-1.5 rounded-[var(--md-sys-shape-corner-sm)] border px-2.5 py-1 text-xs ${
-                  isDestructive
-                    ? "border-[#f2c8c4] bg-error-container/50 text-[var(--md-sys-color-on-error-container)]"
-                    : "border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)]"
-                }`}
-              >
-                <span className="opacity-80">{st.label}</span>
-                <span className="font-semibold tabular-nums">{st.value}</span>
+              <div key={st.label} className="flex items-baseline gap-1.5">
+                <dt className="text-[var(--md-sys-color-on-surface-variant)]">{st.label}</dt>
+                <dd
+                  className={`font-semibold tabular-nums ${
+                    isDestructive
+                      ? "text-[var(--md-sys-color-error)]"
+                      : "text-[var(--md-sys-color-on-surface)]"
+                  }`}
+                >
+                  {st.value}
+                </dd>
               </div>
             ))}
-          </div>
+          </dl>
         )}
 
         {/* Field diff / details */}
         {(changes.length > 0 || notes.length > 0) && (
-          <div className="rounded-[var(--md-sys-shape-corner-md)] border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] px-3 py-2.5 space-y-1.5 text-xs">
+          <dl className="space-y-1.5 border-t border-border/50 pt-2.5 text-xs">
             {changes.map((row, idx) => (
               <div
                 key={`${row.label}-${idx}`}
-                className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5"
+                className="flex items-baseline justify-between gap-4"
               >
-                <span className="shrink-0 font-medium text-[var(--md-sys-color-on-surface-variant)]">
-                  {row.label}：
-                </span>
-                {row.hasOld ? (
-                  <span className="flex flex-wrap items-center gap-1.5 text-[var(--md-sys-color-on-surface)]">
-                    <span className="line-through opacity-65">{row.oldVal}</span>
-                    <ArrowRight
-                      className="h-3 w-3 shrink-0 text-[var(--md-sys-color-primary)]"
-                      aria-hidden="true"
-                    />
-                    <span className="font-semibold">{row.newVal}</span>
-                  </span>
-                ) : (
-                  <span className="font-medium text-[var(--md-sys-color-on-surface)]">
-                    {row.newVal}
-                  </span>
-                )}
+                <dt className="shrink-0 text-[var(--md-sys-color-on-surface-variant)]">
+                  {row.label}
+                </dt>
+                <dd className="min-w-0 text-right">
+                  {row.hasOld ? (
+                    <span className="inline-flex flex-wrap items-center justify-end gap-1.5 text-[var(--md-sys-color-on-surface)]">
+                      <span className="line-through opacity-60">{row.oldVal}</span>
+                      <ArrowRight
+                        className="h-3 w-3 shrink-0 text-[var(--md-sys-color-primary)]"
+                        aria-hidden="true"
+                      />
+                      <span className="font-semibold">{row.newVal}</span>
+                    </span>
+                  ) : (
+                    <span className="font-medium text-[var(--md-sys-color-on-surface)]">
+                      {row.newVal}
+                    </span>
+                  )}
+                </dd>
               </div>
             ))}
             {notes.map((n, idx) => (
               <div
                 key={`${n.label}-${idx}`}
-                className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5"
+                className="flex items-baseline justify-between gap-4"
               >
-                <span className="shrink-0 font-medium text-[var(--md-sys-color-on-surface-variant)]">
-                  {n.label}：
-                </span>
-                <span className="font-medium text-[var(--md-sys-color-on-surface)]">
+                <dt className="shrink-0 text-[var(--md-sys-color-on-surface-variant)]">
+                  {n.label}
+                </dt>
+                <dd className="min-w-0 text-right font-medium text-[var(--md-sys-color-on-surface)]">
                   {n.value}
-                </span>
+                </dd>
               </div>
             ))}
-          </div>
+          </dl>
         )}
 
         {/* Evidence quote */}
         {proposal.evidence_quote && (
-          <div className="flex items-start gap-2 rounded-[var(--md-sys-shape-corner-sm)] border-l-2 border-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-surface-container-low)] px-3 py-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">
-            <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
+          <div className="flex items-start gap-2 border-l-2 border-[var(--md-sys-color-outline-variant)] pl-3 py-0.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+            <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 opacity-60" aria-hidden="true" />
             <p className="leading-relaxed whitespace-pre-wrap break-words">
               {proposal.evidence_quote}
             </p>
@@ -340,14 +339,14 @@ export function ProposalCard({
 
         {/* Result message */}
         {proposal.status === "confirmed" && resultMessage && (
-          <div className="rounded-[var(--md-sys-shape-corner-sm)] bg-[var(--md-sys-color-tertiary-container)] px-3 py-2 text-xs font-medium text-[var(--md-sys-color-on-tertiary-container)]">
+          <p className="text-xs font-medium text-[var(--md-sys-color-tertiary)]">
             {resultMessage}
-          </div>
+          </p>
         )}
 
         {/* Actions */}
         {isPending && (
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-border/60">
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-border/50">
             <button
               type="button"
               disabled={busy}
