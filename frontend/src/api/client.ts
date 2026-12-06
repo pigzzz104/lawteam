@@ -1,4 +1,16 @@
 import type {
+  AgentAdminConfigRead,
+  AgentAdminConfigUpdate,
+  AgentAttachmentRead,
+  AgentFetchModelsRequest,
+  AgentFetchModelsResponse,
+  AgentProposalRead,
+  AgentSessionMessagesResponse,
+  AgentSessionRead,
+  AgentStatusResponse,
+  AgentStreamEvent,
+  AgentTestProviderRequest,
+  AgentTestProviderResponse,
   AuditLogRead,
   AutoTriagePolicy,
   AutoTriagePolicyMode,
@@ -675,4 +687,272 @@ export const remindersApi = {
       method: "POST",
       body: JSON.stringify({ fire_at: fireAtIso }),
     }),
+};
+
+function parseSseEvent(eventType: string, rawData: string): AgentStreamEvent | null {
+  if (!rawData) return null;
+  let parsed: Record<string, unknown> | null = null;
+  try {
+    const obj = JSON.parse(rawData);
+    if (obj && typeof obj === "object") {
+      parsed = obj as Record<string, unknown>;
+    }
+  } catch {
+    if (eventType === "text_delta") {
+      return { type: "text_delta", delta: rawData };
+    }
+    if (eventType === "reasoning_delta") {
+      return { type: "reasoning_delta", delta: rawData };
+    }
+    if (eventType === "error") {
+      return { type: "error", message: rawData };
+    }
+    return null;
+  }
+
+  if (!parsed) return null;
+  const resolvedType =
+    (typeof parsed.type === "string" && parsed.type) || eventType || "message";
+
+  if (resolvedType === "reasoning_delta") {
+    const delta =
+      typeof parsed.delta === "string"
+        ? parsed.delta
+        : typeof parsed.text === "string"
+          ? parsed.text
+          : "";
+    return { type: "reasoning_delta", delta };
+  }
+  if (resolvedType === "text_delta") {
+    const delta =
+      typeof parsed.delta === "string"
+        ? parsed.delta
+        : typeof parsed.text === "string"
+          ? parsed.text
+          : "";
+    return { type: "text_delta", delta };
+  }
+  if (resolvedType === "tool_start") {
+    return {
+      type: "tool_start",
+      call_id:
+        typeof parsed.call_id === "string"
+          ? parsed.call_id
+          : typeof parsed.tool_call_id === "string"
+            ? parsed.tool_call_id
+            : typeof parsed.id === "string"
+              ? parsed.id
+              : undefined,
+      tool_name:
+        typeof parsed.tool_name === "string"
+          ? parsed.tool_name
+          : typeof parsed.name === "string"
+            ? parsed.name
+            : undefined,
+      label: typeof parsed.label === "string" ? parsed.label : undefined,
+    };
+  }
+  if (resolvedType === "tool_done") {
+    return {
+      type: "tool_done",
+      call_id:
+        typeof parsed.call_id === "string"
+          ? parsed.call_id
+          : typeof parsed.tool_call_id === "string"
+            ? parsed.tool_call_id
+            : typeof parsed.id === "string"
+              ? parsed.id
+              : undefined,
+      tool_name:
+        typeof parsed.tool_name === "string"
+          ? parsed.tool_name
+          : typeof parsed.name === "string"
+            ? parsed.name
+            : undefined,
+      label: typeof parsed.label === "string" ? parsed.label : undefined,
+      summary: typeof parsed.summary === "string" ? parsed.summary : undefined,
+      ok: typeof parsed.ok === "boolean" ? parsed.ok : true,
+    };
+  }
+  if (resolvedType === "proposal") {
+    const proposal = (parsed.proposal ?? parsed) as AgentProposalRead;
+    return { type: "proposal", proposal };
+  }
+  if (resolvedType === "done") {
+    return {
+      type: "done",
+      message_id: typeof parsed.message_id === "number" ? parsed.message_id : undefined,
+      session_id: typeof parsed.session_id === "number" ? parsed.session_id : undefined,
+      title: typeof parsed.title === "string" ? parsed.title : undefined,
+      model_id: typeof parsed.model_id === "string" ? parsed.model_id : undefined,
+      protocol: typeof parsed.protocol === "string" ? parsed.protocol : undefined,
+      rounds: typeof parsed.rounds === "number" ? parsed.rounds : undefined,
+    };
+  }
+  if (resolvedType === "error") {
+    const message =
+      typeof parsed.message === "string"
+        ? parsed.message
+        : typeof parsed.detail === "string"
+          ? parsed.detail
+          : "对话处理失败，请重试";
+    return { type: "error", message };
+  }
+  return null;
+}
+
+export const agentApi = {
+  status: () => apiFetch<AgentStatusResponse>("/api/agent/status"),
+  getAdminConfig: () => apiFetch<AgentAdminConfigRead>("/api/agent/admin/config"),
+  updateAdminConfig: (payload: AgentAdminConfigUpdate) =>
+    apiFetch<AgentAdminConfigRead>("/api/agent/admin/config", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  fetchModels: (payload: AgentFetchModelsRequest) =>
+    apiFetch<AgentFetchModelsResponse>("/api/agent/admin/providers/fetch-models", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  testProvider: (payload: AgentTestProviderRequest) =>
+    apiFetch<AgentTestProviderResponse>("/api/agent/admin/providers/test", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  listSessions: () => apiFetch<AgentSessionRead[]>("/api/agent/sessions"),
+  createSession: (payload?: {
+    title?: string;
+    bound_case_id?: number | null;
+    selected_model_id?: string | null;
+    thinking_level?: string;
+  }) =>
+    apiFetch<AgentSessionRead>("/api/agent/sessions", {
+      method: "POST",
+      body: JSON.stringify(payload ?? {}),
+    }),
+  updateSession: (
+    sessionId: number,
+    payload: Partial<{
+      title: string;
+      bound_case_id: number | null;
+      selected_model_id: string | null;
+      thinking_level: string;
+    }>
+  ) =>
+    apiFetch<AgentSessionRead>(`/api/agent/sessions/${sessionId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteSession: (sessionId: number) =>
+    apiFetch<{ deleted_id: number }>(`/api/agent/sessions/${sessionId}`, {
+      method: "DELETE",
+    }),
+  getSessionMessages: (sessionId: number) =>
+    apiFetch<AgentSessionMessagesResponse>(`/api/agent/sessions/${sessionId}/messages`),
+  uploadAttachment: (sessionId: number, file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return apiFetch<AgentAttachmentRead>(`/api/agent/sessions/${sessionId}/attachments`, {
+      method: "POST",
+      body: fd,
+    });
+  },
+  confirmProposal: (proposalId: number) =>
+    apiFetch<AgentProposalRead>(`/api/agent/proposals/${proposalId}/confirm`, {
+      method: "POST",
+    }),
+  cancelProposal: (proposalId: number) =>
+    apiFetch<AgentProposalRead>(`/api/agent/proposals/${proposalId}/cancel`, {
+      method: "POST",
+    }),
+  streamMessage: async (
+    sessionId: number,
+    payload: {
+      content: string;
+      model_id?: string | null;
+      thinking_level?: string;
+      attachment_ids?: string[];
+      bound_case_id?: number | null;
+    },
+    onEvent: (event: AgentStreamEvent) => void,
+    signal?: AbortSignal
+  ): Promise<void> => {
+    const token = getStoredToken();
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      Accept: "text/event-stream",
+    };
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+
+    const res = await fetch(`/api/agent/sessions/${sessionId}/messages/stream`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(payload),
+      signal,
+    });
+
+    if (res.status === 401 && unauthorizedHandler) {
+      unauthorizedHandler();
+    }
+
+    if (!res.ok) {
+      let detail = `HTTP ${res.status}`;
+      try {
+        const parsed = await res.json();
+        if (typeof parsed?.detail === "string") detail = parsed.detail;
+      } catch {
+        // ignore non-json error response
+      }
+      throw new ApiError(res.status, detail);
+    }
+
+    if (!res.body) {
+      throw new Error("响应流不可用");
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    let buffer = "";
+
+    const flushFrame = (frame: string) => {
+      const lines = frame.split(/\r?\n/);
+      let eventType = "message";
+      const dataLines: string[] = [];
+      for (const line of lines) {
+        if (!line || line.startsWith(":")) continue;
+        if (line.startsWith("event:")) {
+          eventType = line.slice(6).trim();
+        } else if (line.startsWith("data:")) {
+          dataLines.push(line.slice(5).trimStart());
+        }
+      }
+      if (dataLines.length === 0) return;
+      const ev = parseSseEvent(eventType, dataLines.join("\n"));
+      if (ev) onEvent(ev);
+    };
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let sepIndex = buffer.search(/\r?\n\r?\n/);
+        while (sepIndex !== -1) {
+          const frame = buffer.slice(0, sepIndex);
+          const match = buffer.slice(sepIndex).match(/^\r?\n\r?\n/);
+          buffer = buffer.slice(sepIndex + (match ? match[0].length : 2));
+          flushFrame(frame);
+          sepIndex = buffer.search(/\r?\n\r?\n/);
+        }
+      }
+      buffer += decoder.decode();
+      if (buffer.trim()) {
+        flushFrame(buffer);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  },
 };

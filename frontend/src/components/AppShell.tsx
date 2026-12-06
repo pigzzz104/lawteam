@@ -11,10 +11,11 @@ import {
   PanelLeftOpen,
   Scale,
   SlidersHorizontal,
+  Sparkles,
   Users,
   X,
 } from "lucide-react";
-import { inboxApi } from "@/api/client";
+import { agentApi, inboxApi } from "@/api/client";
 import { BrandMark } from "@/components/BrandMark";
 import { useAuth } from "@/context/AuthContext";
 import { SYSTEM_ROLE_LABELS, getTonalColorTokens } from "@/lib/domain";
@@ -28,6 +29,7 @@ function getRoutePageTitle(pathname: string): string {
   if (pathname.startsWith("/cases/")) return "案件详情";
   if (pathname.startsWith("/cases")) return "案件管理";
   if (pathname.startsWith("/inbox")) return "收件箱";
+  if (pathname.startsWith("/assistant")) return "AI 助手";
   if (pathname.startsWith("/rules")) return "期限规则";
   if (pathname.startsWith("/settings")) return "个人设置";
   if (pathname.startsWith("/team")) return "团队成员";
@@ -97,10 +99,21 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const pendingCount = (pendingInboxQuery.data ?? []).length;
 
+  const agentStatusQuery = useQuery({
+    queryKey: ["agent", "status"],
+    queryFn: agentApi.status,
+    staleTime: 30_000,
+    retry: false,
+    enabled: Boolean(user),
+  });
+
   const primaryNavItems = [
     { to: "/calendar", label: "日程日历", icon: CalendarDays },
     { to: "/cases", label: "案件管理", icon: Briefcase },
     { to: "/inbox", label: "收件箱", icon: Inbox, badge: pendingCount },
+    ...(agentStatusQuery.data?.assistant_enabled === true
+      ? [{ to: "/assistant", label: "AI 助手", icon: Sparkles }]
+      : []),
   ];
 
   const secondaryNavItems = [

@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlmodel import Session
 
+from app.api.agent import router as agent_router
 from app.api.auth import router as auth_router
 from app.api.calendar import router as calendar_router
 from app.api.cases import router as cases_router
@@ -81,6 +82,7 @@ app.include_router(calendar_router)
 app.include_router(webhooks_router)
 app.include_router(inbox_router)
 app.include_router(reminders_router)
+app.include_router(agent_router)
 
 
 @app.get("/api/health")

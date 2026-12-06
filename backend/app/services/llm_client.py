@@ -1,4 +1,4 @@
-"""Universal LLM extraction client supporting OpenAI-compatible and Anthropic APIs.
+"""Universal LLM extraction client integrated with AgentLLMGateway.
 
 Iron Rule #1: This client may ONLY be used as an optional fallback for structured
 factual extraction or verbatim OCR transcription.
@@ -12,21 +12,106 @@ import json
 import logging
 from typing import Any, Optional
 
-import httpx
+from sqlmodel import Session
 
+from app.agent.config_service import (
+    DEFAULT_BASE_URLS,
+    infer_model_capabilities,
+    resolve_model,
+)
+from app.agent.gateway import AgentLLMGateway
+from app.agent.schemas import (
+    ImageAttachment,
+    ProtocolType,
+    ResolvedModel,
+    UnifiedMessage,
+)
 from app.config import Settings, get_settings
 
 logger = logging.getLogger(__name__)
 
 
-class UniversalLLMClient:
-    """Thin async client supporting `openai_compatible` and `anthropic` providers."""
+def _extract_images_and_text_from_openai_content(
+    user_content: Any,
+) -> tuple[str, list[ImageAttachment]]:
+    if isinstance(user_content, str):
+        return user_content, []
+    text_parts: list[str] = []
+    images: list[ImageAttachment] = []
+    if isinstance(user_content, list):
+        for part in user_content:
+            if not isinstance(part, dict):
+                continue
+            ptype = part.get("type")
+            if ptype == "text":
+                text_parts.append(str(part.get("text") or ""))
+            elif ptype == "image_url":
+                img_obj = part.get("image_url")
+                url = str(img_obj.get("url") or "") if isinstance(img_obj, dict) else ""
+                if url.startswith("data:") and ";base64," in url:
+                    header, b64 = url.split(";base64,", 1)
+                    media_type = header[5:] or "image/png"
+                    images.append(ImageAttachment(media_type=media_type, data_base64=b64))
+    return "\n".join(text_parts), images
 
-    def __init__(self, settings: Optional[Settings] = None) -> None:
+
+def _extract_images_and_text_from_anthropic_content(
+    user_content: Any,
+) -> tuple[str, list[ImageAttachment]]:
+    if isinstance(user_content, str):
+        return user_content, []
+    text_parts: list[str] = []
+    images: list[ImageAttachment] = []
+    if isinstance(user_content, list):
+        for part in user_content:
+            if not isinstance(part, dict):
+                continue
+            ptype = part.get("type")
+            if ptype == "text":
+                text_parts.append(str(part.get("text") or ""))
+            elif ptype == "image":
+                src = part.get("source")
+                if isinstance(src, dict) and src.get("data"):
+                    images.append(
+                        ImageAttachment(
+                            media_type=str(src.get("media_type") or "image/png"),
+                            data_base64=str(src["data"]),
+                        )
+                    )
+    return "\n".join(text_parts), images
+
+
+class UniversalLLMClient:
+    """Thin async client backed by AgentLLMGateway while preserving legacy .env compatibility."""
+
+    def __init__(
+        self,
+        settings: Optional[Settings] = None,
+        *,
+        session: Optional[Session] = None,
+        resolved_model: Optional[ResolvedModel] = None,
+        gateway: Optional[AgentLLMGateway] = None,
+    ) -> None:
         self.settings = settings or get_settings()
+        self._session = session
+        self._resolved_model = resolved_model
+        self._gateway = gateway or AgentLLMGateway()
+
+    def _get_resolved_model(self, model_id: Optional[str] = None) -> Optional[ResolvedModel]:
+        if self._resolved_model is not None:
+            return self._resolved_model
+        if self._session is not None:
+            resolved = resolve_model(self._session, model_id=model_id, settings=self.settings)
+            if resolved is not None:
+                return resolved
+        return None
 
     @property
     def is_enabled(self) -> bool:
+        if self._resolved_model is not None:
+            return bool(self._resolved_model.api_key and self._resolved_model.model_id)
+        if self._session is not None and self._get_resolved_model() is not None:
+            return True
         return (
             self.settings.llm_provider != "none"
             and bool(self.settings.llm_api_key.strip())
@@ -108,6 +193,23 @@ class UniversalLLMClient:
     ) -> Optional[str]:
         if not self.is_enabled:
             return None
+        resolved = self._get_resolved_model()
+        if resolved is not None:
+            try:
+                text, images = _extract_images_and_text_from_openai_content(openai_user_content)
+                res = await self._gateway.complete_turn(
+                    resolved,
+                    [UnifiedMessage(role="user", content=text, images=images)],
+                    system_prompt=system_prompt,
+                    thinking_level="auto",
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                )
+                return res.text
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("LLM gateway fallback failed (%s): %s", resolved.protocol, exc)
+                return None
+
         provider = self.settings.llm_provider
         try:
             if provider == "openai_compatible":
@@ -129,6 +231,23 @@ class UniversalLLMClient:
             logger.warning("LLM extraction fallback failed (%s): %s", provider, exc)
             return None
 
+    def _build_env_resolved_model(self, protocol: ProtocolType) -> ResolvedModel:
+        base_url = (self.settings.llm_base_url or DEFAULT_BASE_URLS[protocol]).rstrip("/")
+        model_id = self.settings.llm_model.strip()
+        supports_thinking, supports_vision = infer_model_capabilities(model_id, protocol)
+        return ResolvedModel(
+            provider_id="env-default",
+            provider_label="环境变量默认模型",
+            protocol=protocol,
+            base_url=base_url,
+            api_key=self.settings.llm_api_key,
+            model_id=model_id,
+            model_label=model_id,
+            supports_thinking=supports_thinking,
+            supports_vision=supports_vision,
+            timeout_seconds=float(self.settings.llm_timeout_seconds),
+        )
+
     async def _call_openai_compatible(
         self,
         system_prompt: str,
@@ -136,26 +255,17 @@ class UniversalLLMClient:
         temperature: float,
         max_tokens: int,
     ) -> str:
-        base_url = (self.settings.llm_base_url or "https://api.openai.com/v1").rstrip("/")
-        url = f"{base_url}/chat/completions"
-        headers = {
-            "Authorization": f"Bearer {self.settings.llm_api_key}",
-            "Content-Type": "application/json",
-        }
-        payload: dict[str, Any] = {
-            "model": self.settings.llm_model,
-            "temperature": temperature,
-            "max_tokens": max_tokens,
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_content},
-            ],
-        }
-        async with httpx.AsyncClient(timeout=self.settings.llm_timeout_seconds) as client:
-            resp = await client.post(url, headers=headers, json=payload)
-            resp.raise_for_status()
-            data = resp.json()
-        return str(data["choices"][0]["message"]["content"] or "")
+        resolved = self._build_env_resolved_model("openai_compatible")
+        text, images = _extract_images_and_text_from_openai_content(user_content)
+        result = await self._gateway.complete_turn(
+            resolved,
+            [UnifiedMessage(role="user", content=text, images=images)],
+            system_prompt=system_prompt,
+            thinking_level="auto",
+            temperature=temperature,
+            max_tokens=max_tokens,
+        )
+        return result.text
 
     async def _call_anthropic(
         self,
@@ -164,27 +274,17 @@ class UniversalLLMClient:
         temperature: float,
         max_tokens: int,
     ) -> str:
-        base_url = (self.settings.llm_base_url or "https://api.anthropic.com").rstrip("/")
-        url = f"{base_url}/v1/messages"
-        headers = {
-            "x-api-key": self.settings.llm_api_key,
-            "anthropic-version": "2023-06-01",
-            "Content-Type": "application/json",
-        }
-        payload: dict[str, Any] = {
-            "model": self.settings.llm_model,
-            "system": system_prompt,
-            "temperature": temperature,
-            "max_tokens": max_tokens,
-            "messages": [{"role": "user", "content": user_content}],
-        }
-        async with httpx.AsyncClient(timeout=self.settings.llm_timeout_seconds) as client:
-            resp = await client.post(url, headers=headers, json=payload)
-            resp.raise_for_status()
-            data = resp.json()
-        blocks = data.get("content", [])
-        text_parts = [b.get("text", "") for b in blocks if b.get("type") == "text"]
-        return "\n".join(text_parts)
+        resolved = self._build_env_resolved_model("anthropic")
+        text, images = _extract_images_and_text_from_anthropic_content(user_content)
+        result = await self._gateway.complete_turn(
+            resolved,
+            [UnifiedMessage(role="user", content=text, images=images)],
+            system_prompt=system_prompt,
+            thinking_level="auto",
+            temperature=temperature,
+            max_tokens=max_tokens,
+        )
+        return result.text
 
     @staticmethod
     def _strip_code_fences(raw_text: str) -> str:

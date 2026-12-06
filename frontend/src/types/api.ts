@@ -510,3 +510,205 @@ export interface TestPushResponse {
   error_msg: string | null;
   attempts: Array<Record<string, unknown>>;
 }
+
+// ---------- Native Agent ----------
+
+export type AgentProtocol =
+  | "openai_responses"
+  | "openai_compatible"
+  | "anthropic"
+  | "gemini";
+
+export type ThinkingLevel = "auto" | "fast" | "balanced" | "deep";
+
+export type AgentProposalRiskLevel = "normal" | "destructive";
+export type AgentProposalStatus = "pending" | "confirmed" | "cancelled" | "expired";
+
+export interface AgentModelOption {
+  id: string;
+  label: string;
+  provider_id: string;
+  provider_label: string;
+  protocol: AgentProtocol;
+  supports_thinking: boolean;
+  supports_vision: boolean;
+}
+
+export interface AgentStatusResponse {
+  assistant_enabled: boolean;
+  proactive_enabled: boolean;
+  default_model_id: string | null;
+  models: AgentModelOption[];
+}
+
+export interface AgentModelConfig {
+  id: string;
+  label: string;
+  supports_thinking: boolean;
+  supports_vision: boolean;
+}
+
+export interface AgentProviderConfigRead {
+  id: string;
+  label: string;
+  protocol: AgentProtocol;
+  base_url: string;
+  has_api_key: boolean;
+  api_key_masked: string;
+  models: AgentModelConfig[];
+}
+
+export interface AgentProviderConfigWrite {
+  id?: string | null;
+  label: string;
+  protocol: AgentProtocol;
+  base_url: string;
+  api_key?: string | null;
+  models: AgentModelConfig[];
+}
+
+export interface AgentAdminConfigRead {
+  assistant_enabled: boolean;
+  proactive_enabled: boolean;
+  default_model_id: string | null;
+  providers: AgentProviderConfigRead[];
+  updated_by?: number | null;
+  updated_at?: string | null;
+}
+
+export interface AgentAdminConfigUpdate {
+  assistant_enabled?: boolean | null;
+  proactive_enabled?: boolean | null;
+  default_model_id?: string | null;
+  providers?: AgentProviderConfigWrite[] | null;
+}
+
+export interface AgentFetchModelsRequest {
+  provider_id?: string | null;
+  protocol: AgentProtocol;
+  base_url: string;
+  api_key?: string | null;
+}
+
+export interface AgentFetchModelsResponse {
+  models: AgentModelConfig[];
+}
+
+export interface AgentTestProviderRequest {
+  provider_id?: string | null;
+  protocol: AgentProtocol;
+  base_url: string;
+  api_key?: string | null;
+  model_id: string;
+  supports_thinking?: boolean;
+}
+
+export interface AgentTestProviderResponse {
+  ok: boolean;
+  latency_ms: number;
+  chat_ok: boolean;
+  tool_calling_ok: boolean;
+  reply_preview: string;
+  error?: string | null;
+}
+
+export interface AgentSessionRead {
+  id: number;
+  title: string;
+  bound_case_id?: number | null;
+  bound_case_title?: string | null;
+  selected_model_id?: string | null;
+  thinking_level: ThinkingLevel;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AgentAttachmentRead {
+  attachment_id: string;
+  file_name: string;
+  content_type: string;
+  size_bytes: number;
+  is_image: boolean;
+  page_count?: number | null;
+  created_at: string;
+}
+
+export interface AgentProposalChangeItem {
+  label: string;
+  old_value: string;
+  new_value: string;
+}
+
+export interface AgentProposalRead {
+  id: number;
+  session_id: number;
+  action_type: string;
+  risk_level: AgentProposalRiskLevel;
+  title: string;
+  summary: string;
+  changes?: AgentProposalChangeItem[];
+  impact_stats?: Record<string, unknown> | null;
+  preview?: Record<string, unknown> | null;
+  evidence_quote?: string | null;
+  status: AgentProposalStatus;
+  is_expired: boolean;
+  result?: Record<string, unknown> | null;
+  created_at: string;
+  resolved_at?: string | null;
+}
+
+export interface AgentToolStepRead {
+  call_id: string;
+  label: string;
+  ok: boolean;
+  summary: string;
+}
+
+export interface AgentMessageRead {
+  id: number;
+  session_id: number;
+  role: "user" | "assistant";
+  content: string;
+  reasoning_text?: string | null;
+  tool_steps?: AgentToolStepRead[];
+  attachments?: Array<Record<string, unknown>>;
+  model_id?: string | null;
+  protocol?: string | null;
+  created_at: string;
+}
+
+export interface AgentSessionMessagesResponse {
+  session: AgentSessionRead;
+  messages: AgentMessageRead[];
+  proposals: AgentProposalRead[];
+  attachments: AgentAttachmentRead[];
+}
+
+export type AgentStreamEvent =
+  | { type: "reasoning_delta"; delta: string }
+  | { type: "text_delta"; delta: string }
+  | {
+      type: "tool_start";
+      call_id?: string;
+      tool_name?: string;
+      label?: string;
+    }
+  | {
+      type: "tool_done";
+      call_id?: string;
+      tool_name?: string;
+      label?: string;
+      summary?: string;
+      ok?: boolean;
+    }
+  | { type: "proposal"; proposal: AgentProposalRead }
+  | {
+      type: "done";
+      message_id?: number;
+      session_id?: number;
+      title?: string;
+      model_id?: string;
+      protocol?: string;
+      rounds?: number;
+    }
+  | { type: "error"; message: string };

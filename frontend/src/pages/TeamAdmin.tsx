@@ -4,6 +4,7 @@ import { BellRing, Edit3, Plus, ShieldCheck, Users } from "lucide-react";
 import { remindersApi, usersApi } from "@/api/client";
 import { ModalDialog } from "@/components/ModalDialog";
 import { PageHeader } from "@/components/PageHeader";
+import { AdminAIConfigPanel } from "@/components/agent";
 import { MdColorSwatches, MdHelpPopover, MdSelect, MdSwitch } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -372,6 +373,8 @@ export function TeamAdmin() {
           </div>
         )}
       </div>
+
+      <AdminAIConfigPanel />
 
       <ModalDialog
         open={modalOpen}

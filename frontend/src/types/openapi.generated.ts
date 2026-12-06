@@ -4,6 +4,238 @@
  */
 
 export interface paths {
+    "/api/agent/admin/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Admin Agent Config
+         * @description Admin-only view of global AI configuration (API keys masked, never plaintext).
+         */
+        get: operations["get_admin_agent_config_api_agent_admin_config_get"];
+        /**
+         * Put Admin Agent Config
+         * @description Admin-only update of AI feature switches, default model, and encrypted provider keys.
+         */
+        put: operations["put_admin_agent_config_api_agent_admin_config_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent/admin/providers/fetch-models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Fetch Provider Models
+         * @description Admin-only: fetch available models from a provider endpoint (with SSRF guard).
+         */
+        post: operations["admin_fetch_provider_models_api_agent_admin_providers_fetch_models_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent/admin/providers/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Test Provider
+         * @description Admin-only: test provider connectivity and native tool calling (with SSRF guard).
+         */
+        post: operations["admin_test_provider_api_agent_admin_providers_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent/proposals/{proposal_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Agent Proposal
+         * @description Cancel a pending proposal owned by the current user.
+         */
+        post: operations["cancel_agent_proposal_api_agent_proposals__proposal_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent/proposals/{proposal_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Agent Proposal
+         * @description Confirm and atomically execute a pending proposal (owner-only, 24h TTL, re-checked RBAC).
+         */
+        post: operations["confirm_agent_proposal_api_agent_proposals__proposal_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Agent Sessions
+         * @description List the authenticated user's own AI assistant sessions.
+         */
+        get: operations["list_agent_sessions_api_agent_sessions_get"];
+        put?: never;
+        /**
+         * Create Agent Session
+         * @description Create a new AI assistant session owned strictly by current_user.
+         */
+        post: operations["create_agent_session_api_agent_sessions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent/sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Agent Session
+         * @description Delete a user's own session along with its messages, proposals, and temp attachments.
+         */
+        delete: operations["delete_agent_session_api_agent_sessions__session_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Agent Session
+         * @description Rename a session or update its bound case, preferred model, or thinking level.
+         */
+        patch: operations["update_agent_session_api_agent_sessions__session_id__patch"];
+        trace?: never;
+    };
+    "/api/agent/sessions/{session_id}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Session Attachment
+         * @description Upload a temporary PDF or image attachment isolated to (current_user, session_id).
+         */
+        post: operations["upload_session_attachment_api_agent_sessions__session_id__attachments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent/sessions/{session_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Agent Session Messages
+         * @description Return conversation messages (with thinking text & non-technical tool summaries) and proposals.
+         */
+        get: operations["get_agent_session_messages_api_agent_sessions__session_id__messages_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent/sessions/{session_id}/messages/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stream Agent Message
+         * @description Stream an AI assistant turn with native tool calling & reasoning via SSE.
+         */
+        post: operations["stream_agent_message_api_agent_sessions__session_id__messages_stream_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Agent Status
+         * @description Return AI Assistant / Proactive Enrichment switches and safe available model list.
+         */
+        get: operations["get_agent_status_api_agent_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/login": {
         parameters: {
             query?: never;
@@ -989,6 +1221,266 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AgentAdminConfigRead
+         * @description Masked admin view of AgentConfig.
+         */
+        AgentAdminConfigRead: {
+            /**
+             * Assistant Enabled
+             * @default false
+             */
+            assistant_enabled: boolean;
+            /** Default Model Id */
+            default_model_id?: string | null;
+            /**
+             * Proactive Enabled
+             * @default false
+             */
+            proactive_enabled: boolean;
+            /** Providers */
+            providers?: components["schemas"]["ProviderConfigPublic"][];
+            /** Updated At */
+            updated_at?: string | null;
+            /** Updated By */
+            updated_by?: number | null;
+        };
+        /** AgentAdminConfigUpdate */
+        AgentAdminConfigUpdate: {
+            /** Assistant Enabled */
+            assistant_enabled?: boolean | null;
+            /** Default Model Id */
+            default_model_id?: string | null;
+            /** Proactive Enabled */
+            proactive_enabled?: boolean | null;
+            /** Providers */
+            providers?: components["schemas"]["ProviderConfigInput"][] | null;
+        };
+        /** AgentMessageRead */
+        AgentMessageRead: {
+            /** Attachments */
+            attachments?: {
+                [key: string]: unknown;
+            }[];
+            /** Content */
+            content: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Model Id */
+            model_id?: string | null;
+            /** Protocol */
+            protocol?: string | null;
+            /** Reasoning Text */
+            reasoning_text?: string | null;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /** Session Id */
+            session_id: number;
+            /** Tool Steps */
+            tool_steps?: components["schemas"]["AgentToolStepRead"][];
+        };
+        /** AgentMessageStreamRequest */
+        AgentMessageStreamRequest: {
+            /** Attachment Ids */
+            attachment_ids?: string[];
+            /** Bound Case Id */
+            bound_case_id?: number | null;
+            /** Content */
+            content: string;
+            /** Model Id */
+            model_id?: string | null;
+            /** Thinking Level */
+            thinking_level?: ("auto" | "fast" | "balanced" | "deep") | null;
+        };
+        /** AgentProposalChangeItem */
+        AgentProposalChangeItem: {
+            /** Label */
+            label: string;
+            /** New Value */
+            new_value: string;
+            /** Old Value */
+            old_value: string;
+        };
+        /** AgentProposalRead */
+        AgentProposalRead: {
+            /** Action Type */
+            action_type: string;
+            /** Changes */
+            changes?: components["schemas"]["AgentProposalChangeItem"][];
+            /** Created At */
+            created_at: string;
+            /** Evidence Quote */
+            evidence_quote?: string | null;
+            /** Id */
+            id: number;
+            /** Impact Stats */
+            impact_stats?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Is Expired
+             * @default false
+             */
+            is_expired: boolean;
+            /** Preview */
+            preview?: {
+                [key: string]: unknown;
+            } | null;
+            /** Resolved At */
+            resolved_at?: string | null;
+            /** Result */
+            result?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Risk Level
+             * @enum {string}
+             */
+            risk_level: "normal" | "destructive";
+            /** Session Id */
+            session_id: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "confirmed" | "cancelled" | "expired";
+            /** Summary */
+            summary: string;
+            /** Title */
+            title: string;
+        };
+        /** AgentSessionCreate */
+        AgentSessionCreate: {
+            /** Bound Case Id */
+            bound_case_id?: number | null;
+            /** Selected Model Id */
+            selected_model_id?: string | null;
+            /**
+             * Thinking Level
+             * @default auto
+             * @enum {string}
+             */
+            thinking_level: "auto" | "fast" | "balanced" | "deep";
+            /** Title */
+            title?: string | null;
+        };
+        /** AgentSessionDeleteResponse */
+        AgentSessionDeleteResponse: {
+            /** Deleted Id */
+            deleted_id: number;
+        };
+        /** AgentSessionMessagesRead */
+        AgentSessionMessagesRead: {
+            /** Attachments */
+            attachments: components["schemas"]["AttachmentPublicInfo"][];
+            /** Messages */
+            messages: components["schemas"]["AgentMessageRead"][];
+            /** Proposals */
+            proposals: components["schemas"]["AgentProposalRead"][];
+            session: components["schemas"]["AgentSessionRead"];
+        };
+        /** AgentSessionRead */
+        AgentSessionRead: {
+            /** Bound Case Id */
+            bound_case_id?: number | null;
+            /** Bound Case Title */
+            bound_case_title?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Selected Model Id */
+            selected_model_id?: string | null;
+            /**
+             * Thinking Level
+             * @default auto
+             * @enum {string}
+             */
+            thinking_level: "auto" | "fast" | "balanced" | "deep";
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** AgentSessionUpdate */
+        AgentSessionUpdate: {
+            /** Bound Case Id */
+            bound_case_id?: number | null;
+            /** Selected Model Id */
+            selected_model_id?: string | null;
+            /** Thinking Level */
+            thinking_level?: ("auto" | "fast" | "balanced" | "deep") | null;
+            /** Title */
+            title?: string | null;
+        };
+        /**
+         * AgentStatusRead
+         * @description Public (authenticated user) status of Agent features and selectable models.
+         */
+        AgentStatusRead: {
+            /**
+             * Assistant Enabled
+             * @default false
+             */
+            assistant_enabled: boolean;
+            /** Default Model Id */
+            default_model_id?: string | null;
+            /** Models */
+            models?: components["schemas"]["AvailableModelItem"][];
+            /**
+             * Proactive Enabled
+             * @default false
+             */
+            proactive_enabled: boolean;
+        };
+        /** AgentToolStepRead */
+        AgentToolStepRead: {
+            /** Call Id */
+            call_id: string;
+            /** Label */
+            label: string;
+            /**
+             * Ok
+             * @default true
+             */
+            ok: boolean;
+            /**
+             * Summary
+             * @default
+             */
+            summary: string;
+        };
+        /** AttachmentPublicInfo */
+        AttachmentPublicInfo: {
+            /** Attachment Id */
+            attachment_id: string;
+            /** Content Type */
+            content_type: string;
+            /** Created At */
+            created_at: string;
+            /** File Name */
+            file_name: string;
+            /** Is Image */
+            is_image: boolean;
+            /** Page Count */
+            page_count?: number | null;
+            /** Size Bytes */
+            size_bytes: number;
+        };
+        /**
          * AuditAction
          * @description Canonical audit action identifiers shared across backend and OpenAPI contract.
          * @enum {string}
@@ -1063,6 +1555,35 @@ export interface components {
              */
             mode: "auto_archive" | "require_confirm";
         };
+        /**
+         * AvailableModelItem
+         * @description Safe user-facing model selector entry (no credentials).
+         */
+        AvailableModelItem: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /**
+             * Protocol
+             * @enum {string}
+             */
+            protocol: "openai_responses" | "openai_compatible" | "anthropic" | "gemini";
+            /** Provider Id */
+            provider_id: string;
+            /** Provider Label */
+            provider_label: string;
+            /**
+             * Supports Thinking
+             * @default false
+             */
+            supports_thinking: boolean;
+            /**
+             * Supports Vision
+             * @default false
+             */
+            supports_vision: boolean;
+        };
         /** BatchIgnoreRequest */
         BatchIgnoreRequest: {
             /** Triage Ids */
@@ -1126,6 +1647,11 @@ export interface components {
             file: string;
             /** Subfolder */
             subfolder: string;
+        };
+        /** Body_upload_session_attachment_api_agent_sessions__session_id__attachments_post */
+        Body_upload_session_attachment_api_agent_sessions__session_id__attachments_post: {
+            /** File */
+            file: string;
         };
         /** CalendarConflict */
         CalendarConflict: {
@@ -2018,6 +2544,31 @@ export interface components {
             /** Uploaded By */
             uploaded_by: number;
         };
+        /** FetchModelsResponse */
+        FetchModelsResponse: {
+            /** Models */
+            models: components["schemas"]["FetchedModelInfo"][];
+        };
+        /**
+         * FetchedModelInfo
+         * @description Model metadata discovered via provider model-list endpoint.
+         */
+        FetchedModelInfo: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /**
+             * Supports Thinking
+             * @default false
+             */
+            supports_thinking: boolean;
+            /**
+             * Supports Vision
+             * @default false
+             */
+            supports_vision: boolean;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -2162,6 +2713,26 @@ export interface components {
             /** Username */
             username: string;
         };
+        /**
+         * ModelConfig
+         * @description Single model entry configured under a provider.
+         */
+        ModelConfig: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /**
+             * Supports Thinking
+             * @default false
+             */
+            supports_thinking: boolean;
+            /**
+             * Supports Vision
+             * @default false
+             */
+            supports_vision: boolean;
+        };
         /** NotifyEventToggles */
         NotifyEventToggles: {
             /**
@@ -2262,6 +2833,124 @@ export interface components {
             fire_at: string;
             /** User Id */
             user_id: number;
+        };
+        /**
+         * ProviderConfigInput
+         * @description Admin write payload for a provider (blank api_key preserves existing encrypted key).
+         */
+        ProviderConfigInput: {
+            /** Api Key */
+            api_key?: string | null;
+            /**
+             * Base Url
+             * @default
+             */
+            base_url: string;
+            /** Id */
+            id?: string | null;
+            /** Label */
+            label: string;
+            /** Models */
+            models?: components["schemas"]["ModelConfig"][];
+            /**
+             * Protocol
+             * @enum {string}
+             */
+            protocol: "openai_responses" | "openai_compatible" | "anthropic" | "gemini";
+        };
+        /**
+         * ProviderConfigPublic
+         * @description Masked provider view returned to administrators (never contains raw or encrypted key).
+         */
+        ProviderConfigPublic: {
+            /**
+             * Api Key Masked
+             * @default
+             */
+            api_key_masked: string;
+            /** Base Url */
+            base_url: string;
+            /** Has Api Key */
+            has_api_key: boolean;
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Models */
+            models?: components["schemas"]["ModelConfig"][];
+            /**
+             * Protocol
+             * @enum {string}
+             */
+            protocol: "openai_responses" | "openai_compatible" | "anthropic" | "gemini";
+        };
+        /** ProviderFetchModelsRequest */
+        ProviderFetchModelsRequest: {
+            /** Api Key */
+            api_key?: string | null;
+            /**
+             * Base Url
+             * @default
+             */
+            base_url: string;
+            /**
+             * Protocol
+             * @enum {string}
+             */
+            protocol: "openai_responses" | "openai_compatible" | "anthropic" | "gemini";
+            /** Provider Id */
+            provider_id?: string | null;
+        };
+        /** ProviderTestRequest */
+        ProviderTestRequest: {
+            /** Api Key */
+            api_key?: string | null;
+            /**
+             * Base Url
+             * @default
+             */
+            base_url: string;
+            /** Model Id */
+            model_id: string;
+            /**
+             * Protocol
+             * @enum {string}
+             */
+            protocol: "openai_responses" | "openai_compatible" | "anthropic" | "gemini";
+            /** Provider Id */
+            provider_id?: string | null;
+            /**
+             * Supports Thinking
+             * @default false
+             */
+            supports_thinking: boolean;
+        };
+        /**
+         * ProviderTestResult
+         * @description Connectivity and tool-calling probe result for admin configuration.
+         */
+        ProviderTestResult: {
+            /**
+             * Chat Ok
+             * @default false
+             */
+            chat_ok: boolean;
+            /** Error */
+            error?: string | null;
+            /** Latency Ms */
+            latency_ms: number;
+            /** Ok */
+            ok: boolean;
+            /**
+             * Reply Preview
+             * @default
+             */
+            reply_preview: string;
+            /**
+             * Tool Calling Ok
+             * @default false
+             */
+            tool_calling_ok: boolean;
         };
         /** ReminderDeliveryRead */
         ReminderDeliveryRead: {
@@ -2825,6 +3514,427 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    get_admin_agent_config_api_agent_admin_config_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentAdminConfigRead"];
+                };
+            };
+        };
+    };
+    put_admin_agent_config_api_agent_admin_config_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentAdminConfigUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentAdminConfigRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_fetch_provider_models_api_agent_admin_providers_fetch_models_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderFetchModelsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FetchModelsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_test_provider_api_agent_admin_providers_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderTestRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderTestResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_agent_proposal_api_agent_proposals__proposal_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentProposalRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_agent_proposal_api_agent_proposals__proposal_id__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentProposalRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_agent_sessions_api_agent_sessions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentSessionRead"][];
+                };
+            };
+        };
+    };
+    create_agent_session_api_agent_sessions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AgentSessionCreate"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentSessionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_agent_session_api_agent_sessions__session_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentSessionDeleteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_agent_session_api_agent_sessions__session_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentSessionUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentSessionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_session_attachment_api_agent_sessions__session_id__attachments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_session_attachment_api_agent_sessions__session_id__attachments_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentPublicInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_agent_session_messages_api_agent_sessions__session_id__messages_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentSessionMessagesRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stream_agent_message_api_agent_sessions__session_id__messages_stream_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentMessageStreamRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_agent_status_api_agent_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentStatusRead"];
+                };
+            };
+        };
+    };
     login_json_api_auth_login_post: {
         parameters: {
             query?: never;

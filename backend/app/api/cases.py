@@ -29,6 +29,7 @@ from app.core.security import (
 from app.core.seed import load_stage_templates, resolve_default_subtype_and_stage
 from app.database import get_session
 from app.models.entities import (
+    AgentSession,
     AuditLog,
     Case,
     CaseCategory,
@@ -404,6 +405,12 @@ def _delete_cases_cascade(
     for log_row in session.exec(select(AuditLog).where(col(AuditLog.case_id).in_(case_ids))).all():
         log_row.case_id = None
         session.add(log_row)
+
+    for agent_sess in session.exec(
+        select(AgentSession).where(col(AgentSession.bound_case_id).in_(case_ids))
+    ).all():
+        agent_sess.bound_case_id = None
+        session.add(agent_sess)
 
     session.flush()
 

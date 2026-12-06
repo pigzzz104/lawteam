@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "@/components/AppShell";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
+import { AssistantPage } from "@/pages/AssistantPage";
 import { CalendarWorkbench } from "@/pages/CalendarWorkbench";
 import { CaseDetail } from "@/pages/CaseDetail";
 import { CaseList } from "@/pages/CaseList";
@@ -42,10 +43,12 @@ function AuthenticatedRoutes() {
         <Route path="/cases" element={<CaseList />} />
         <Route path="/cases/:caseId" element={<CaseDetail />} />
         <Route path="/inbox" element={<InboxTriage />} />
+        <Route path="/assistant" element={<AssistantPage />} />
         <Route path="/rules" element={<RuleManager />} />
         <Route path="/settings" element={<PersonalSettings />} />
         <Route path="/phone-setup" element={<Navigate to="/settings?tab=sms" replace />} />
         <Route path="/reminders" element={<Navigate to="/settings" replace />} />
+        <Route path="/team-admin" element={<Navigate to="/team" replace />} />
         <Route
           path="/team"
           element={

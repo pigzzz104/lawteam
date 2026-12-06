@@ -5,7 +5,7 @@ from datetime import date, datetime, timezone
 from enum import Enum
 from typing import Any, Dict, List, Optional
 
-from sqlalchemy import JSON, Column, DateTime, UniqueConstraint
+from sqlalchemy import JSON, Column, DateTime, Text, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 
@@ -471,3 +471,91 @@ class AutoTriagePolicy(SQLModel, table=True):
     sort_order: int = Field(default=0)
     updated_by: Optional[int] = Field(default=None, foreign_key="users.id")
     updated_at: datetime = Field(default_factory=utcnow, sa_column=_utc_column())
+
+
+class AgentConfig(SQLModel, table=True):
+    """全局 AI 助手与收件箱智能补全配置（单行表，仅管理员维护）"""
+
+    __tablename__ = "agent_config"  # type: ignore[assignment]
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    assistant_enabled: bool = Field(default=False)
+    proactive_enabled: bool = Field(default=False)
+    default_model_id: Optional[str] = Field(default=None)
+    providers_json: List[Dict[str, Any]] = Field(
+        default_factory=list,
+        sa_column=Column(JSON, nullable=False),
+        description="加密存储的服务商与模型列表",
+    )
+    updated_by: Optional[int] = Field(default=None, foreign_key="users.id")
+    updated_at: datetime = Field(default_factory=utcnow, sa_column=_utc_column())
+
+
+class AgentSession(SQLModel, table=True):
+    """AI 助手会话表（按 user_id 严格本人隔离）"""
+
+    __tablename__ = "agent_sessions"  # type: ignore[assignment]
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="users.id", index=True)
+    title: str = Field(default="新对话")
+    bound_case_id: Optional[int] = Field(default=None, foreign_key="cases.id", index=True)
+    selected_model_id: Optional[str] = Field(default=None)
+    thinking_level: str = Field(
+        default="auto", description="auto | fast | balanced | deep"
+    )
+    created_at: datetime = Field(default_factory=utcnow, sa_column=_utc_column())
+    updated_at: datetime = Field(default_factory=utcnow, sa_column=_utc_column(index=True))
+
+
+class AgentMessage(SQLModel, table=True):
+    """AI 助手消息记录（含原厂思考签名与工具调用状态持久化）"""
+
+    __tablename__ = "agent_messages"  # type: ignore[assignment]
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    session_id: int = Field(foreign_key="agent_sessions.id", index=True)
+    role: str = Field(index=True, description="user | assistant | tool")
+    content: str = Field(default="", sa_column=Column(Text, nullable=False))
+    reasoning_text: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
+    reasoning_state_json: Optional[Dict[str, Any]] = Field(
+        default=None, sa_column=Column(JSON, nullable=True)
+    )
+    tool_calls_json: Optional[List[Dict[str, Any]]] = Field(
+        default=None, sa_column=Column(JSON, nullable=True)
+    )
+    tool_call_id: Optional[str] = Field(default=None, index=True)
+    attachments_json: Optional[List[Dict[str, Any]]] = Field(
+        default=None, sa_column=Column(JSON, nullable=True)
+    )
+    model_id: Optional[str] = Field(default=None)
+    protocol: Optional[str] = Field(default=None)
+    created_at: datetime = Field(default_factory=utcnow, sa_column=_utc_column(index=True))
+
+
+class AgentProposal(SQLModel, table=True):
+    """AI 助手中高风险写操作待确认卡片（仅服务对话确认，超过 24h 实时判定过期）"""
+
+    __tablename__ = "agent_proposals"  # type: ignore[assignment]
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="users.id", index=True)
+    session_id: int = Field(foreign_key="agent_sessions.id", index=True)
+    action_type: str = Field(index=True)
+    risk_level: str = Field(default="normal", description="normal | destructive")
+    title: str
+    summary: str = Field(default="", sa_column=Column(Text, nullable=False))
+    payload_json: Dict[str, Any] = Field(
+        default_factory=dict, sa_column=Column(JSON, nullable=False)
+    )
+    evidence_quote: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
+    status: str = Field(
+        default="pending", index=True, description="pending | confirmed | cancelled"
+    )
+    result_json: Optional[Dict[str, Any]] = Field(
+        default=None, sa_column=Column(JSON, nullable=True)
+    )
+    created_at: datetime = Field(default_factory=utcnow, sa_column=_utc_column(index=True))
+    resolved_at: Optional[datetime] = Field(
+        default=None, sa_column=_utc_column(nullable=True)
+    )
