@@ -146,7 +146,7 @@ async def _tool_search_cases(
         return ToolExecutionResult(
             ok=True,
             data={"total": 0, "cases": []},
-            display_summary="已检索案件（0 条匹配）",
+            display_summary="未找到匹配案件",
         )
 
     stmt = select(Case).where(col(Case.id).in_(accessible_ids))
@@ -249,7 +249,7 @@ async def _tool_search_cases(
     return ToolExecutionResult(
         ok=True,
         data={"total": total, "returned": len(items), "cases": items},
-        display_summary=f"已检索到 {total} 个案件",
+        display_summary=f"找到 {total} 个案件" if total > 0 else "未找到匹配案件",
     )
 
 
@@ -397,7 +397,7 @@ async def _tool_get_case_detail(
     return ToolExecutionResult(
         ok=True,
         data=data,
-        display_summary=f"已读取案件《{case.case_title}》详情",
+        display_summary=f"《{case.case_title}》",
     )
 
 
@@ -499,7 +499,7 @@ async def _tool_query_calendar_and_deadlines(
         ok=True,
         data=data,
         display_summary=(
-            f"已查询 {len(schedules)} 条日程与 {len(deadlines) + len(overdue_deadlines)} 条期限"
+            f"{len(schedules)} 条日程 {len(deadlines) + len(overdue_deadlines)} 项期限"
         ),
     )
 
@@ -576,7 +576,7 @@ async def _tool_list_inbox_triage(
     return ToolExecutionResult(
         ok=True,
         data={"total": total, "returned": len(items), "items": items},
-        display_summary=f"已查询 {len(items)} 条收件箱记录",
+        display_summary=f"{len(items)} 条记录",
     )
 
 
@@ -616,7 +616,7 @@ async def _tool_read_document_pages(
         return ToolExecutionResult(
             ok=True,
             data={"source_type": "case_document", "doc_id": doc.id, **result.model_dump()},
-            display_summary=f"已读取《{result.file_name}》第 {result.start_page}-{result.end_page} 页",
+            display_summary=f"《{result.file_name}》第 {result.start_page}-{result.end_page} 页",
         )
 
     assert attachment_id is not None
@@ -640,7 +640,7 @@ async def _tool_read_document_pages(
             "attachment_id": rec.attachment_id,
             **result.model_dump(),
         },
-        display_summary=f"已读取附件《{result.file_name}》第 {result.start_page}-{result.end_page} 页",
+        display_summary=f"《{result.file_name}》第 {result.start_page}-{result.end_page} 页",
     )
 
 
@@ -708,7 +708,7 @@ async def _tool_get_my_settings(
     return ToolExecutionResult(
         ok=True,
         data=data,
-        display_summary="已读取个人设置与推送状态",
+        display_summary="已读取",
     )
 
 
@@ -744,7 +744,7 @@ def register_read_tools(registry: ToolRegistry) -> None:
         RegisteredTool(
             name="get_case_detail",
             tier="read",
-            display_title="读取案件详情",
+            display_title="查看案件详情",
             description="查询单个案件的完整信息，包括当事人、承办法官与电话、办案成员、程序事件、法定期限、日程安排及已归档文书列表。",
             parameters={
                 "type": "object",
@@ -811,7 +811,7 @@ def register_read_tools(registry: ToolRegistry) -> None:
         RegisteredTool(
             name="read_document_pages",
             tier="read",
-            display_title="读取文书正文",
+            display_title="读取文书",
             description="分页读取案件已归档文书（按 doc_id）或本次对话上传的临时 PDF/图片附件（按 attachment_id）正文，扫描件自动本地 OCR 转录。",
             parameters={
                 "type": "object",
@@ -830,7 +830,7 @@ def register_read_tools(registry: ToolRegistry) -> None:
         RegisteredTool(
             name="get_my_settings",
             tier="read",
-            display_title="读取个人设置",
+            display_title="读取设置",
             description="读取当前登录用户的个人提醒偏好、晨报设置、法院抓取策略、推送渠道开启状态（不含任何密钥明文），管理员同时返回团队自动分拣策略。",
             parameters={"type": "object", "properties": {}},
             handler=_tool_get_my_settings,

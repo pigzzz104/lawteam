@@ -110,7 +110,7 @@ class ToolRegistry:
             return ToolExecutionResult(
                 ok=False,
                 data={"error": detail, "status_code": exc.status_code},
-                display_summary=f"{tool.display_title}失败：{detail[:40]}",
+                display_summary=detail[:40],
             )
         except (ValueError, AttachmentError) as exc:
             ctx.db.rollback()
@@ -118,7 +118,7 @@ class ToolRegistry:
             return ToolExecutionResult(
                 ok=False,
                 data={"error": detail},
-                display_summary=f"{tool.display_title}失败：{detail[:40]}",
+                display_summary=detail[:40],
             )
         except Exception as exc:  # noqa: BLE001
             ctx.db.rollback()
@@ -126,7 +126,7 @@ class ToolRegistry:
             return ToolExecutionResult(
                 ok=False,
                 data={"error": f"执行失败：{type(exc).__name__}"},
-                display_summary=f"{tool.display_title}发生异常",
+                display_summary="执行异常",
             )
 
 

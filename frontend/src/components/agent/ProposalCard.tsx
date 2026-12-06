@@ -120,11 +120,18 @@ function extractProposalDetails(proposal: AgentProposalRead): {
 
   if (Array.isArray(proposal.changes) && proposal.changes.length > 0) {
     for (const item of proposal.changes) {
-      const hasOld = Boolean(item.old_value && item.old_value !== "—" && item.old_value !== "-");
+      const oldTrimmed = (item.old_value ?? "").trim();
+      const newTrimmed = (item.new_value ?? "").trim();
+      const hasOld = Boolean(
+        oldTrimmed &&
+          oldTrimmed !== "—" &&
+          oldTrimmed !== "-" &&
+          oldTrimmed !== newTrimmed
+      );
       changes.push({
         label: item.label || "变更项",
-        oldVal: hasOld ? item.old_value : undefined,
-        newVal: item.new_value || "空",
+        oldVal: hasOld ? oldTrimmed : undefined,
+        newVal: newTrimmed || "空",
         hasOld,
       });
     }
@@ -204,6 +211,11 @@ export function ProposalCard({
         ? proposal.result.summary
         : null;
 
+  const summaryTrimmed = (proposal.summary ?? "").trim();
+  const showSummary =
+    Boolean(summaryTrimmed) &&
+    (isDestructive || changes.length === 0 || summaryTrimmed.length <= 70);
+
   return (
     <div
       className={`w-full overflow-hidden rounded-[20px] border bg-[var(--md-sys-color-surface-container-lowest)] shadow-[0_1px_3px_rgb(15_23_42/0.03)] ${
@@ -215,7 +227,7 @@ export function ProposalCard({
       {isDestructive && (
         <div className="flex items-center gap-2 border-b border-error/25 bg-[var(--md-sys-color-error-container)] px-4 py-2 text-xs font-semibold text-[var(--md-sys-color-on-error-container)]">
           <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>将永久删除案件及全部关联数据与磁盘卷宗，无法恢复</span>
+          <span>将永久删除案件及关联卷宗，无法恢复</span>
         </div>
       )}
 
@@ -226,9 +238,9 @@ export function ProposalCard({
             <h4 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
               {proposal.title}
             </h4>
-            {proposal.summary && (
+            {showSummary && (
               <p className="mt-1 text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
-                {proposal.summary}
+                {summaryTrimmed}
               </p>
             )}
           </div>
@@ -249,7 +261,7 @@ export function ProposalCard({
             {proposal.status === "confirmed" && (
               <>
                 <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>已执行</span>
+                <span>已完成</span>
               </>
             )}
             {proposal.status === "cancelled" && (
@@ -379,8 +391,8 @@ export function ProposalCard({
               {busy
                 ? "处理中..."
                 : isDestructive
-                  ? "确认永久删除"
-                  : "确认执行"}
+                  ? "永久删除"
+                  : "确认"}
             </button>
           </div>
         )}

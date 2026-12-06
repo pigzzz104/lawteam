@@ -470,7 +470,7 @@ export function AdminAIConfigPanel() {
                 return (
                   <div
                     key={provider.id}
-                    className="rounded-[var(--md-sys-shape-corner-md)] border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] p-4 space-y-4"
+                    className="lt-surface-tonal p-4 space-y-4"
                   >
                     {/* Provider header */}
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 items-end">
@@ -668,7 +668,7 @@ export function AdminAIConfigPanel() {
 
                     {/* Fetched candidate models */}
                     {fetched && fetched.length > 0 && (
-                      <div className="rounded-[var(--md-sys-shape-corner-sm)] border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] p-3 space-y-2">
+                      <div className="space-y-2 pt-1">
                         <div className="flex items-center justify-between gap-2 text-xs">
                           <span className="font-semibold text-[var(--md-sys-color-on-surface)]">
                             发现 {fetched.length} 个模型，点击加入可用清单
@@ -710,7 +710,7 @@ export function AdminAIConfigPanel() {
                     )}
 
                     {/* Configured models */}
-                    <div className="space-y-2 pt-2 border-t border-border/60">
+                    <div className="space-y-2.5 pt-2">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                           可用模型（{provider.models.length}）
@@ -734,7 +734,7 @@ export function AdminAIConfigPanel() {
                           {provider.models.map((model, mIdx) => (
                             <div
                               key={`${provider.id}-model-${mIdx}`}
-                              className="grid grid-cols-1 gap-2 rounded-[var(--md-sys-shape-corner-sm)] border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] p-2.5 sm:grid-cols-12 items-center"
+                              className="grid grid-cols-1 gap-2 py-0.5 sm:grid-cols-12 items-center"
                             >
                               <div className="sm:col-span-4">
                                 <input

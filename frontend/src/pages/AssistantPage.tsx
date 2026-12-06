@@ -81,10 +81,10 @@ function formatThinkingOptionLabel(opt: ThinkingLevelOption): string {
 }
 
 const STARTER_PROMPTS = [
-  "查看本周临近截止的期限",
-  "列出待处理的收件箱条目",
-  "检索我的在办案件列表",
-  "查看近期开庭与重点日程",
+  "本周临近截止的期限",
+  "待处理的收件箱条目",
+  "我的在办案件",
+  "近期开庭与日程",
 ];
 
 interface StreamingDraft {
@@ -388,7 +388,7 @@ export function AssistantPage() {
     const content = (overrideText ?? inputText).trim();
     if ((!content && pendingAttachments.length === 0) || streaming) return;
     if (availableModels.length === 0) {
-      setStreamError("尚未配置可用模型，请联系管理员在团队配置中添加模型服务商");
+      setStreamError("尚未配置可用模型，请先在个人设置中添加模型");
       return;
     }
 
@@ -418,7 +418,7 @@ export function AssistantPage() {
       id: -Date.now(),
       session_id: sid,
       role: "user",
-      content: content || "请帮我阅读上传的附件内容",
+      content: content || "阅读上传的附件",
       attachments: attachmentSnapshot.map((a) => ({
         attachment_id: a.attachment_id,
         file_name: a.file_name,
@@ -1076,7 +1076,7 @@ export function AssistantPage() {
                 <Sparkles className="h-6 w-6" aria-hidden="true" />
               </span>
               <h2 className="text-xl font-semibold tracking-tight text-[var(--md-sys-color-on-surface)]">
-                今天需要协助处理什么案件事务？
+                需要处理什么？
               </h2>
               <div className="flex flex-wrap justify-center gap-2 max-w-xl">
                 {STARTER_PROMPTS.map((prompt) => (
@@ -1190,7 +1190,7 @@ export function AssistantPage() {
                       streaming.tools.length === 0 && (
                         <div className="flex items-center gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">
                           <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                          <span>正在回复…</span>
+                          <span>处理中</span>
                         </div>
                       )
                     )}
@@ -1291,7 +1291,7 @@ export function AssistantPage() {
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
                 onKeyDown={handleTextareaKeyDown}
-                placeholder="输入指令或问题，Enter 发送，Shift+Enter 换行，可拖入 PDF / 图片"
+                placeholder="输入指令，或拖入 PDF / 图片"
                 aria-label="输入对话内容"
                 className="w-full resize-none bg-transparent text-sm text-[var(--md-sys-color-on-surface)] placeholder:text-muted-foreground/75 focus:outline-none"
               />

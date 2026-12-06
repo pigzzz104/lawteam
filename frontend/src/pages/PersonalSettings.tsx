@@ -512,7 +512,7 @@ export function PersonalSettings() {
             e.preventDefault();
             saveProfileMut.mutate();
           }}
-          className="lt-card p-5 sm:p-6 space-y-5"
+          className="lt-card p-5 sm:p-6 space-y-6"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
@@ -551,11 +551,11 @@ export function PersonalSettings() {
             </div>
           </div>
 
-          <div className="lt-surface-tonal p-4 space-y-3.5">
-            <h3 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+          <div className="space-y-3">
+            <h3 className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
               提醒推送
             </h3>
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 items-start">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-start">
               <div>
                 <div className="mb-1 flex min-h-5 items-center gap-1">
                   <label
@@ -609,11 +609,11 @@ export function PersonalSettings() {
             </div>
           </div>
 
-          <div className="lt-surface-tonal p-4 space-y-3.5">
-            <h3 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+          <div className="space-y-3">
+            <h3 className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
               核验与日历标识
             </h3>
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 items-start">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-start">
               <div>
                 <label
                   htmlFor="settings-phone-last4"
@@ -670,8 +670,8 @@ export function PersonalSettings() {
             </div>
           </div>
 
-          <div className="lt-surface-tonal p-4 space-y-3">
-            <h3 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+          <div className="space-y-3">
+            <h3 className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
               文书签收策略
             </h3>
             <MdRadioGroup<CourtAutoFetchMode>
@@ -686,7 +686,7 @@ export function PersonalSettings() {
 
       {/* Tab 2: 提醒规则与格式（统一默认规则、推送开关、每日晨报、消息格式） */}
       {activeTab === "offsets" && (
-        <section className="lt-card p-5 sm:p-6 space-y-5">
+        <section className="lt-card p-5 sm:p-6 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
@@ -720,9 +720,9 @@ export function PersonalSettings() {
           </div>
 
           {/* 1. 默认提醒规则 */}
-          <div className="lt-surface-tonal p-4 space-y-3">
+          <div className="space-y-3">
             <div className="flex items-center gap-1.5">
-              <h3 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+              <h3 className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
                 默认提醒规则
               </h3>
               <MdHelpPopover
@@ -745,10 +745,10 @@ export function PersonalSettings() {
             />
           </div>
 
-          {/* 2. 推送事项与每日晨报 */}
-          <div className="lt-surface-tonal p-4 space-y-3">
+          {/* 2. 推送事项与每日晨报（直接 1 层 tonal 开关格） */}
+          <div className="space-y-3">
             <div className="flex items-center gap-1.5">
-              <h3 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+              <h3 className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
                 推送事项
               </h3>
               <MdHelpPopover
@@ -763,10 +763,7 @@ export function PersonalSettings() {
 
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               {NOTIFY_EVENT_ITEMS.map((item) => (
-                <div
-                  key={item.key}
-                  className="rounded-[var(--md-sys-shape-corner-sm)] bg-[var(--md-sys-color-surface-container-lowest)] px-3.5 py-2.5 shadow-[0_1px_2px_rgb(15_23_42/0.025)]"
-                >
+                <div key={item.key} className="lt-surface-tonal px-4 py-3">
                   <MdSwitch
                     checked={notifyPrefs.events[item.key]}
                     onChange={(checked) => updateEventToggle(item.key, checked)}
@@ -775,7 +772,7 @@ export function PersonalSettings() {
                 </div>
               ))}
 
-              <div className="flex items-center justify-between gap-3 rounded-[var(--md-sys-shape-corner-sm)] bg-[var(--md-sys-color-surface-container-lowest)] px-3.5 py-2.5 shadow-[0_1px_2px_rgb(15_23_42/0.025)]">
+              <div className="lt-surface-tonal flex items-center justify-between gap-3 px-4 py-3">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span className="text-sm font-medium text-[var(--md-sys-color-on-surface)]">
                     每日晨报汇总
@@ -817,9 +814,9 @@ export function PersonalSettings() {
           </div>
 
           {/* 3. 消息格式 */}
-          <div className="lt-surface-tonal p-4 space-y-4">
+          <div className="space-y-4">
             <div className="flex items-center gap-1.5">
-              <h3 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+              <h3 className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
                 消息格式
               </h3>
               <MdHelpPopover
@@ -832,7 +829,7 @@ export function PersonalSettings() {
               />
             </div>
 
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 items-start">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-start">
               <div>
                 <span className="mb-1.5 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                   展示风格
@@ -887,14 +884,14 @@ export function PersonalSettings() {
 
             {notifyPrefs.message_format.style !== "custom" ? (
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                <div className="rounded-[var(--md-sys-shape-corner-sm)] bg-[var(--md-sys-color-surface-container-lowest)] px-3.5 py-2.5 shadow-[0_1px_2px_rgb(15_23_42/0.025)]">
+                <div className="lt-surface-tonal px-4 py-3">
                   <MdSwitch
                     checked={notifyPrefs.message_format.include_case_info}
                     onChange={(checked) => updateFormatField("include_case_info", checked)}
                     label="显示关联案件与案号"
                   />
                 </div>
-                <div className="rounded-[var(--md-sys-shape-corner-sm)] bg-[var(--md-sys-color-surface-container-lowest)] px-3.5 py-2.5 shadow-[0_1px_2px_rgb(15_23_42/0.025)]">
+                <div className="lt-surface-tonal px-4 py-3">
                   <MdSwitch
                     checked={notifyPrefs.message_format.include_detail_link}
                     onChange={(checked) => updateFormatField("include_detail_link", checked)}
@@ -903,8 +900,8 @@ export function PersonalSettings() {
                 </div>
               </div>
             ) : (
-              <div className="space-y-3.5">
-                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 items-end">
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-end">
                   <div>
                     <label
                       htmlFor="settings-custom-title-tpl"
@@ -924,7 +921,7 @@ export function PersonalSettings() {
                       className="lt-input"
                     />
                   </div>
-                  <div className="rounded-[var(--md-sys-shape-corner-sm)] bg-[var(--md-sys-color-surface-container-lowest)] px-3.5 py-2.5 shadow-[0_1px_2px_rgb(15_23_42/0.025)]">
+                  <div className="lt-surface-tonal px-4 py-3">
                     <MdSwitch
                       checked={notifyPrefs.message_format.include_detail_link}
                       onChange={(checked) => updateFormatField("include_detail_link", checked)}
@@ -983,7 +980,7 @@ export function PersonalSettings() {
               </div>
             )}
 
-            <div className="rounded-[var(--md-sys-shape-corner-sm)] bg-[var(--md-sys-color-surface-container-lowest)] p-3.5 shadow-[0_1px_2px_rgb(15_23_42/0.025)] space-y-1.5">
+            <div className="lt-surface-tonal p-4 space-y-1.5">
               <span className="block text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
                 效果预览
               </span>
@@ -1050,20 +1047,20 @@ export function PersonalSettings() {
             </div>
           </div>
 
-          <div className="lt-surface-tonal p-4 space-y-2.5">
-            <h3 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+          <div className="space-y-2">
+            <h3 className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
               专属短信接收地址
             </h3>
-            <div className="rounded-[var(--md-sys-shape-corner-sm)] bg-[var(--md-sys-color-surface-container-lowest)] px-3.5 py-2.5 shadow-[0_1px_2px_rgb(15_23_42/0.025)]">
+            <div className="lt-surface-tonal px-3.5 py-2.5">
               <code className="block break-all text-xs font-mono text-[var(--md-sys-color-on-surface)]">
                 {webhookUrl}
               </code>
             </div>
           </div>
 
-          <div className="lt-surface-tonal p-4 space-y-2.5">
+          <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+              <h3 className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
                 本地过滤正则
               </h3>
               <button
@@ -1075,7 +1072,7 @@ export function PersonalSettings() {
                 {copiedKey === "filterRegex" ? "已复制" : "复制正则"}
               </button>
             </div>
-            <div className="rounded-[var(--md-sys-shape-corner-sm)] bg-[var(--md-sys-color-surface-container-lowest)] px-3.5 py-2.5 shadow-[0_1px_2px_rgb(15_23_42/0.025)]">
+            <div className="lt-surface-tonal px-3.5 py-2.5">
               <code className="block break-all text-xs font-mono text-[var(--md-sys-color-on-surface-variant)]">
                 {smsFilterRegex}
               </code>
@@ -1137,9 +1134,9 @@ export function PersonalSettings() {
             </details>
           </div>
 
-          <div className="lt-surface-tonal p-4 space-y-3.5">
+          <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h3 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+              <h3 className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
                 设备配置指南
               </h3>
               <MdSegmentedButton<"ios" | "android" | "mac">
@@ -1155,7 +1152,7 @@ export function PersonalSettings() {
               />
             </div>
 
-            <div className="rounded-[var(--md-sys-shape-corner-sm)] bg-[var(--md-sys-color-surface-container-lowest)] p-3.5 shadow-[0_1px_2px_rgb(15_23_42/0.025)]">
+            <div className="lt-surface-tonal p-4">
               {smsPlatformTab === "ios" && (
                 <details className="group">
                   <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-semibold text-[var(--md-sys-color-on-surface)] [&::-webkit-details-marker]:hidden">
@@ -1216,7 +1213,7 @@ export function PersonalSettings() {
                     >
                       {copiedKey === "mac" ? "已复制" : "复制命令"}
                     </button>
-                    <pre className="overflow-x-auto rounded-lg bg-[var(--md-sys-color-surface-container-low)] p-3 font-mono text-xs text-[var(--md-sys-color-on-surface)]">
+                    <pre className="overflow-x-auto font-mono text-xs text-[var(--md-sys-color-on-surface)]">
                       {curlSample}
                     </pre>
                   </div>
@@ -1271,15 +1268,15 @@ export function PersonalSettings() {
               推送记录加载失败：{(deliveriesQuery.error as Error)?.message || "请刷新重试"}
             </div>
           ) : (deliveriesQuery.data ?? []).length === 0 ? (
-            <div className="lt-surface-tonal py-10 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
+            <p className="py-10 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
               暂无推送记录
-            </div>
+            </p>
           ) : (
             <div
               tabIndex={0}
               role="region"
               aria-label="提醒推送记录表"
-              className="table-wrapper max-h-[560px] rounded-[var(--md-sys-shape-corner-md)] border border-border/60"
+              className="table-wrapper max-h-[560px]"
             >
               <table className="text-left text-sm">
                 <caption className="sr-only">提醒推送记录表</caption>

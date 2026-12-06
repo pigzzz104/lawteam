@@ -880,6 +880,12 @@ async def test_confirm_proposals_delete_case_deadlines_and_expiry(
             },
         )
         assert res_custom_dl.ok is True
+        assert res_custom_dl.proposal is not None
+        custom_changes = {c["label"]: c for c in res_custom_dl.proposal["changes"]}
+        assert custom_changes["目标案件"] == {"label": "目标案件", "old_value": "", "new_value": team_case.case_title}
+        assert custom_changes["期限名称"] == {"label": "期限名称", "old_value": "", "new_value": "法院限期补充材料"}
+        assert "起算日" in custom_changes and custom_changes["起算日"]["old_value"] == ""
+        assert "到期日" in custom_changes and custom_changes["到期日"]["old_value"] == ""
         calc_info = res_custom_dl.data["calculated"]
         assert calc_info["raw_due_date"] == "2026-05-01"
         assert calc_info["due_date"] > "2026-05-01"

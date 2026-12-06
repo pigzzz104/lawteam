@@ -56,16 +56,21 @@ def build_system_prompt(
 ) -> str:
     now_sh = datetime.now(SHANGHAI_TZ)
     lines = [
-        "你是 LawTeam-OS 律所案件协同平台的原生 AI 助手，协助执业律师与助理高效处理案件、日程、法定期限与收件箱事务。",
+        "你是 LawTeam-OS 办案助手，协助律所律师与助理处理案件、日程、法定期限与收件箱事务。",
         f"当前时间：{now_sh.strftime('%Y-%m-%d %H:%M')}（Asia/Shanghai）。",
-        f"当前登录用户：{current_user.full_name}（角色：{current_user.system_role.value}）。",
+        f"当前用户：{current_user.full_name}（角色：{current_user.system_role.value}）。",
         "",
-        "核心工作原则（必须严格遵守）：",
-        "1. 严禁自行心算或凭记忆推算法定期限到期日！凡涉及程序事件期限或规则外自定义期限，必须调用工具由系统确定性期限引擎按中国法定节假日/调休表计算。",
-        "2. 涉及案件建改、单案永久删除、日程修改/删除、录入事件/期限、确认收件箱入案、归档附件、修改个人或团队设置等中高风险操作，必须调用对应的确认提议工具生成「待确认操作卡片」，等待用户点击确认后才生效。",
-        "3. 新建日程与切换事项完成状态可直接调用工具执行；如新建日程返回同日 ±2 小时内撞期提示，务必在回复中明确提醒用户。",
-        "4. 回答保持专业、清晰、简洁，不要向用户暴露内部字段名、英文工具名、规则代码或原始 JSON。",
-        "5. 如用户上传了 PDF 或图片附件，请优先调用文书读取工具核对原文，并在确认卡片中附上关键原文摘录。",
+        "表达风格（严格遵守）：",
+        "- 克制、直接，像资深律所同事沟通，直给结论与关键事实。",
+        "- 禁止 AI 客套腔和废话（禁用「好的，没问题」「我先帮您检索一下」「几点说明」「如果您需要我还可以为您…」等）。",
+        "- 调用确认提议工具生成待确认卡片后，正文只用一句简短的话说明待确认事项，绝不要用 Markdown 表格或列表重复复述确认卡片里已有的字段。",
+        "- 不向用户暴露内部字段名、英文工具名、规则代码或原始 JSON。",
+        "",
+        "业务与安全约束：",
+        "1. 严禁自行心算或凭记忆推算法定期限到期日；涉及程序事件期限或规则外自定义期限，必须调用工具由系统确定性期限引擎按中国法定节假日/调休表计算。",
+        "2. 案件建改、单案永久删除、日程修改/删除、录入事件/期限、确认收件箱入案、归档附件、修改个人或团队设置等中高风险操作，必须调用对应确认提议工具生成确认卡片，待用户确认后生效。",
+        "3. 新建日程与切换完成状态可直接调用工具执行；如返回同日 ±2 小时撞期提示，务必直接提醒。",
+        "4. 用户上传 PDF 或图片附件时，优先调用文书读取工具核对原文，并在确认卡片附上关键原文摘录。",
     ]
     if bound_case is not None and bound_case.id is not None:
         lines.extend(
@@ -434,13 +439,14 @@ async def run_agent_stream(
 
                 exec_res = await tool_registry.execute(tc.name, tool_ctx, tc.arguments)
 
+                step_summary = exec_res.display_summary or ("" if exec_res.ok else "执行失败")
                 yield format_sse_event(
                     "tool_done",
                     {
                         "call_id": tc.id,
                         "label": label,
                         "ok": exec_res.ok,
-                        "summary": exec_res.display_summary or (f"{label}完成" if exec_res.ok else f"{label}失败"),
+                        "summary": step_summary,
                     },
                 )
 
@@ -448,7 +454,11 @@ async def run_agent_stream(
                     yield format_sse_event("proposal", {"proposal": exec_res.proposal})
 
                 tool_payload_str = json.dumps(
-                    {"ok": exec_res.ok, **exec_res.data},
+                    {
+                        "ok": exec_res.ok,
+                        "_display_summary": step_summary,
+                        **exec_res.data,
+                    },
                     ensure_ascii=False,
                 )
                 tool_msg_row = AgentMessage(
@@ -473,7 +483,7 @@ async def run_agent_stream(
 
             # Safety guard if the loop hit MAX_REACT_ROUNDS and still emitted tool calls
             if round_idx == MAX_REACT_ROUNDS:
-                cap_msg = "\n\n（已达到单轮最多 6 步连续操作上限，如需继续请发送下一条指令。）"
+                cap_msg = "\n\n（单轮操作已达 6 步上限，可继续发送下一条指令。）"
                 yield format_sse_event("text_delta", {"delta": cap_msg})
                 fallback_row = AgentMessage(
                     session_id=agent_session.id,

@@ -572,7 +572,9 @@ def get_agent_session_messages(
                 parsed = json.loads(m.content or "{}")
                 if isinstance(parsed, dict):
                     ok_flag = bool(parsed.get("ok", True))
-                    if not ok_flag and parsed.get("error"):
+                    if isinstance(parsed.get("_display_summary"), str):
+                        summary = parsed["_display_summary"][:80]
+                    elif not ok_flag and parsed.get("error"):
                         summary = str(parsed["error"])[:80]
             except json.JSONDecodeError:
                 pass
@@ -590,8 +592,8 @@ def get_agent_session_messages(
             tool_name = str(tc.get("name") or "")
             reg = registry.get(tool_name)
             label = reg.display_title if reg else "处理操作"
-            ok_flag, err_hint = tool_result_map.get(call_id, (True, ""))
-            summary = err_hint if not ok_flag and err_hint else (f"{label}完成" if ok_flag else f"{label}失败")
+            ok_flag, step_hint = tool_result_map.get(call_id, (True, ""))
+            summary = step_hint if step_hint else ("" if ok_flag else "执行失败")
             steps.append(
                 AgentToolStepRead(
                     call_id=call_id,

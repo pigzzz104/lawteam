@@ -319,7 +319,7 @@ async def _tool_propose_create_or_update_case(
         changes = [
             {
                 "label": _CASE_FIELD_LABELS[k],
-                "old_value": "（新建）",
+                "old_value": "",
                 "new_value": _format_case_field_val(k, v),
             }
             for k, v in create_fields.items()
@@ -331,7 +331,7 @@ async def _tool_propose_create_or_update_case(
             action_type="create_or_update_case",
             risk_level="normal",
             title=f"新建案件：{case_title}",
-            summary=f"拟新建案件《{case_title}》（委托人：{client_name}，阶段：{stage}），确认后将自动创建卷宗目录。",
+            summary="确认后自动创建卷宗目录",
             payload_json={
                 "mode": "create",
                 "fields": create_fields,
@@ -343,7 +343,7 @@ async def _tool_propose_create_or_update_case(
         return ToolExecutionResult(
             ok=True,
             data={"proposal_id": proposal.id, "status": "pending", "summary": proposal.summary},
-            display_summary=f"已生成新建案件确认单《{case_title}》",
+            display_summary="已就绪",
             proposal=ser,
         )
 
@@ -442,8 +442,8 @@ async def _tool_propose_create_or_update_case(
         ctx,
         action_type="create_or_update_case",
         risk_level="normal",
-        title=f"修改案件信息：{case.case_title}",
-        summary=f"拟更新案件《{case.case_title}》的 {len(changes)} 项信息，请核对新旧值后确认。",
+        title=f"修改案件：{case.case_title}",
+        summary=f"更新 {len(changes)} 项案件信息",
         payload_json={
             "mode": "update",
             "case_id": case.id,
@@ -456,7 +456,7 @@ async def _tool_propose_create_or_update_case(
     return ToolExecutionResult(
         ok=True,
         data={"proposal_id": proposal.id, "status": "pending", "changes": changes},
-        display_summary=f"已生成案件修改确认单《{case.case_title}》",
+        display_summary="已就绪",
         proposal=ser,
     )
 
@@ -511,10 +511,9 @@ async def _tool_propose_delete_case(
         "disk_files_count": disk_files_count,
     }
     changes = [
-        {"label": "待永久删除案件", "old_value": f"{case.case_title}（{case.case_number or '无案号'}）", "new_value": "永久删除（不可恢复）"},
-        {"label": "关联期限 / 程序事件", "old_value": f"{deadlines_count} 条期限 / {events_count} 条事件", "new_value": "一并清除"},
-        {"label": "关联日程 / 归档文书", "old_value": f"{schedules_count} 条日程 / {documents_count} 条文书索引", "new_value": "一并清除"},
-        {"label": "本地卷宗磁盘文件", "old_value": f"{disk_files_count} 个文件", "new_value": "永久删除目录及文件"},
+        {"label": "目标案件", "old_value": "", "new_value": f"{case.case_title}（{case.case_number or '无案号'}）"},
+        {"label": "关联数据", "old_value": "", "new_value": f"{deadlines_count} 项期限 / {events_count} 条事件 / {schedules_count} 条日程"},
+        {"label": "卷宗与文件", "old_value": "", "new_value": f"{documents_count} 份文书记录 / {disk_files_count} 个磁盘文件"},
     ]
 
     proposal = _create_proposal(
@@ -522,10 +521,7 @@ async def _tool_propose_delete_case(
         action_type="delete_case",
         risk_level="destructive",
         title=f"永久删除案件：{case.case_title}",
-        summary=(
-            f"高危操作：将永久删除案件《{case.case_title}》，连带清除 {deadlines_count} 条期限、"
-            f"{schedules_count} 条日程、{documents_count} 份文书记录及 {disk_files_count} 个本地文件，删除后无法恢复。"
-        ),
+        summary="将永久清除案件、关联数据与本地卷宗，不可恢复",
         payload_json={
             "case_id": case.id,
             "reason": reason,
@@ -543,7 +539,7 @@ async def _tool_propose_delete_case(
             "risk_level": "destructive",
             "impact_stats": impact_stats,
         },
-        display_summary=f"已生成高危删案确认单《{case.case_title}》",
+        display_summary="已就绪",
         proposal=ser,
     )
 
@@ -583,20 +579,20 @@ async def _tool_propose_update_or_delete_schedule(
 
     if operation == "delete":
         changes = [
-            {"label": "日程标题", "old_value": sched.title, "new_value": "删除"},
+            {"label": "日程", "old_value": "", "new_value": sched.title},
             {
-                "label": "原定时间",
-                "old_value": f"{old_start_sh.strftime('%Y-%m-%d %H:%M')} - {old_end_sh.strftime('%H:%M')}",
-                "new_value": "移除",
+                "label": "时间",
+                "old_value": "",
+                "new_value": f"{old_start_sh.strftime('%Y-%m-%d %H:%M')} - {old_end_sh.strftime('%H:%M')}",
             },
-            {"label": "地点", "old_value": _format_display_val(sched.location), "new_value": "移除"},
+            {"label": "地点", "old_value": "", "new_value": _format_display_val(sched.location)},
         ]
         proposal = _create_proposal(
             ctx,
             action_type="update_or_delete_schedule",
             risk_level="normal",
             title=f"删除日程：{sched.title}",
-            summary=f"拟删除日程《{sched.title}》（原定 {old_start_sh.strftime('%Y-%m-%d %H:%M')}）。",
+            summary=f"删除 {old_start_sh.strftime('%Y-%m-%d %H:%M')} 日程",
             payload_json={
                 "operation": "delete",
                 "schedule_id": sched.id,
@@ -608,7 +604,7 @@ async def _tool_propose_update_or_delete_schedule(
         return ToolExecutionResult(
             ok=True,
             data={"proposal_id": proposal.id, "status": "pending", "operation": "delete"},
-            display_summary=f"已生成删除日程确认单《{sched.title}》",
+            display_summary="已就绪",
             proposal=ser,
         )
 
@@ -701,8 +697,8 @@ async def _tool_propose_update_or_delete_schedule(
         ctx,
         action_type="update_or_delete_schedule",
         risk_level="normal",
-        title=f"变更日程：{sched.title}",
-        summary=f"拟更新日程《{sched.title}》的 {len(changes)} 项信息，请核对后确认。",
+        title=f"修改日程：{sched.title}",
+        summary=f"更新 {len(changes)} 项日程信息",
         payload_json={
             "operation": "update",
             "schedule_id": sched.id,
@@ -715,7 +711,7 @@ async def _tool_propose_update_or_delete_schedule(
     return ToolExecutionResult(
         ok=True,
         data={"proposal_id": proposal.id, "status": "pending", "changes": changes},
-        display_summary=f"已生成日程变更确认单《{sched.title}》",
+        display_summary="已就绪",
         proposal=ser,
     )
 
@@ -798,18 +794,20 @@ async def _tool_propose_record_event_or_deadline(
             )
 
         changes = [
-            {"label": "目标案件", "old_value": case.case_title, "new_value": f"录入程序事件（{event_date.isoformat()}）"},
-            {"label": "送达方式", "old_value": "—", "new_value": _SERVICE_METHOD_LABELS.get(service_method, service_method)},
+            {"label": "目标案件", "old_value": "", "new_value": case.case_title},
+            {"label": "事件日期", "old_value": "", "new_value": event_date.isoformat()},
+            {"label": "送达方式", "old_value": "", "new_value": _SERVICE_METHOD_LABELS.get(service_method, service_method)},
         ]
         if auth_days:
-            changes.append({"label": "机关指定天数", "old_value": "—", "new_value": f"{auth_days} 日"})
+            changes.append({"label": "指定天数", "old_value": "", "new_value": f"{auth_days} 日"})
         for pdl in preview_deadlines:
             note_part = f"（{pdl['roll_reason']}）" if pdl.get("roll_reason") else ""
+            rolled = pdl["due_date"] != pdl["raw_due_date"]
             changes.append(
                 {
                     "label": f"派生期限：{pdl['title']}",
-                    "old_value": f"原到期 {pdl['raw_due_date']}",
-                    "new_value": f"最终到期 {pdl['due_date']}{note_part}",
+                    "old_value": pdl["raw_due_date"] if rolled else "",
+                    "new_value": f"{pdl['due_date']}{note_part}",
                 }
             )
 
@@ -817,11 +815,8 @@ async def _tool_propose_record_event_or_deadline(
             ctx,
             action_type="record_event_or_deadline",
             risk_level="normal",
-            title=f"录入程序事件：{case.case_title}",
-            summary=(
-                f"拟在案件《{case.case_title}》录入程序事件（基准日 {event_date.isoformat()}），"
-                f"预计自动派生 {len(preview_deadlines)} 条法定期限（不覆写已有人工调整期限）。"
-            ),
+            title=f"登记程序事件：{case.case_title}",
+            summary=f"派生 {len(preview_deadlines)} 项法定期限，不覆盖人工锁定期限",
             payload_json={
                 "mode": "event",
                 "case_id": case.id,
@@ -843,7 +838,7 @@ async def _tool_propose_record_event_or_deadline(
                 "status": "pending",
                 "preview_deadlines": preview_deadlines,
             },
-            display_summary=f"已生成程序事件确认单（预计派生 {len(preview_deadlines)} 条期限）",
+            display_summary=f"预计派生 {len(preview_deadlines)} 项期限",
             proposal=ser,
         )
 
@@ -911,26 +906,23 @@ async def _tool_propose_record_event_or_deadline(
     override_reason = clean_optional_str(args.get("override_reason"), max_len=300)
 
     changes = [
-        {"label": "目标案件", "old_value": case.case_title, "new_value": title},
-        {"label": "起算基准日", "old_value": "—", "new_value": calc.base_date.isoformat()},
-        {"label": "原始到期日", "old_value": "—", "new_value": calc.raw_due_date.isoformat()},
-        {"label": "最终到期日（含法定顺延）", "old_value": "—", "new_value": calc.due_date.isoformat()},
+        {"label": "目标案件", "old_value": "", "new_value": case.case_title},
+        {"label": "期限名称", "old_value": "", "new_value": title},
+        {"label": "起算日", "old_value": "", "new_value": calc.base_date.isoformat()},
+        {"label": "原到期日", "old_value": "", "new_value": calc.raw_due_date.isoformat()},
+        {"label": "到期日", "old_value": "", "new_value": calc.due_date.isoformat()},
     ]
     if calc.roll_reason:
-        changes.append({"label": "节假日与顺延说明", "old_value": "—", "new_value": calc.roll_reason})
+        changes.append({"label": "顺延说明", "old_value": "", "new_value": calc.roll_reason})
     if legal_basis:
-        changes.append({"label": "依据说明", "old_value": "—", "new_value": legal_basis})
+        changes.append({"label": "依据", "old_value": "", "new_value": legal_basis})
 
     proposal = _create_proposal(
         ctx,
         action_type="record_event_or_deadline",
         risk_level="normal",
-        title=f"新增自定义期限：{title}",
-        summary=(
-            f"已按中国法定节假日表精确测算：案件《{case.case_title}》期限「{title}」"
-            f"最终到期日为 {calc.due_date.isoformat()}"
-            f"{'（' + calc.roll_reason + '）' if calc.roll_reason else ''}。"
-        ),
+        title=f"新增期限：{title}",
+        summary=f"到期日 {calc.due_date.isoformat()}",
         payload_json={
             "mode": "custom_deadline",
             "case_id": case.id,
@@ -963,7 +955,7 @@ async def _tool_propose_record_event_or_deadline(
                 "roll_reason": calc.roll_reason,
             },
         },
-        display_summary=f"已测算期限《{title}》到期日 {calc.due_date.isoformat()}，待确认",
+        display_summary=f"到期日 {calc.due_date.isoformat()}",
         proposal=ser,
     )
 
@@ -1013,18 +1005,19 @@ async def _tool_propose_confirm_triage_or_attach_file(
         file_names = [Path(p).name for p in (item.downloaded_files or [])]
 
         changes = [
-            {"label": "收件箱条目", "old_value": f"#{item.id} {doc_hint}", "new_value": f"确认入案 → 《{target_case.case_title}》"},
-            {"label": "归档子目录", "old_value": "待分拣暂存", "new_value": eff_subfolder},
+            {"label": "目标案件", "old_value": "", "new_value": target_case.case_title},
+            {"label": "收件箱条目", "old_value": "", "new_value": f"#{item.id} {doc_hint}"},
+            {"label": "归档目录", "old_value": "", "new_value": eff_subfolder},
         ]
         if file_names:
-            changes.append({"label": "归档文件", "old_value": f"{len(file_names)} 个文件", "new_value": "、".join(file_names[:5])})
+            changes.append({"label": "归档文件", "old_value": "", "new_value": "、".join(file_names[:5])})
 
         proposal = _create_proposal(
             ctx,
             action_type="confirm_triage_or_attach_file",
             risk_level="normal",
-            title=f"确认收件箱入案：{target_case.case_title}",
-            summary=f"拟将收件箱条目 #{item.id}（{doc_hint}）归入案件《{target_case.case_title}》的「{eff_subfolder}」目录并同步登记事件/期限。",
+            title=f"收件箱入案：{target_case.case_title}",
+            summary=f"归入「{eff_subfolder}」并登记关联事项",
             payload_json={
                 "mode": "confirm_triage",
                 "triage_id": item.id,
@@ -1045,7 +1038,7 @@ async def _tool_propose_confirm_triage_or_attach_file(
         return ToolExecutionResult(
             ok=True,
             data={"proposal_id": proposal.id, "status": "pending", "triage_id": item.id},
-            display_summary=f"已生成收件箱入案确认单（归入《{target_case.case_title}》）",
+            display_summary="已就绪",
             proposal=ser,
         )
 
@@ -1070,15 +1063,20 @@ async def _tool_propose_confirm_triage_or_attach_file(
     doc_subtype = clean_optional_str(args.get("doc_subtype"), max_len=80)
 
     changes = [
-        {"label": "待归档附件", "old_value": att.file_name, "new_value": desired_name},
-        {"label": "目标案件与目录", "old_value": "会话临时附件", "new_value": f"《{target_case.case_title}》/ {subfolder}"},
+        {"label": "目标案件", "old_value": "", "new_value": target_case.case_title},
+        {
+            "label": "文件名",
+            "old_value": att.file_name if desired_name != att.file_name else "",
+            "new_value": desired_name,
+        },
+        {"label": "归档目录", "old_value": "", "new_value": subfolder},
     ]
     proposal = _create_proposal(
         ctx,
         action_type="confirm_triage_or_attach_file",
         risk_level="normal",
-        title=f"归档附件至案件：{target_case.case_title}",
-        summary=f"拟将临时附件《{att.file_name}》归档至案件《{target_case.case_title}》的「{subfolder}」目录。",
+        title=f"归档附件：{desired_name}",
+        summary=f"移入《{target_case.case_title}》{subfolder}",
         payload_json={
             "mode": "attach_file",
             "attachment_id": att.attachment_id,
@@ -1095,7 +1093,7 @@ async def _tool_propose_confirm_triage_or_attach_file(
     return ToolExecutionResult(
         ok=True,
         data={"proposal_id": proposal.id, "status": "pending", "attachment_id": att.attachment_id},
-        display_summary=f"已生成附件归档确认单《{att.file_name}》",
+        display_summary="已就绪",
         proposal=ser,
     )
 
@@ -1159,8 +1157,8 @@ async def _tool_propose_update_settings(
             ctx,
             action_type="update_settings",
             risk_level="normal",
-            title=f"调整团队分拣策略：{policy.label}",
-            summary=f"拟将「{policy.label}」处理方式调整为「{mode_label[mode]}」。",
+            title=f"调整分拣策略：{policy.label}",
+            summary=f"调整为{mode_label[mode]}",
             payload_json={
                 "scope": "team_triage_policy",
                 "policy_key": policy.policy_key,
@@ -1172,7 +1170,7 @@ async def _tool_propose_update_settings(
         return ToolExecutionResult(
             ok=True,
             data={"proposal_id": proposal.id, "status": "pending", "changes": changes},
-            display_summary=f"已生成团队策略调整确认单《{policy.label}》",
+            display_summary="已就绪",
             proposal=ser,
         )
 
@@ -1283,7 +1281,7 @@ async def _tool_propose_update_settings(
                     ev_changed = True
         if ev_changed:
             validated["notify_events"] = updated_events
-            changes.append({"label": _PERSONAL_SETTING_LABELS["notify_events"], "old_value": "当前开关", "new_value": "已调整通知事件开关"})
+            changes.append({"label": _PERSONAL_SETTING_LABELS["notify_events"], "old_value": "", "new_value": "已调整"})
 
     if not validated:
         raise ValueError("个人设置与当前配置一致，无需变更")
@@ -1292,8 +1290,8 @@ async def _tool_propose_update_settings(
         ctx,
         action_type="update_settings",
         risk_level="normal",
-        title="更新个人偏好设置",
-        summary=f"拟更新您的 {len(changes)} 项个人提醒/抓取偏好设置，请核对后确认。",
+        title="更新个人设置",
+        summary=f"更新 {len(changes)} 项个人设置",
         payload_json={
             "scope": "personal",
             "validated": validated,
@@ -1304,7 +1302,7 @@ async def _tool_propose_update_settings(
     return ToolExecutionResult(
         ok=True,
         data={"proposal_id": proposal.id, "status": "pending", "changes": changes},
-        display_summary=f"已生成个人设置修改确认单（{len(changes)} 项变更）",
+        display_summary="已就绪",
         proposal=ser,
     )
 
@@ -1941,7 +1939,7 @@ def register_confirm_tools(registry: ToolRegistry) -> None:
         RegisteredTool(
             name="propose_create_or_update_case",
             tier="confirm_write",
-            display_title="生成案件变更确认单",
+            display_title="生成案件确认单",
             description="提议新建案件或修改已有案件信息（生成确认卡片，点击确认后生效；修改可见性/归档状态/案件类别需管理权限）。",
             parameters={
                 "type": "object",
@@ -1995,7 +1993,7 @@ def register_confirm_tools(registry: ToolRegistry) -> None:
         RegisteredTool(
             name="propose_update_or_delete_schedule",
             tier="confirm_write",
-            display_title="生成日程变更确认单",
+            display_title="生成日程确认单",
             description="提议修改已有日程（如开庭改期、改地点）或删除日程，生成确认卡片；禁止操作他人私人日程。",
             parameters={
                 "type": "object",
@@ -2020,7 +2018,7 @@ def register_confirm_tools(registry: ToolRegistry) -> None:
         RegisteredTool(
             name="propose_record_event_or_deadline",
             tier="confirm_write",
-            display_title="生成事件与期限确认单",
+            display_title="生成期限确认单",
             description="提议录入标准程序事件（由系统期限引擎自动派生法定期限），或录入规则外自定义期限（由系统期限引擎按中国法定节假日/调休表精确计算最终到期日）。严禁自行心算到期日。",
             parameters={
                 "type": "object",
@@ -2097,7 +2095,7 @@ def register_confirm_tools(registry: ToolRegistry) -> None:
         RegisteredTool(
             name="propose_update_settings",
             tier="confirm_write",
-            display_title="生成设置修改确认单",
+            display_title="生成设置确认单",
             description="提议修改当前用户的提醒/晨报/手机号后4位/法院抓取偏好，或由管理员调整团队自动分拣策略开关（禁止改密码、角色与 Webhook 地址）。",
             parameters={
                 "type": "object",

@@ -132,11 +132,7 @@ async def _tool_create_schedule(
 
     st_sh = _to_shanghai(sched.start_time)
     en_sh = _to_shanghai(sched.end_time)
-    conflict_note = (
-        f"（提示：同日 ±2 小时内有 {len(nearby_conflicts)} 条临近/冲突日程）"
-        if nearby_conflicts
-        else ""
-    )
+    conflict_note = f"（撞期 {len(nearby_conflicts)} 条）" if nearby_conflicts else ""
 
     return ToolExecutionResult(
         ok=True,
@@ -156,7 +152,7 @@ async def _tool_create_schedule(
             "nearby_conflicts": nearby_conflicts,
             "has_nearby_conflicts": bool(nearby_conflicts),
         },
-        display_summary=f"已新建日程《{sched.title}》{conflict_note}",
+        display_summary=f"已创建《{sched.title}》{conflict_note}",
     )
 
 
@@ -219,7 +215,7 @@ async def _tool_mark_item_completed(
                 "is_completed": dl.is_completed,
                 "due_date": dl.due_date.isoformat(),
             },
-            display_summary=f"已将期限《{dl.title}》标记为{state_txt}",
+            display_summary=f"《{dl.title}》{state_txt}",
         )
 
     sched = ctx.db.get(ScheduleItem, item_id)
@@ -261,7 +257,7 @@ async def _tool_mark_item_completed(
             "title": sched.title,
             "is_completed": sched.is_completed,
         },
-        display_summary=f"已将日程《{sched.title}》标记为{state_txt}",
+        display_summary=f"《{sched.title}》{state_txt}",
     )
 
 
@@ -307,7 +303,7 @@ def register_write_tools(registry: ToolRegistry) -> None:
         RegisteredTool(
             name="mark_item_completed",
             tier="low_write",
-            display_title="更新事项状态",
+            display_title="更新状态",
             description="切换指定期限或日程的完成/办结状态（可随时反向恢复为未完成）。",
             parameters={
                 "type": "object",
