@@ -174,17 +174,44 @@ def normalize_case_number(raw: Optional[str]) -> Optional[str]:
     return cleaned or None
 
 
+def extract_case_number_from_text(text: str) -> Optional[str]:
+    """Extract and normalize the first legal case number found in ``text``."""
+    if not text:
+        return None
+    pat = _patterns().get("case_number_pattern")
+    if not pat:
+        return None
+    m = re.search(pat, text)
+    return normalize_case_number(m.group(0)) if m else None
+
+
 def _case_number_match_keys(raw: Optional[str]) -> set[str]:
     norm = normalize_case_number(raw)
     if not norm:
         return set()
-    keys = {norm}
-    no_di = re.sub(r"第(\d+号?)$", r"\1", norm)
-    keys.add(no_di)
-    m_pref = re.match(r"^([\u4e00-\u9fa5]+)(（\d{4}）)(.+)$", no_di)
-    if m_pref:
-        keys.add(f"{m_pref.group(2)}{m_pref.group(1)}{m_pref.group(3)}")
-    return {k for k in keys if len(k) >= 6}
+    base_variants = {norm}
+    # Normalize optional "第" and leading zeros in sequence numbers (e.g. 第00123号 -> 123号)
+    no_di = re.sub(r"第(\d+(?:[-－—]\d+)?号?)$", r"\1", norm)
+    base_variants.add(no_di)
+    no_zero = re.sub(r"(?<!\d)0+(\d+(?:[-－—]\d+)?号?)$", r"\1", no_di)
+    base_variants.add(no_zero)
+
+    keys: set[str] = set()
+    for v in list(base_variants):
+        keys.add(v)
+        # Optional "字" before or after year bracket (e.g. 劳仲字第100号 vs 劳仲100号)
+        keys.add(re.sub(r"字(?=（\d{4}）|\d+(?:[-－—]\d+)?号?$)", "", v))
+        m_pref = re.match(r"^([\u4e00-\u9fa5（）]+)(（\d{4}）)(.+)$", v)
+        if m_pref:
+            swapped = f"{m_pref.group(2)}{m_pref.group(1)}{m_pref.group(3)}"
+            keys.add(swapped)
+            keys.add(re.sub(r"字(?=\d+(?:[-－—]\d+)?号?$)", "", swapped))
+    # Strip trailing "号" as tolerant key only if core remains unambiguous
+    expanded = set(keys)
+    for k in keys:
+        if k.endswith("号") and len(k) >= 8:
+            expanded.add(k[:-1])
+    return {k for k in expanded if len(k) >= 6}
 
 
 def _strip_company_suffixes(name: str) -> str:
@@ -251,11 +278,33 @@ def _extract_url_params(url: str) -> dict[str, str]:
 
 
 _HEARING_CONTEXT_RE = re.compile(
-    r"(开庭|定于|传唤|听证|庭审|谈话|调解|质证|庭前|出席)"
+    r"(开庭|定于|将于|拟于|传唤|听证|庭审|谈话|调解|质证|庭前|出席)"
 )
 _FORWARDED_HEADER_TIMESTAMP_RE = re.compile(
     r"^\s*[^\n【\[]{0,24}?\d{4}[-/年]\d{1,2}[-/月]\d{1,2}日?\s*(?:上午|下午)?\s*\d{1,2}[:时点]\d{0,2}分?(?=\s*[【\[])"
 )
+_MONTH_DAY_HEARING_RE = re.compile(
+    r"(?<!\d)(?<!\d年)(?<!\d-)(?<!\d/)"
+    r"(\d{1,2}[ \t]*月[ \t]*\d{1,2}[ \t]*日"
+    r"(?:[ \t]*[（(]?(?:星期|周)[一二三四五六日天][）)]?)?"
+    r"[ \t]*(?:上午|下午|中午|晚上)?[ \t]*\d{1,2}[ \t]*[:：时点]"
+    r"(?:[ \t]*\d{1,2}(?!\d*[号室楼层])(?:[ \t]*分)?|[ \t]*[半整])?)"
+)
+
+
+def parse_cn_clock_hm(raw: str, hour: int, minute_token: Optional[str] = None) -> tuple[int, int]:
+    """Normalize Chinese clock expressions including 上午/下午/中午/晚上 and 半/整."""
+    if minute_token is not None and minute_token.isdigit():
+        minute = int(minute_token)
+    elif "半" in raw:
+        minute = 30
+    else:
+        minute = 0
+    if ("下午" in raw or "晚上" in raw) and hour < 12:
+        hour += 12
+    elif "中午" in raw and hour < 11:
+        hour += 12
+    return hour, minute
 
 
 def _extract_hearing_time_iso(
@@ -263,6 +312,7 @@ def _extract_hearing_time_iso(
     patterns: dict[str, Any],
     *,
     event_type_guess: Optional[str] = None,
+    received_at: Optional[datetime] = None,
 ) -> Optional[str]:
     body = _FORWARDED_HEADER_TIMESTAMP_RE.sub("", content)
     for pat in patterns.get("hearing_time_patterns", []):
@@ -276,16 +326,46 @@ def _extract_hearing_time_iso(
             nums = re.findall(r"\d+", raw)
             if len(nums) >= 4:
                 year, month, day, hour = (int(nums[0]), int(nums[1]), int(nums[2]), int(nums[3]))
-                minute = int(nums[4]) if len(nums) >= 5 else 0
-                if ("下午" in raw or "晚上" in raw) and hour < 12:
-                    hour += 12
-                elif "中午" in raw and hour < 11:
-                    hour += 12
+                min_tok = nums[4] if len(nums) >= 5 else None
+                hour, minute = parse_cn_clock_hm(raw, hour, min_tok)
                 try:
                     dt = datetime(year, month, day, hour, minute, tzinfo=SHANGHAI_TZ)
                     return dt.isoformat()
                 except ValueError:
                     continue
+
+    # Fallback: year-omitted hearing date/time (only when received_at anchors the reference year deterministically)
+    if received_at is None:
+        return None
+    ref_dt = received_at
+    if ref_dt.tzinfo is None:
+        ref_dt = ref_dt.replace(tzinfo=timezone.utc)
+    ref_local = ref_dt.astimezone(SHANGHAI_TZ).date()
+    for m in _MONTH_DAY_HEARING_RE.finditer(body):
+        ctx_before = body[max(0, m.start() - 32) : m.start()]
+        ctx_after = body[m.end() : min(len(body), m.end() + 20)]
+        if event_type_guess != "hearing_scheduled" and not (
+            _HEARING_CONTEXT_RE.search(ctx_before) or _HEARING_CONTEXT_RE.search(ctx_after)
+        ):
+            continue
+        raw = m.group(1)
+        nums = re.findall(r"\d+", raw)
+        if len(nums) >= 3:
+            month, day, hour = int(nums[0]), int(nums[1]), int(nums[2])
+            min_tok = nums[3] if len(nums) >= 4 else None
+            hour, minute = parse_cn_clock_hm(raw, hour, min_tok)
+            year = ref_local.year
+            try:
+                cand_date = date(year, month, day)
+            except ValueError:
+                continue
+            if (ref_local - cand_date).days > 60:
+                year += 1
+            try:
+                dt = datetime(year, month, day, hour, minute, tzinfo=SHANGHAI_TZ)
+                return dt.isoformat()
+            except ValueError:
+                continue
     return None
 
 
@@ -295,16 +375,18 @@ def _extract_event_date_iso(content: str, fallback_dt: Optional[datetime] = None
         # Leading receipt timestamp header e.g. "张晨律师 2026年06月12日 17:03 【上海市..."
         r"^\s*[^\n【\[]{0,24}?(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})日?(?=\s+\d{1,2}:\d{2}|\s*[【\[])",
         # Explicit labeled service/receipt/detention date
-        r"(?:送达日期|签收日期|收到日期|刑拘日期|拘留日期|执行日期)[：:\s]*(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})日?",
+        r"(?:送达日期|签收日期|收到日期|刑拘日期|拘留日期|逮捕日期|执行日期)[：:\s]*(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})日?",
         # Explicit past action e.g. "已于2026-11-10被刑事拘留 / 2026年5月1日14时因涉嫌诈骗罪被刑事拘留"
-        r"(?:已于|于)\s*(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})日?"
+        r"(?:(?:已于|于|自)\s*)?(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})日?"
         r"(?:[ \t]*(?:上午|下午|晚上|凌晨)?[ \t]*\d{1,2}[时点:：]\d{0,2}分?)?"
-        r"(?:[ \t]*(?:因[^，。；\n]{1,16}|向[^，。；\n]{1,8}|由[^，。；\n]{1,12}))?"
-        r"[ \t]*(?:被?(?:刑事拘留|刑拘|拘留|逮捕|取保|送达|签收|收到|冻结|查封|移送))",
+        r"(?:[ \t]*(?:因[^，。；\n]{1,20}|向[^，。；\n]{1,10}|由[^，。；\n]{1,14}|被[^，。；\n]{1,14}?(?=(?:刑事)?拘留|刑拘|逮捕|取保)))?"
+        r"[ \t]*(?:被?(?:依法)?(?:刑事拘留|刑拘|拘留|逮捕|取保候审|取保|送达|签收|收到|冻结|查封|移送))",
     )
     for pat in explicit_patterns:
-        m = re.search(pat, content)
-        if m:
+        for m in re.finditer(pat, content):
+            prefix = content[max(0, m.start() - 12) : m.start()]
+            if re.search(r"(?:定于|将于|拟于|开庭|传唤|听证)", prefix):
+                continue
             try:
                 d = date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
                 return d.isoformat()
@@ -357,8 +439,23 @@ def _extract_doc_title_hint(content: str) -> Optional[str]:
         "逮捕通知书",
         "取保候审决定书",
         "起诉意见书",
+        "审查起诉告知书",
         "不起诉决定书",
+        "不予起诉决定书",
+        "变更起诉决定书",
+        "起诉书副本",
         "起诉书",
+        "逮捕决定书",
+        "立案受理通知书",
+        "受理通知书",
+        "合议庭组成人员通知书",
+        "诉讼费缴纳通知书",
+        "诉讼费催缴通知书",
+        "限期补正通知书",
+        "财产保全裁定书",
+        "查封裁定书",
+        "冻结存款通知书",
+        "送达回证",
     ):
         if title_kw in content:
             return title_kw
@@ -376,11 +473,156 @@ def _extract_doc_title_hint(content: str) -> Optional[str]:
     return None
 
 
-def _extract_client_hint(content: str) -> Optional[str]:
-    # e.g. 上海馨成达会展科技有限公司代理人：
+_GENERIC_PLATFORM_SIG_RE = re.compile(
+    r"(12368|12309|送达平台|在线服务|司法送达|微法院|中国检察网|短信平台|政务服务|法院送达|电子送达)"
+)
+_CRIMINAL_PARTY_ROLE_RE = re.compile(
+    r"(?:犯罪嫌疑人|嫌疑人|被告人|被拘留人|被逮捕人|被取保候审人)[：:\s]*"
+    r"([\u4e00-\u9fa5·]{2,16}?)(?=(?:涉嫌|因|已|于|现|被|男|女|系|，|,|。|；|;|\s|$))"
+)
+_EXPLICIT_CLIENT_LABEL_RE = re.compile(
+    r"(?:委托人|当事人)[：:]\s*([\u4e00-\u9fa5A-Za-z0-9()（）·]{2,40}?)(?=[，,。；;\s]|$)"
+)
+_CHARGE_NAME_RE = re.compile(r"(?:因?涉嫌|犯)([\u4e00-\u9fa5、]{2,24}罪)")
+_CAUSE_IN_SMS_RE = re.compile(r"([\u4e00-\u9fa5]{2,20}纠纷)(?:一案|案件)?")
+_SMS_HEARING_LOC_RE = re.compile(
+    r"(?:(?:应到处所|开庭处所|(?:开庭|听证|庭审)?地点)[：:\s]*([^\r\n，,。；;]{2,48})"
+    r"|在(?:本院|我院)?[ \t]*([\u4e00-\u9fa5A-Za-z0-9第\-（）()]{2,36}(?:法庭|审判庭|调解室|仲裁庭|谈话室|听证室|会议室|仲裁室)))"
+)
+_BARE_PORTAL_URL_RE = re.compile(
+    r"(?<![/:A-Za-z0-9])"
+    r"((?:zxfw\.court\.gov\.cn|sd\.gdems\.com|jysd\.10102368\.com|dzsd\.hbfy\.gov\.cn|"
+    r"sfpt\.cdfy12368\.gov\.cn|nnfp\.jss\.com\.cn|inv\.jss\.com\.cn|fp\.nuonuo\.com|s\.nuonuo\.com)"
+    r"/[^\s<>'\"\u4e00-\u9fa5，。；：！？（）【】《》、]+)"
+)
+
+
+def _is_excluded_party_name(name: str, exclude_kws: list[str]) -> bool:
+    clean = name.strip()
+    if len(clean) < 2 or clean.endswith(("律师", "同志", "先生", "女士")):
+        return True
+    return any(kw in clean for kw in exclude_kws)
+
+
+def _extract_client_hint(content: str, patterns: Optional[dict[str, Any]] = None) -> Optional[str]:
+    exclude_kws = list((patterns or _patterns()).get("party_exclude_keywords", []))
+    # 1. Explicit counsel/agent header: e.g. 上海馨成达会展科技有限公司代理人：
     m_agent = re.search(r"[】\]\s]([\u4e00-\u9fa5A-Za-z0-9()（）]{2,40})代理人[：:]", content)
     if m_agent:
-        return m_agent.group(1).strip()
+        cand = m_agent.group(1).strip()
+        if not _is_excluded_party_name(cand, exclude_kws):
+            return cand
+    # 2. Criminal / detention role anchor: e.g. 嫌疑人李某涉嫌职务侵占罪...
+    m_crim = _CRIMINAL_PARTY_ROLE_RE.search(content)
+    if m_crim:
+        cand = m_crim.group(1).strip()
+        if not _is_excluded_party_name(cand, exclude_kws):
+            return cand
+    # 3. Explicit labeled client/party
+    m_lbl = _EXPLICIT_CLIENT_LABEL_RE.search(content)
+    if m_lbl:
+        cand = m_lbl.group(1).strip()
+        if not _is_excluded_party_name(cand, exclude_kws):
+            return cand
+    return None
+
+
+def _extract_charge_name(content: str) -> Optional[str]:
+    m = _CHARGE_NAME_RE.search(content)
+    return m.group(1).strip() if m else None
+
+
+def _extract_cause_of_action_sms(content: str) -> Optional[str]:
+    m = _CAUSE_IN_SMS_RE.search(content)
+    if not m:
+        return None
+    cand = m.group(1).strip()
+    for sep in ("公司", "分公司", "支公司", "被告", "原告", "与", "、", "的", "一案"):
+        if sep in cand:
+            tail = cand.rsplit(sep, 1)[-1]
+            if len(tail) >= 4:
+                cand = tail
+    return cand if len(cand) >= 4 else None
+
+
+def _extract_hearing_location_sms(content: str) -> Optional[str]:
+    m = _SMS_HEARING_LOC_RE.search(content)
+    if not m:
+        return None
+    raw = (m.group(1) or m.group(2) or "").strip()
+    return re.sub(r"[ \t]+", "", raw) or None
+
+
+def _extract_agency(content: str, patterns: dict[str, Any]) -> Optional[str]:
+    sig_val: Optional[str] = None
+    m_sig = re.match(r"^\s*【([^】]{2,30})】", content)
+    if m_sig:
+        sig_val = m_sig.group(1).strip()
+    body = content[m_sig.end() :] if m_sig else content
+    # If signature is a generic portal/hotline (e.g. 【12309中国检察网】【12368】), prefer concrete agency in body
+    if sig_val and not _GENERIC_PLATFORM_SIG_RE.search(sig_val):
+        return sig_val
+    for pat in patterns.get("agency_patterns", []):
+        m_ag = re.search(pat, body)
+        if m_ag:
+            return m_ag.group(1).strip()
+    if sig_val:
+        return sig_val
+    for pat in patterns.get("agency_patterns", []):
+        m_ag = re.search(pat, content)
+        if m_ag:
+            return m_ag.group(1).strip()
+    return None
+
+
+def _extract_sms_invoice_preview(content: str) -> Optional[dict[str, Any]]:
+    """Lightweight pre-extraction of invoice facts from SMS body before PDF/OFD download."""
+    meta: dict[str, Any] = {
+        "invoice_number": None,
+        "issue_date": None,
+        "buyer_name": None,
+        "seller_name": None,
+        "item_name": None,
+        "total_amount": None,
+        "remark": None,
+        "raw_extracted": False,
+        "source": "sms",
+    }
+    m_amt = re.search(
+        r"(?:价税合计|开票金额|发票金额|金额|共计)[：:\s为]*[¥￥]?\s*(-?\d[\d,]*(?:\.\d{1,2})?)\s*元?",
+        content,
+    )
+    if m_amt:
+        meta["total_amount"] = m_amt.group(1).replace(",", "").strip()
+    m_no = re.search(r"(?:发票号码|票号)[：:\s]*([0-9]{8,22})", content)
+    if m_no:
+        meta["invoice_number"] = m_no.group(1).strip()
+    m_date = re.search(r"开票日期[：:\s]*(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})日?", content)
+    if m_date:
+        meta["issue_date"] = f"{int(m_date.group(1)):04d}-{int(m_date.group(2)):02d}-{int(m_date.group(3)):02d}"
+    m_buyer = re.search(
+        r"(?:购买方|购方|抬头)[：:\s]*([^\r\n，,。；;）)]{2,50})",
+        content,
+    )
+    if m_buyer:
+        meta["buyer_name"] = m_buyer.group(1).strip()
+    m_seller = re.search(
+        r"(?:销售方|销方|开票方)[：:\s]*([^\r\n，,。；;）)]{2,50})",
+        content,
+    )
+    if m_seller:
+        meta["seller_name"] = m_seller.group(1).strip()
+    m_remark = re.search(r"备\s*注[：:\s]*([^\r\n，,。；;]{2,80})", content)
+    if m_remark:
+        rem = m_remark.group(1).strip()
+        if rem not in ("无", "-"):
+            meta["remark"] = rem
+    for item_kw in ("法律服务费", "律师代理费", "律师费", "法律顾问费", "咨询费", "诉讼费", "保全费", "仲裁费", "公证费"):
+        if item_kw in content:
+            meta["item_name"] = item_kw
+            break
+    if any(meta[k] for k in ("total_amount", "invoice_number", "buyer_name", "seller_name", "remark", "item_name")):
+        return meta
     return None
 
 
@@ -592,12 +834,83 @@ def _guess_case_category(content: str, case_number: Optional[str], patterns: dic
     return _match_case_category_in_text(content, cat_keywords)
 
 
+_SEMANTIC_EVENT_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
+    "judgment_effective": (
+        re.compile(r"(?:判决|裁判|调解书)[^，。；\n]{0,8}(?:生效|发生法律效力)"),
+        re.compile(r"生效证明"),
+    ),
+    "evidence_notice_served": (
+        re.compile(r"举证(?:期限|期间)?通知书?"),
+        re.compile(r"举证期限(?:为|自|至|截至|不少于|[：:])"),
+        re.compile(r"限期举证"),
+    ),
+    "pleading_served": (
+        re.compile(r"(?:起诉状|上诉状|仲裁申请书|反诉状)副本"),
+        re.compile(r"(?:应诉|答辩)通知书?"),
+    ),
+    "detention_notified": (
+        re.compile(r"拘留通知书|拘通字"),
+        re.compile(r"(?:刑事拘留|刑拘)"),
+        re.compile(r"(?:涉嫌[^，。；\n]{1,20}罪|公安局|看守所)[^。\n]{0,30}被(?:依法)?拘留"),
+    ),
+    "case_transferred_arrest": (
+        re.compile(r"(?:提请|移送|报请)[^，。；\n]{0,12}(?:批准逮捕|审查逮捕|批捕)"),
+        re.compile(r"审查批捕"),
+    ),
+    "arrest_executed": (
+        re.compile(r"逮捕(?:通知书|决定书)"),
+        re.compile(r"(?:批准|执行|宣布|依法)[^，。；\n]{0,8}逮捕"),
+    ),
+    "bail_granted": (
+        re.compile(r"取保候审(?:决定书|通知书)"),
+        re.compile(r"(?:决定|批准|变更为|依法)[^，。；\n]{0,10}取保候审"),
+    ),
+    "prosecution_review_started": (
+        re.compile(r"(?:移送|转送|进入|受理|报送)[^，。；\n]{0,14}审查起诉"),
+        re.compile(r"审查起诉(?:阶段|环节|期限|告知书|通知书)"),
+        re.compile(r"起诉意见书"),
+    ),
+    "hearing_scheduled": (
+        re.compile(r"(?:定于|将于|拟于|兹定于)[^，。；\n]{0,32}(?:公开)?(?:开庭|庭审|听证|质证|谈话|调解)"),
+        re.compile(r"(?:开庭|庭审|听证|谈话)(?:时间|日期)[：:\s]"),
+    ),
+}
+
+_VALID_EVENT_TYPES = frozenset(
+    {
+        "judgment_served",
+        "judgment_effective",
+        "enforcement_objection_served",
+        "enforcement_notice_served",
+        "ruling_served",
+        "evidence_notice_served",
+        "pleading_served",
+        "arbitration_award_served",
+        "reconsideration_decision_served",
+        "detention_notified",
+        "case_transferred_arrest",
+        "arrest_executed",
+        "bail_granted",
+        "prosecution_review_started",
+        "hearing_scheduled",
+        "document_served",
+        "preservation_bank_done",
+        "preservation_movable_done",
+        "preservation_real_estate_done",
+        "enforcement_settlement_signed",
+        "performance_expired",
+        "admin_act_known",
+    }
+)
+
+
 def _guess_event_type(content: str, doc_title_hint: Optional[str], patterns: dict[str, Any]) -> Optional[str]:
     search_space = f"{doc_title_hint or ''} {content}"
     ev_keywords: dict[str, list[str]] = patterns.get("event_type_keywords", {})
     # Check specific procedural docs before generic hearing/service
     priority = (
         "judgment_served",
+        "judgment_effective",
         "enforcement_objection_served",
         "ruling_served",
         "arbitration_award_served",
@@ -620,9 +933,11 @@ def _guess_event_type(content: str, doc_title_hint: Optional[str], patterns: dic
                     return ruling_ev
                 return None
             continue
-        for kw in ev_keywords.get(ev, []):
-            if kw in search_space:
-                return ev
+        if any(kw in search_space for kw in ev_keywords.get(ev, [])):
+            return ev
+        sem_pats = _SEMANTIC_EVENT_PATTERNS.get(ev)
+        if sem_pats and any(p.search(search_space) for p in sem_pats):
+            return ev
     if any(k in search_space for k in ("民事调解书", "行政调解书", "仲裁调解书", "调解书")):
         return "document_served"
     if "执行" in search_space and any(k in search_space for k in ("调查令", "执行通知书", "限期履行")):
@@ -647,6 +962,8 @@ def parse_sms_regex(
     """Deterministically parse SMS text using ``sms_patterns.json``."""
     patterns = _patterns()
     clean_text = content.strip()
+    # Normalize scheme-less known official portal URLs (e.g. "zxfw.court.gov.cn/...") before link extraction
+    link_search_text = _BARE_PORTAL_URL_RE.sub(r"https://\1", clean_text)
 
     # 1. Case number
     case_no_raw: Optional[str] = None
@@ -658,7 +975,7 @@ def parse_sms_regex(
 
     # 2. SMS category & triage item_type
     sms_category = _classify_sms_category(
-        clean_text, patterns, sender_number=sender_number, case_number=case_no_raw
+        link_search_text, patterns, sender_number=sender_number, case_number=case_no_raw
     )
     item_type = "invoice_archive" if sms_category == "invoice" else "judicial_stage_and_doc"
 
@@ -669,7 +986,7 @@ def parse_sms_regex(
         pat = link_rule.get("pattern")
         if not pat:
             continue
-        for m in re.finditer(pat, clean_text):
+        for m in re.finditer(pat, link_search_text):
             url = m.group(0).rstrip(_TRAILING_PUNCT)
             if url in seen_urls:
                 continue
@@ -687,7 +1004,7 @@ def parse_sms_regex(
 
     # Generic http link fallback for 12309 / arbitration / court notices not matching fixed portals
     if sms_category in ("court_service", "procuratorate_12309", "arbitration") and not court_links:
-        for m in re.finditer(r"https?://[^\s<>'\"\u4e00-\u9fa5，。；：！？（）【】《》、]+", clean_text):
+        for m in re.finditer(r"https?://[^\s<>'\"\u4e00-\u9fa5，。；：！？（）【】《》、]+", link_search_text):
             url = m.group(0).rstrip(_TRAILING_PUNCT)
             if url in seen_urls:
                 continue
@@ -709,7 +1026,7 @@ def parse_sms_regex(
         pat = inv_rule.get("pattern")
         if not pat:
             continue
-        for m in re.finditer(pat, clean_text):
+        for m in re.finditer(pat, link_search_text):
             url = m.group(0).rstrip(_TRAILING_PUNCT)
             if url in seen_urls:
                 continue
@@ -724,7 +1041,7 @@ def parse_sms_regex(
 
     # Generic http link fallback if invoice SMS has a link not matching known patterns
     if sms_category == "invoice" and not invoice_links:
-        for m in re.finditer(r"https?://[^\s<>'\"\u4e00-\u9fa5，。；：！？（）【】《》、]+", clean_text):
+        for m in re.finditer(r"https?://[^\s<>'\"\u4e00-\u9fa5，。；：！？（）【】《》、]+", link_search_text):
             url = m.group(0).rstrip(_TRAILING_PUNCT)
             if url not in seen_urls:
                 seen_urls.add(url)
@@ -747,32 +1064,41 @@ def parse_sms_regex(
     if m_pwd:
         password = m_pwd.group(1)
 
-    # 5. Agency
-    agency: Optional[str] = None
-    m_sig = re.match(r"^\s*【([^】]{2,30})】", clean_text)
-    if m_sig:
-        agency = m_sig.group(1).strip()
-    if not agency:
-        for pat in patterns.get("agency_patterns", []):
-            m_ag = re.search(pat, clean_text)
-            if m_ag:
-                agency = m_ag.group(1).strip()
-                break
-
+    # 5. Agency & semantic entities
+    agency = _extract_agency(clean_text, patterns)
     doc_title_hint = _extract_doc_title_hint(clean_text)
-    client_hint = _extract_client_hint(clean_text)
+    client_hint = _extract_client_hint(clean_text, patterns)
+    charge_name = _extract_charge_name(clean_text)
+    cause_of_action = _extract_cause_of_action_sms(clean_text)
     case_category_guess = _guess_case_category(clean_text, case_no_raw, patterns)
-    event_type_guess = _guess_event_type(clean_text, doc_title_hint, patterns)
-    hearing_time = _extract_hearing_time_iso(
-        clean_text, patterns, event_type_guess=event_type_guess
+    event_type_guess = (
+        None
+        if sms_category == "invoice"
+        else _guess_event_type(clean_text, doc_title_hint, patterns)
+    )
+    hearing_time = (
+        None
+        if sms_category == "invoice"
+        else _extract_hearing_time_iso(
+            clean_text,
+            patterns,
+            event_type_guess=event_type_guess,
+            received_at=received_at,
+        )
+    )
+    hearing_location = (
+        None
+        if sms_category == "invoice"
+        else _extract_hearing_location_sms(clean_text)
     )
     event_date = _extract_event_date_iso(clean_text, fallback_dt=received_at)
+    invoice_meta = _extract_sms_invoice_preview(clean_text) if sms_category == "invoice" else None
 
     suggested_stage = None
     if case_category_guess and event_type_guess:
         suggested_stage = _SUGGESTED_STAGE_BY_EVENT.get((case_category_guess, event_type_guess))
 
-    return {
+    result: dict[str, Any] = {
         "sms_category": sms_category,
         "item_type": item_type,
         "case_number": case_no_raw,
@@ -781,8 +1107,11 @@ def parse_sms_regex(
         "event_type_guess": event_type_guess,
         "event_date": event_date,
         "hearing_time": hearing_time,
+        "hearing_location": hearing_location,
         "doc_title_hint": doc_title_hint,
         "client_hint": client_hint,
+        "charge_name": charge_name,
+        "cause_of_action": cause_of_action,
         "suggested_stage": suggested_stage,
         "court_links": court_links,
         "invoice_links": invoice_links,
@@ -791,6 +1120,9 @@ def parse_sms_regex(
         "password": password,
         "llm_assisted": False,
     }
+    if invoice_meta is not None:
+        result["invoice_meta"] = invoice_meta
+    return result
 
 
 async def parse_sms_with_optional_llm(
@@ -831,16 +1163,35 @@ async def parse_sms_with_optional_llm(
         "agency",
         "event_type_guess",
         "hearing_time",
+        "hearing_location",
         "client_hint",
+        "charge_name",
         "doc_title_hint",
         "suggested_stage",
     ):
         if not parsed.get(key) and llm_data.get(key):
             val = llm_data[key]
             if isinstance(val, (str, int, float)):
-                parsed[key] = str(val).strip()
+                s_val = str(val).strip()
+                if key == "event_type_guess" and s_val not in _VALID_EVENT_TYPES:
+                    continue
+                if key == "hearing_time":
+                    try:
+                        dt = datetime.fromisoformat(s_val.replace("Z", "+00:00").replace(" ", "T"))
+                        s_val = (
+                            dt.replace(tzinfo=SHANGHAI_TZ)
+                            if dt.tzinfo is None
+                            else dt.astimezone(SHANGHAI_TZ)
+                        ).isoformat()
+                    except ValueError:
+                        continue
+                parsed[key] = s_val
     if parsed.get("case_category_guess") not in {c.value for c in CaseCategory}:
         parsed["case_category_guess"] = None
+    if not parsed.get("suggested_stage") and parsed.get("case_category_guess") and parsed.get("event_type_guess"):
+        parsed["suggested_stage"] = _SUGGESTED_STAGE_BY_EVENT.get(
+            (str(parsed["case_category_guess"]), str(parsed["event_type_guess"]))
+        )
     parsed["llm_assisted"] = True
     return parsed
 
@@ -864,6 +1215,10 @@ _SUGGESTED_STAGE_BY_SUBTYPE_EVENT: dict[tuple[str, str, str], str] = {
     ("civil", "再审", "hearing_scheduled"): "审查听证",
     ("civil", "再审", "judgment_served"): "待裁判",
     ("civil", "再审", "ruling_served"): "待裁判",
+    ("criminal", "侦查", "detention_notified"): "侦查阶段(刑拘)",
+    ("criminal", "侦查", "case_transferred_arrest"): "审查批捕(黄金37天)",
+    ("criminal", "侦查", "arrest_executed"): "继续侦查(逮捕后)",
+    ("criminal", "审查起诉", "prosecution_review_started"): "移送审查起诉",
     ("criminal", "刑事一审", "pleading_served"): "收到起诉书",
     ("criminal", "刑事一审", "hearing_scheduled"): "开庭审理",
     ("criminal", "刑事一审", "judgment_served"): "宣判与10日上诉期",
@@ -940,7 +1295,15 @@ def match_case_with_confidence(
     pool = active_candidates or candidates
 
     target_case_no = normalize_case_number(parsed.get("case_number"))
-    combined = f"{parsed.get('client_hint') or ''} {extra_text}".strip()
+    inv_meta = parsed.get("invoice_meta") if isinstance(parsed.get("invoice_meta"), dict) else {}
+    combined_parts = [
+        str(parsed.get("client_hint") or "").strip(),
+        str(parsed.get("client_name_guess") or "").strip(),
+        str(inv_meta.get("buyer_name") or "").strip(),
+        str(inv_meta.get("remark") or "").strip(),
+        (extra_text or "").strip(),
+    ]
+    combined = " ".join(p for p in combined_parts if p).strip()
     norm_combined = normalize_case_number(combined) or ""
 
     # 1. Exact & prefix/bracket-normalized case_number match (prefer active cases)
@@ -981,10 +1344,16 @@ def match_case_with_confidence(
 
     # 2. Client name & corporate short-alias match among active cases
     if combined:
+        compact_combined = re.sub(r"[\s()（）]+", "", combined)
         client_matches = [
             c
             for c in active_candidates
-            if c.client_name and len(c.client_name.strip()) >= 2 and c.client_name.strip() in combined
+            if c.client_name
+            and len(c.client_name.strip()) >= 2
+            and (
+                c.client_name.strip() in combined
+                or re.sub(r"[\s()（）]+", "", c.client_name) in compact_combined
+            )
         ]
         if len(client_matches) == 1:
             return CaseMatchResult(case=client_matches[0], confidence="unique_client")
@@ -996,8 +1365,7 @@ def match_case_with_confidence(
                 reason=f"委托人「{client_matches[0].client_name}」名下有 {len(client_matches)} 个在办案件，请人工指定归属",
             )
 
-        compact_combined = re.sub(r"[\s()（）]+", "", combined)
-        buyer_name = str((parsed.get("invoice_meta") or {}).get("buyer_name") or "").strip()
+        buyer_name = str(inv_meta.get("buyer_name") or "").strip()
         buyer_stripped = _strip_company_suffixes(buyer_name) if buyer_name else ""
         alias_matches: list[Case] = []
         for c in active_candidates:
@@ -1026,7 +1394,12 @@ def match_case_with_confidence(
         opponent_matches = [
             c
             for c in active_candidates
-            if c.opponent_name and len(c.opponent_name.strip()) >= 2 and c.opponent_name.strip() in combined
+            if c.opponent_name
+            and len(c.opponent_name.strip()) >= 2
+            and (
+                c.opponent_name.strip() in combined
+                or re.sub(r"[\s()（）]+", "", c.opponent_name) in compact_combined
+            )
         ]
         if len(opponent_matches) == 1:
             return CaseMatchResult(

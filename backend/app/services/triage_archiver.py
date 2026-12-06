@@ -121,7 +121,7 @@ def infer_procedure_subtype_from_case_number(
             return "刑事二审"
         if "刑初" in case_number:
             return "刑事一审"
-        if "检刑诉" in case_number or "检刑捕" in case_number:
+        if any(tok in case_number for tok in ("刑检", "检刑", "检公诉", "检捕", "检诉", "检受")):
             return "审查起诉"
     elif case_cat == CaseCategory.ADMINISTRATIVE:
         if "行终" in case_number:
@@ -216,14 +216,29 @@ def auto_create_case_for_triage(
     ).strip()
     client_name = client_raw if len(client_raw) >= 2 else "待补充委托人"
     cause_of_action = str(payload.get("cause_of_action") or "").strip()
-    agency = str(payload.get("agency") or "").strip() or None
+    charge_name = str(payload.get("charge_name") or "").strip() or None
+    is_invoice_payload = (
+        payload.get("item_type") == "invoice_archive"
+        or payload.get("sms_category") == "invoice"
+    )
+    agency = None if is_invoice_payload else (str(payload.get("agency") or "").strip() or None)
     judge_name, judge_phone = extract_judge_info_from_payload(payload)
     if client_name != "待补充委托人":
-        case_title = client_name
+        case_title = f"{client_name}涉嫌{charge_name}" if (case_cat == CaseCategory.CRIMINAL and charge_name) else client_name
     elif cause_of_action:
         case_title = cause_of_action
+    elif case_cat == CaseCategory.CRIMINAL and charge_name:
+        case_title = f"{case_number} {charge_name}"
     else:
         case_title = f"{case_number} 待补充案件"
+
+    ev_guess = str(payload.get("event_type_guess") or "").strip()
+    inferred_custody: Optional[str] = None
+    if case_cat == CaseCategory.CRIMINAL:
+        if ev_guess in ("detention_notified", "case_transferred_arrest", "arrest_executed"):
+            inferred_custody = "在押"
+        elif ev_guess == "bail_granted":
+            inferred_custody = "取保候审"
 
     related_hint: Optional[dict[str, Any]] = None
     if client_name != "待补充委托人" and accessible_ids:
@@ -266,6 +281,8 @@ def auto_create_case_for_triage(
             judge_or_officer_name=judge_name,
             judge_or_officer_phone=judge_phone,
             crime_type=ALLOWED_CRIME_TYPES[0] if case_cat == CaseCategory.CRIMINAL else None,
+            charge_name=charge_name if case_cat == CaseCategory.CRIMINAL else None,
+            custody_status=inferred_custody,
             folder_rel_path=folder_rel_path,
             created_at=now,
             updated_at=now,
@@ -475,10 +492,18 @@ def apply_triage_to_case(
             target_case.judge_or_officer_name = extracted_judge
         if not target_case.judge_or_officer_phone and extracted_phone:
             target_case.judge_or_officer_phone = extracted_phone
-        if not target_case.handling_agency:
+        if not target_case.handling_agency and item.item_type != "invoice_archive":
             extracted_agency = str(extracted.get("agency") or "").strip()
             if extracted_agency:
                 target_case.handling_agency = extracted_agency
+        if target_case.case_category == CaseCategory.CRIMINAL:
+            if not target_case.charge_name and extracted.get("charge_name"):
+                target_case.charge_name = str(extracted["charge_name"]).strip() or None
+            if not target_case.custody_status:
+                if clean_event_type in ("detention_notified", "case_transferred_arrest", "arrest_executed"):
+                    target_case.custody_status = "在押"
+                elif clean_event_type == "bail_granted":
+                    target_case.custody_status = "取保候审"
         target_case.updated_at = now
         session.add(target_case)
 

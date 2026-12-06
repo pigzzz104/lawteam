@@ -22,7 +22,7 @@ from app.core.url_safety import (
     validate_external_fetch_url,
 )
 from app.services import file_bridge
-from app.services.ocr_service import extract_scanned_pdf_text
+from app.services.ocr_service import extract_image_text, extract_scanned_pdf_text
 
 logger = logging.getLogger(__name__)
 SHANGHAI_TZ = ZoneInfo("Asia/Shanghai")
@@ -181,9 +181,18 @@ async def parse_invoice_bytes_with_ocr(
     ext: str = ".pdf",
     fallback_name: str = "invoice.pdf",
 ) -> dict[str, Any]:
-    """Parse PDF/OFD/XML invoice metadata with OCR fallback on scanned PDFs."""
-    meta = parse_invoice_bytes(data, ext=ext, fallback_name=fallback_name)
+    """Parse PDF/OFD/XML/image invoice metadata with OCR fallback on scanned PDFs and photos."""
     norm_ext = f".{ext.lstrip('.').lower()}" if ext else ".pdf"
+    if norm_ext in (".jpg", ".jpeg", ".png", ".webp"):
+        ocr_res = await extract_image_text(data)
+        if ocr_res.has_meaningful_text:
+            meta = _extract_invoice_fields_from_text(ocr_res.text, file_format=norm_ext.lstrip("."))
+            meta["ocr_used"] = True
+            meta["ocr_source"] = ocr_res.source
+            return meta
+        return _empty_invoice_meta(file_format=norm_ext.lstrip("."), raw_extracted=False)
+
+    meta = parse_invoice_bytes(data, ext=norm_ext, fallback_name=fallback_name)
     if norm_ext == ".pdf" and not meta.get("raw_extracted"):
         ocr_res = await extract_scanned_pdf_text(data, max_pages=2)
         if ocr_res.has_meaningful_text:
@@ -344,7 +353,7 @@ def format_invoice_filename(
 ) -> str:
     """Format invoice filename: `{YYYYMMDD}_{item_name}_{total_amount}元_{invoice_no}{ext}`."""
     norm_ext = f".{(ext or meta.get('file_format') or 'pdf').lstrip('.').lower()}"
-    if norm_ext not in (".pdf", ".ofd", ".xml"):
+    if norm_ext not in (".pdf", ".ofd", ".xml", ".jpg", ".jpeg", ".png", ".webp"):
         norm_ext = ".pdf"
     if fallback_name == "电子发票.pdf" and norm_ext != ".pdf":
         fallback_name = f"电子发票{norm_ext}"

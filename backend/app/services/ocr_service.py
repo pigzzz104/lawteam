@@ -356,6 +356,41 @@ async def ocr_images_local_first(
     return "", "none"
 
 
+async def extract_image_text(
+    data: bytes,
+    *,
+    resolved_model: Optional[ResolvedModel] = None,
+    allow_db_vlm: bool = True,
+) -> OcrExtractionResult:
+    """Extract text from a single JPG/PNG/WebP image via local OCR with Vision LLM fallback."""
+    if not data:
+        return OcrExtractionResult(text="", source="none")
+    try:
+        with Image.open(io.BytesIO(data)) as img:
+            rgb = img.convert("RGB")
+            w, h = rgb.size
+            longest = max(w, h)
+            if longest > MAX_EDGE_PX:
+                ratio = MAX_EDGE_PX / float(longest)
+                rgb = rgb.resize(
+                    (max(1, int(w * ratio)), max(1, int(h * ratio))),
+                    Image.Resampling.LANCZOS,
+                )
+            buf = io.BytesIO()
+            rgb.save(buf, format="PNG")
+            png_bytes = buf.getvalue()
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("Image decode failed for OCR: %s", exc)
+        return OcrExtractionResult(text="", source="none")
+
+    text, source = await ocr_images_local_first(
+        [png_bytes],
+        resolved_model=resolved_model,
+        allow_db_vlm=allow_db_vlm,
+    )
+    return OcrExtractionResult(text=text, source=source)
+
+
 async def extract_scanned_pdf_text(
     data: bytes,
     *,

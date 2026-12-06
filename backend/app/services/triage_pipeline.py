@@ -41,6 +41,7 @@ from app.services.proactive_enricher import (
 from app.services.sms_normalizer import NormalizedSmsPayload
 from app.services.sms_parser import (
     CaseMatchResult,
+    extract_case_number_from_text,
     is_relevant_business_sms,
     is_sms_awaiting_link_part,
     is_sms_bare_link_part,
@@ -48,6 +49,7 @@ from app.services.sms_parser import (
     normalize_case_number,
     parse_sms_regex,
     parse_sms_with_optional_llm,
+    suggest_stage_for_event,
 )
 from app.services.triage_archiver import (
     CaseGlobalConflictError,
@@ -805,6 +807,29 @@ def ingest_sms_and_create_triage(
     return sms_row, triage, False
 
 
+_GENERIC_DOC_TITLE_PLACEHOLDERS = frozenset(
+    {"送达文书", "司法文书", "湖北送达文书", "电子送达直链", "仲裁电子送达链接"}
+)
+_DOC_EVENT_PRIORITY: dict[str, int] = {
+    "judgment_served": 100,
+    "arbitration_award_served": 95,
+    "reconsideration_decision_served": 95,
+    "enforcement_objection_served": 92,
+    "ruling_served": 90,
+    "evidence_notice_served": 80,
+    "pleading_served": 75,
+    "enforcement_notice_served": 75,
+    "detention_notified": 75,
+    "case_transferred_arrest": 75,
+    "arrest_executed": 75,
+    "prosecution_review_started": 75,
+    "bail_granted": 70,
+    "judgment_effective": 70,
+    "hearing_scheduled": 50,
+    "document_served": 10,
+}
+
+
 def merge_court_pdf_metadata(
     payload: dict[str, Any],
     parsed_docs: list[dict[str, Any]],
@@ -820,10 +845,20 @@ def merge_court_pdf_metadata(
     if sent_at:
         updated["platform_sent_at"] = sent_at
 
+    best_pdf_event: Optional[str] = None
+    best_pdf_priority = -1
+    best_pdf_doc_title: Optional[str] = None
+
     for doc in parsed_docs:
+        if not updated.get("agency") and doc.get("court_name"):
+            updated["agency"] = doc["court_name"]
         if not updated.get("case_number") and doc.get("case_no"):
             updated["case_number"] = doc["case_no"]
-        if not updated.get("case_category_guess") and updated.get("case_number"):
+        if doc.get("case_no"):
+            inferred_cat = parse_sms_regex(str(doc["case_no"])).get("case_category_guess")
+            if inferred_cat and not updated.get("case_category_guess"):
+                updated["case_category_guess"] = inferred_cat
+        elif not updated.get("case_category_guess") and updated.get("case_number"):
             inferred_cat = parse_sms_regex(str(updated["case_number"])).get("case_category_guess")
             if inferred_cat:
                 updated["case_category_guess"] = inferred_cat
@@ -835,6 +870,8 @@ def merge_court_pdf_metadata(
             updated["summons_reason"] = doc["summons_reason"]
         if not updated.get("cause_of_action") and doc.get("cause_of_action"):
             updated["cause_of_action"] = doc["cause_of_action"]
+        if not updated.get("charge_name") and doc.get("charge_name"):
+            updated["charge_name"] = doc["charge_name"]
         if not updated.get("judge_name") and doc.get("judge_name"):
             updated["judge_name"] = doc["judge_name"]
         if not updated.get("clerk_name") and doc.get("clerk_name"):
@@ -843,12 +880,39 @@ def merge_court_pdf_metadata(
             updated["judge_phone"] = doc["judge_phone"]
         if doc.get("authority_specified_days") and not updated.get("authority_specified_days"):
             updated["authority_specified_days"] = doc["authority_specified_days"]
-        if doc.get("doc_event_type"):
-            # Authoritative PDF text overrides generic/ambiguous SMS event guesses (e.g. non-appealable civil ruling)
-            if updated.get("event_type_guess") in (None, "document_served", "ruling_served"):
-                updated["event_type_guess"] = doc["doc_event_type"]
-        if doc.get("document_type") and not updated.get("doc_title_hint"):
-            updated["doc_title_hint"] = doc["document_type"]
+
+        doc_ev = doc.get("doc_event_type")
+        doc_type = str(doc.get("document_type") or "").strip()
+        if isinstance(doc_ev, str) and doc_ev:
+            prio = _DOC_EVENT_PRIORITY.get(doc_ev, 40)
+            if prio > best_pdf_priority:
+                best_pdf_priority = prio
+                best_pdf_event = doc_ev
+                if doc_type and doc_type not in _GENERIC_DOC_TITLE_PLACEHOLDERS:
+                    best_pdf_doc_title = doc_type
+        if not best_pdf_doc_title and doc_type and doc_type not in _GENERIC_DOC_TITLE_PLACEHOLDERS:
+            best_pdf_doc_title = doc_type
+
+    if best_pdf_event is not None:
+        cur_ev = updated.get("event_type_guess")
+        cur_prio = _DOC_EVENT_PRIORITY.get(str(cur_ev or ""), 0)
+        # Authoritative PDF event upgrades generic SMS guesses, and corrects coarse SMS ruling_served
+        # (e.g. second-instance/non-appealable ruling PDF downgraded to document_served).
+        if (
+            cur_ev in (None, "document_served", "ruling_served")
+            or best_pdf_priority > cur_prio
+        ):
+            updated["event_type_guess"] = best_pdf_event
+
+    cur_title = str(updated.get("doc_title_hint") or "").strip()
+    if best_pdf_doc_title and (not cur_title or cur_title in _GENERIC_DOC_TITLE_PLACEHOLDERS):
+        updated["doc_title_hint"] = best_pdf_doc_title
+
+    if not updated.get("suggested_stage") and updated.get("case_category_guess") and updated.get("event_type_guess"):
+        updated["suggested_stage"] = suggest_stage_for_event(
+            str(updated["case_category_guess"]),
+            str(updated["event_type_guess"]),
+        )
 
     if not updated.get("client_hint") and not updated.get("client_name_guess"):
         inferred_client = infer_client_name_from_parsed_docs(
@@ -1051,7 +1115,21 @@ def _commit_enrich_result(
             if inv_res.rel_file_path not in files:
                 files.append(inv_res.rel_file_path)
             triage.downloaded_files = files
-            payload["invoice_meta"] = inv_res.invoice_meta
+            prev_inv = payload.get("invoice_meta") if isinstance(payload.get("invoice_meta"), dict) else {}
+            merged_inv = dict(inv_res.invoice_meta or {})
+            for mk, mv in prev_inv.items():
+                if mk not in ("file_format", "raw_extracted", "source") and not merged_inv.get(mk) and mv:
+                    merged_inv[mk] = mv
+            payload["invoice_meta"] = merged_inv
+
+            if not payload.get("case_number") and merged_inv.get("remark"):
+                found_inv_cn = extract_case_number_from_text(str(merged_inv["remark"]))
+                if found_inv_cn:
+                    payload["case_number"] = found_inv_cn
+                    if not payload.get("case_category_guess"):
+                        inferred_cat = parse_sms_regex(found_inv_cn).get("case_category_guess")
+                        if inferred_cat:
+                            payload["case_category_guess"] = inferred_cat
 
             existing_doc = session.exec(
                 select(Document).where(Document.rel_file_path == inv_res.rel_file_path)
@@ -1063,17 +1141,17 @@ def _commit_enrich_result(
                     file_name=inv_res.file_name or "电子发票.pdf",
                     rel_file_path=inv_res.rel_file_path,
                     doc_subtype="电子发票",
-                    invoice_meta=inv_res.invoice_meta,
+                    invoice_meta=merged_inv,
                     uploaded_by=owner.id,  # type: ignore[arg-type]
                 )
                 session.add(doc)
             else:
-                existing_doc.invoice_meta = inv_res.invoice_meta
+                existing_doc.invoice_meta = merged_inv
                 session.add(existing_doc)
 
             for v in (
-                inv_res.invoice_meta.get("remark"),
-                inv_res.invoice_meta.get("buyer_name"),
+                merged_inv.get("remark"),
+                merged_inv.get("buyer_name"),
             ):
                 if v:
                     extra_match_parts.append(str(v))

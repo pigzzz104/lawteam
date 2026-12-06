@@ -44,12 +44,17 @@ from app.models.entities import (
     utcnow,
 )
 from app.services import file_bridge
-from app.services.court_fetcher import parse_court_pdf_bytes_with_ocr
+from app.services.court_fetcher import parse_court_document_bytes_with_ocr
 from app.services.deadline_engine import calculate_due_date
 from app.services.invoice_fetcher import format_invoice_filename, parse_invoice_bytes_with_ocr
 from app.services.proactive_enricher import InboxAiEnrichment, parse_ai_enrichment
 from app.services.sms_normalizer import compute_sms_hashes, NormalizedSmsPayload
-from app.services.sms_parser import CaseMatchResult, match_case_with_confidence
+from app.services.sms_parser import (
+    CaseMatchResult,
+    extract_case_number_from_text,
+    match_case_with_confidence,
+    parse_sms_regex,
+)
 from app.services.triage_archiver import (
     apply_triage_to_case,
     build_confirm_kwargs_from_triage,
@@ -406,7 +411,11 @@ async def manual_upload_triage_files(
         suffix = Path(orig_name).suffix.lower() or ".pdf"
 
         if item_type == "invoice_archive":
-            inv_ext = suffix if suffix in (".pdf", ".ofd", ".xml") else ".pdf"
+            inv_ext = (
+                suffix
+                if suffix in (".pdf", ".ofd", ".xml", ".jpg", ".jpeg", ".png", ".webp")
+                else ".pdf"
+            )
             meta = await parse_invoice_bytes_with_ocr(raw_bytes, ext=inv_ext, fallback_name=orig_name)
             fmt_name = format_invoice_filename(meta, fallback_name=orig_name, ext=inv_ext)
             _, rel_path = file_bridge.save_unclaimed_invoice(fmt_name, raw_bytes)
@@ -428,8 +437,9 @@ async def manual_upload_triage_files(
         else:
             _, rel_path = file_bridge.save_staged_triage_file(batch_key, orig_name, raw_bytes)
             staged_rels.append(rel_path)
-            if suffix == ".pdf":
-                parsed_docs.append(await parse_court_pdf_bytes_with_ocr(raw_bytes, orig_name))
+            doc_info = await parse_court_document_bytes_with_ocr(raw_bytes, orig_name)
+            if doc_info is not None:
+                parsed_docs.append(doc_info)
 
     payload: dict[str, Any] = {
         "manual_upload": True,
@@ -440,6 +450,16 @@ async def manual_upload_triage_files(
         payload["invoice_metas"] = invoice_metas
     if invoice_meta:
         payload["invoice_meta"] = invoice_meta
+    if item_type == "invoice_archive":
+        remark_sources = [notes or ""] + [str(m.get("remark") or "") for m in invoice_metas]
+        for src in remark_sources:
+            found_cn = extract_case_number_from_text(src)
+            if found_cn:
+                payload["case_number"] = found_cn
+                inferred_cat = parse_sms_regex(found_cn).get("case_category_guess")
+                if inferred_cat:
+                    payload["case_category_guess"] = inferred_cat
+                break
     if parsed_docs:
         team_lawyer_names = {
             str(n).strip()

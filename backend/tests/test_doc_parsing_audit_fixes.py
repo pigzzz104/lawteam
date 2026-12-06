@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import io
 import secrets
+import zipfile
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +20,7 @@ from app.database import engine
 from app.models.entities import (
     AuditLog,
     Case,
+    CaseCategory,
     CaseEvent,
     CaseMember,
     Deadline,
@@ -30,11 +34,19 @@ from app.models.entities import (
 from app.services.court_fetcher import (
     _extract_court_fields_from_text,
     infer_client_name_from_parsed_docs,
+    parse_court_document_bytes_with_ocr,
 )
 from app.services.invoice_fetcher import _extract_invoice_fields_from_text, parse_invoice_xml_bytes
 from app.services.ocr_service import render_pdf_pages_to_png_bytes
 from app.services.sms_normalizer import _parse_received_at
-from app.services.sms_parser import CaseMatchResult, classify_ruling_event_type, parse_sms_regex
+from app.services.sms_parser import (
+    CaseMatchResult,
+    _case_number_match_keys,
+    classify_ruling_event_type,
+    parse_sms_regex,
+    suggest_stage_for_event,
+)
+from app.services.triage_archiver import infer_procedure_subtype_from_case_number
 from app.services.triage_pipeline import evaluate_and_apply_auto_triage, merge_court_pdf_metadata
 
 
@@ -327,3 +339,149 @@ def test_merge_court_pdf_metadata_populates_category_client_and_judge() -> None:
     assert merged["judge_name"] == "李明"
     assert merged["judge_phone"] == "021-62751200"
     assert merged["event_type_guess"] == "judgment_served"
+
+
+def test_builtin_sms_presets_and_general_semantic_parsing() -> None:
+    # Built-in Preset #3: 12309 prosecution review with inserted "本院" + 刑检 case number
+    p3 = parse_sms_regex(
+        "【12309中国检察网】张律师您好，您辩护的(2026)沪0115刑检108号案件已移送本院审查起诉，可联系案管大厅预约阅卷。",
+        sender_number="12309",
+    )
+    assert p3["case_number"] == "（2026）沪0115刑检108号"
+    assert p3["case_category_guess"] == "criminal"
+    assert p3["event_type_guess"] == "prosecution_review_started"
+    assert p3["suggested_stage"] is not None
+    assert infer_procedure_subtype_from_case_number(CaseCategory.CRIMINAL, p3["case_number"]) == "审查起诉"
+    assert (
+        suggest_stage_for_event("criminal", "prosecution_review_started", procedure_subtype="审查起诉")
+        == "移送审查起诉"
+    )
+
+    # Built-in Preset #4: Police detention notice extracts suspect name, charge, agency, date
+    p4 = parse_sms_regex(
+        "【上海市公安局浦东分局】通知：嫌疑人李某涉嫌职务侵占罪已于2026-11-10被刑事拘留，现羁押于浦东新区看守所。",
+        sender_number="110",
+    )
+    assert p4["case_category_guess"] == "criminal"
+    assert p4["agency"] == "上海市公安局浦东分局"
+    assert p4["event_type_guess"] == "detention_notified"
+    assert p4["event_date"] == "2026-11-10"
+    assert p4["client_hint"] == "李某"
+    assert p4["charge_name"] == "职务侵占罪"
+
+    # Built-in Preset #5: Invoice SMS pre-extracts amount, item, remark, and case number
+    p5 = parse_sms_regex(
+        "【诺诺发票】您已开具电子发票（价税合计5000.00元），备注：(2026)沪01民终6604号律师费，点击下载：https://nnfp.jss.com.cn/invoice/demo.pdf",
+        sender_number="1069800",
+    )
+    assert p5["sms_category"] == "invoice"
+    assert p5["case_number"] == "（2026）沪01民终6604号"
+    assert p5["invoice_meta"]["total_amount"] == "5000.00"
+    assert p5["invoice_meta"]["item_name"] == "律师费"
+    assert p5["invoice_meta"]["remark"] == "(2026)沪01民终6604号律师费"
+
+    # Structural case numbers (prefix-first & year-first without prose swallowing)
+    assert parse_sms_regex("【检察院】沪浦检刑诉〔2026〕123号已移送审查起诉。")["case_number"] == "沪浦检刑诉（2026）123号"
+    assert parse_sms_regex("【司法局】京海行复字〔2026〕第88号复议决定书。")["case_number"] == "京海行复字（2026）第88号"
+    assert parse_sms_regex("【仲裁委】沪浦劳人仲(2026)办字第1234号开庭通知。")["case_number"] == "沪浦劳人仲（2026）办字第1234号"
+    assert parse_sms_regex("关于移送审查起诉(2026)沪0115刑检108号案件通知。")["case_number"] == "（2026）沪0115刑检108号"
+
+    # Generic platform signature prefers concrete agency in body
+    p_ag = parse_sms_regex(
+        "【12309中国检察网】上海市浦东新区人民检察院通知：您的案件已移送本院审查起诉。"
+    )
+    assert p_ag["agency"] == "上海市浦东新区人民检察院"
+
+    # Year-omitted hearing time with "半" (30 min) + hearing location + semantic hearing detection
+    p_hear = parse_sms_regex(
+        "【上海市浦东新区人民法院】关于（2026）沪0115民初500号案件，定于7月8日上午9点半在本院第三法庭公开开庭审理。",
+        received_at=datetime(2026, 6, 1, 2, 0, tzinfo=timezone.utc),
+    )
+    assert p_hear["event_type_guess"] == "hearing_scheduled"
+    assert p_hear["hearing_time"] == "2026-07-08T09:30:00+08:00"
+    assert p_hear["hearing_location"] == "第三法庭"
+
+    # Tolerant case number keys: leading zeros and optional "字"/"第"
+    assert bool(
+        _case_number_match_keys("（2026）沪0115民初00123号")
+        & _case_number_match_keys("（2026）沪0115民初123号")
+    )
+    assert bool(
+        _case_number_match_keys("（2026）京朝劳仲字第100号")
+        & _case_number_match_keys("（2026）京朝劳仲100号")
+    )
+
+
+def test_court_doc_general_extraction_docx_and_bundle_priority() -> None:
+    # Colon-less criminal party/defender lines, verb-safe judge regex, split-line hearing date/clock with "半"
+    crim_text = (
+        "上海市浦东新区人民法院\n"
+        "刑 事 判 决 书\n"
+        "（2026）沪0115刑初99号\n"
+        "被告人王某，男，1990年出生，因涉嫌诈骗罪被刑事拘留。\n"
+        "辩护人张晨，上海某律师事务所律师。\n"
+        "本案公开开庭审理，审判长宣布开庭。\n"
+        "审 判 长  李明\n"
+        "书 记 员  赵六\n"
+    )
+    crim_doc = _extract_court_fields_from_text(crim_text, "scan.pdf", has_text=True)
+    assert crim_doc["court_name"] == "上海市浦东新区人民法院"
+    assert crim_doc["charge_name"] == "诈骗罪"
+    assert crim_doc["judge_name"] == "李明"
+    assert crim_doc["clerk_name"] == "赵六"
+    assert infer_client_name_from_parsed_docs([crim_doc], lawyer_names={"张晨"}) == "王某"
+
+    split_summons = _extract_court_fields_from_text(
+        "开庭传票\n（2026）沪0115民初88号\n开庭日期：2026年8月10日\n开庭时间：下午2点半\n地点：第五法庭",
+        "传票.pdf",
+        has_text=True,
+    )
+    assert split_summons["hearing_time"] == "2026-08-10T14:30:00+08:00"
+    assert split_summons["hearing_location"] == "第五法庭"
+
+    # DOCX extraction without extra third-party dependencies
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr(
+            "word/document.xml",
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            "<w:body>"
+            "<w:p><w:r><w:t>上海市第一中级人民法院</w:t></w:r></w:p>"
+            "<w:p><w:r><w:t>举证通知书</w:t></w:r></w:p>"
+            "<w:p><w:r><w:t>（2026）沪01民初777号</w:t></w:r></w:p>"
+            "<w:p><w:r><w:t>请于收到本通知书之日起十日内向本院提交相关证据材料。</w:t></w:r></w:p>"
+            "</w:body></w:document>",
+        )
+    docx_doc = asyncio.run(parse_court_document_bytes_with_ocr(buf.getvalue(), "举证.docx"))
+    assert docx_doc is not None
+    assert docx_doc["case_no"] == "（2026）沪01民初777号"
+    assert docx_doc["doc_event_type"] == "evidence_notice_served"
+    assert docx_doc["authority_specified_days"] == 10
+
+    # Multi-doc merge priority: generic "送达文书" replaced & high-priority ruling/evidence never clobbered
+    ruling_doc = _extract_court_fields_from_text(
+        "民事裁定书\n（2026）沪01民初10号\n驳回原告的起诉。如不服本裁定，可提起上诉。",
+        "裁定书.pdf",
+        has_text=True,
+    )
+    receipt_doc = _extract_court_fields_from_text(
+        "送达回证\n（2026）沪01民初10号\n上诉缴费单",
+        "回证.pdf",
+        has_text=True,
+    )
+    merged_bundle = merge_court_pdf_metadata(
+        {"doc_title_hint": "送达文书", "event_type_guess": "document_served"},
+        [ruling_doc, receipt_doc],
+    )
+    assert merged_bundle["event_type_guess"] == "ruling_served"
+    assert merged_bundle["doc_title_hint"] == "民事裁定书"
+
+    # Summons + Evidence notice in either order keeps BOTH evidence_notice_served AND hearing_time
+    merged_pair = merge_court_pdf_metadata(
+        {"doc_title_hint": "送达文书", "event_type_guess": "document_served"},
+        [split_summons, docx_doc],
+    )
+    assert merged_pair["event_type_guess"] == "evidence_notice_served"
+    assert merged_pair["hearing_time"] == "2026-08-10T14:30:00+08:00"
+    assert merged_pair["authority_specified_days"] == 10

@@ -335,12 +335,15 @@ export function InboxTriage() {
     items.find((i) => i.id === selectedId) ?? items[0];
 
   const syncPayloadKey = selectedItem
-    ? `${selectedItem.id}:${selectedItem.status}:${selectedItem.matched_case_id ?? ""}:${selectedItem.downloaded_files.length}:${String(selectedItem.extracted_payload?.case_number || "")}:${String(selectedItem.extracted_payload?.doc_title_hint || "")}:${String(selectedItem.extracted_payload?.agency || "")}:${String(selectedItem.extracted_payload?.event_type_guess || "")}:${String(selectedItem.extracted_payload?.hearing_time || "")}:${String(selectedItem.extracted_payload?.hearing_location || "")}`
+    ? `${selectedItem.id}:${selectedItem.status}:${selectedItem.matched_case_id ?? ""}:${selectedItem.downloaded_files.length}:${String(selectedItem.extracted_payload?.case_number || "")}:${String(selectedItem.extracted_payload?.case_category_guess || "")}:${String(selectedItem.extracted_payload?.doc_title_hint || "")}:${String(selectedItem.extracted_payload?.agency || "")}:${String(selectedItem.extracted_payload?.client_hint || "")}:${String(selectedItem.extracted_payload?.client_name_guess || "")}:${String(selectedItem.extracted_payload?.charge_name || "")}:${String(selectedItem.extracted_payload?.event_type_guess || "")}:${String(selectedItem.extracted_payload?.hearing_time || "")}:${String(selectedItem.extracted_payload?.hearing_location || "")}`
     : "";
 
   useEffect(() => {
     if (!selectedItem) return;
     const p = selectedItem.extracted_payload || {};
+    const parsedClient = (p.client_hint as string) || (p.client_name_guess as string) || "";
+    const parsedCharge = (p.charge_name as string) || "";
+    const parsedCause = (p.cause_of_action as string) || "";
     setCaseModeTouched(false);
     if (selectedItem.matched_case_id) {
       setCaseMode("existing");
@@ -353,16 +356,20 @@ export function InboxTriage() {
     setNewCaseTitle(
       (p.case_number as string)
         ? `${p.case_number} 新建协同案件`
-        : (p.doc_title_hint as string) || "短信导入新案件"
+        : parsedClient && parsedCharge
+          ? `${parsedClient}涉嫌${parsedCharge}`
+          : parsedCause || parsedClient || (p.doc_title_hint as string) || "短信导入新案件"
     );
     setNewCaseCategory((p.case_category_guess as CaseCategory) || "civil");
     setNewVisibility("team");
-    setNewClientName(
-      (p.client_hint as string) || (p.client_name_guess as string) || "待补充委托人"
+    setNewClientName(parsedClient || "待补充委托人");
+    setNewAgency(
+      selectedItem.item_type === "invoice_archive"
+        ? ""
+        : (p.agency as string) || (p.court_or_agency as string) || ""
     );
-    setNewAgency((p.agency as string) || (p.court_or_agency as string) || "");
     setNewCrimeType((p.crime_type as string) || "一般犯罪");
-    setNewChargeName((p.charge_name as string) || "");
+    setNewChargeName(parsedCharge);
     setFileSubfolder(
       selectedItem.item_type === "invoice_archive" ? "05_财务与发票" : "01_司法与程序文书"
     );
@@ -877,6 +884,10 @@ export function InboxTriage() {
                   <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
                     {(p.case_number as string) ||
                       (p.doc_title_hint as string) ||
+                      (p.client_hint && p.charge_name
+                        ? `${String(p.client_hint)}涉嫌${String(p.charge_name)}`
+                        : "") ||
+                      (p.event_type_guess ? getEventTypeLabel(String(p.event_type_guess)) : "") ||
                       (item.item_type === "invoice_archive" ? "电子发票归档" : `待确认事项 #${item.id}`)}
                   </p>
                   <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] line-clamp-2">
@@ -923,6 +934,12 @@ export function InboxTriage() {
                     <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)] break-words">
                       {(selectedPayload.case_number as string) ||
                         (selectedPayload.doc_title_hint as string) ||
+                        (selectedPayload.client_hint && selectedPayload.charge_name
+                          ? `${String(selectedPayload.client_hint)}涉嫌${String(selectedPayload.charge_name)}`
+                          : "") ||
+                        (selectedPayload.event_type_guess
+                          ? getEventTypeLabel(String(selectedPayload.event_type_guess))
+                          : "") ||
                         (selectedItem.item_type === "invoice_archive" ? "电子发票归档" : "待确认事项")}
                     </h2>
                     <div className="mt-1.5 flex flex-wrap items-center gap-2">
@@ -982,20 +999,55 @@ export function InboxTriage() {
 
               {(() => {
                 const parsedCaseNo = typeof selectedPayload.case_number === "string" ? selectedPayload.case_number : "";
-                const parsedAgency = typeof selectedPayload.agency === "string" ? selectedPayload.agency : "";
+                const parsedAgency =
+                  selectedItem.item_type !== "invoice_archive" && typeof selectedPayload.agency === "string"
+                    ? selectedPayload.agency
+                    : "";
+                const parsedEventLabel =
+                  typeof selectedPayload.event_type_guess === "string" && selectedPayload.event_type_guess
+                    ? getEventTypeLabel(selectedPayload.event_type_guess)
+                    : "";
+                const parsedDocTitle = typeof selectedPayload.doc_title_hint === "string" ? selectedPayload.doc_title_hint : "";
+                const parsedClient =
+                  (typeof selectedPayload.client_hint === "string" && selectedPayload.client_hint) ||
+                  (typeof selectedPayload.client_name_guess === "string" && selectedPayload.client_name_guess) ||
+                  "";
+                const parsedCharge = typeof selectedPayload.charge_name === "string" ? selectedPayload.charge_name : "";
+                const parsedEventDate = typeof selectedPayload.event_date === "string" ? selectedPayload.event_date : "";
                 const parsedHearingTime = typeof selectedPayload.hearing_time === "string" ? selectedPayload.hearing_time : "";
                 const parsedHearingLoc = typeof selectedPayload.hearing_location === "string" ? selectedPayload.hearing_location : "";
                 const parsedReason = typeof selectedPayload.summons_reason === "string" ? selectedPayload.summons_reason : "";
                 const parsedCause = typeof selectedPayload.cause_of_action === "string" ? selectedPayload.cause_of_action : "";
                 const parsedJudge = typeof selectedPayload.judge_name === "string" ? selectedPayload.judge_name : "";
+                const invMeta =
+                  selectedPayload.invoice_meta && typeof selectedPayload.invoice_meta === "object"
+                    ? (selectedPayload.invoice_meta as Record<string, unknown>)
+                    : null;
+                const invAmount = typeof invMeta?.total_amount === "string" ? invMeta.total_amount : "";
+                const invItem = typeof invMeta?.item_name === "string" ? invMeta.item_name : "";
+                const invBuyer = typeof invMeta?.buyer_name === "string" ? invMeta.buyer_name : "";
+                const invNo = typeof invMeta?.invoice_number === "string" ? invMeta.invoice_number : "";
+                const invRemark = typeof invMeta?.remark === "string" ? invMeta.remark : "";
                 const facts = [
                   parsedCaseNo ? { label: "案号", value: parsedCaseNo } : null,
                   parsedAgency ? { label: "办案机构", value: parsedAgency } : null,
+                  parsedDocTitle ? { label: "文书类型", value: parsedDocTitle } : null,
+                  parsedEventLabel && parsedEventLabel !== parsedDocTitle ? { label: "程序节点", value: parsedEventLabel } : null,
+                  parsedClient ? { label: "当事人", value: parsedClient } : null,
+                  parsedCharge ? { label: "涉嫌罪名", value: parsedCharge } : null,
+                  parsedEventDate && selectedItem.item_type !== "invoice_archive"
+                    ? { label: "送达/发生日", value: parsedEventDate }
+                    : null,
                   parsedHearingTime ? { label: "应到时间", value: formatShanghaiDateTime(parsedHearingTime) } : null,
                   parsedHearingLoc ? { label: "开庭地点", value: parsedHearingLoc } : null,
                   parsedReason ? { label: "传唤事由", value: parsedReason } : null,
                   parsedCause ? { label: "案由", value: parsedCause } : null,
                   parsedJudge ? { label: "承办法官", value: parsedJudge } : null,
+                  invAmount ? { label: "价税合计", value: `¥${invAmount}` } : null,
+                  invItem ? { label: "项目名称", value: invItem } : null,
+                  invBuyer ? { label: "购买方", value: invBuyer } : null,
+                  invNo ? { label: "发票号码", value: invNo } : null,
+                  invRemark ? { label: "发票备注", value: invRemark } : null,
                 ].filter((x): x is { label: string; value: string } => x !== null);
                 if (facts.length === 0) return null;
                 return (
