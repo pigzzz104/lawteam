@@ -352,7 +352,8 @@ export function ReminderOffsetsEditor({
   };
 
   const isStack = layout === "stack";
-  const controlClass = compact ? "py-1.5" : "";
+  const controlClass = compact ? "lt-input-sm" : "";
+  const selectSize = compact ? "sm" : "md";
   const presetWidth = isStack ? "flex-1 min-w-0" : "w-48 shrink-0";
   const unitWidth = isStack ? "flex-1 min-w-[5.5rem]" : "w-24 shrink-0";
   const timeWidth = compact ? "w-28 shrink-0" : "w-32 shrink-0";
@@ -360,13 +361,13 @@ export function ReminderOffsetsEditor({
   return (
     <div className="space-y-2.5 text-sm">
       {rows.length === 0 ? (
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="text-[var(--md-sys-color-on-surface-variant)]">不提醒</span>
           <button
             type="button"
             disabled={disabled}
             onClick={handleAddRule}
-            className="inline-flex items-center gap-1 font-medium text-[var(--md-sys-color-primary)] hover:underline disabled:opacity-50"
+            className="lt-btn-text-primary lt-btn-sm"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             <span>添加提醒</span>
@@ -376,7 +377,7 @@ export function ReminderOffsetsEditor({
               type="button"
               disabled={disabled}
               onClick={handleAddExact}
-              className="inline-flex items-center gap-1 font-medium text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-primary)] hover:underline disabled:opacity-50"
+              className="lt-btn-text lt-btn-sm"
             >
               <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
               <span>指定时间</span>
@@ -413,7 +414,7 @@ export function ReminderOffsetsEditor({
                       disabled={disabled}
                       aria-label={`删除提醒 ${idx + 1}`}
                       onClick={() => handleRemoveRow(row.uid)}
-                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-error)] disabled:opacity-40"
+                      className="lt-icon-btn lt-icon-btn-danger"
                     >
                       <X className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -435,7 +436,15 @@ export function ReminderOffsetsEditor({
                       <input
                         type="number"
                         min={0}
-                        max={row.unit === "day" ? 365 : row.unit === "week" ? 52 : 43200}
+                        max={
+                          row.unit === "day"
+                            ? 365
+                            : row.unit === "week"
+                              ? 52
+                              : row.unit === "hour"
+                                ? 720
+                                : 43200
+                        }
                         disabled={disabled}
                         value={row.amount}
                         aria-label={`自定义提醒数值 ${idx + 1}`}
@@ -457,7 +466,7 @@ export function ReminderOffsetsEditor({
                           commitCustomRule(row.uid, e.target.value as ReminderRuleUnit)
                         }
                         wrapperClassName={unitWidth}
-                        className={controlClass}
+                        selectSize={selectSize}
                       >
                         {allowSubDay && (
                           <>
@@ -476,7 +485,7 @@ export function ReminderOffsetsEditor({
                       aria-label={`提醒时间 ${idx + 1}`}
                       onChange={(e) => handlePresetChange(row.uid, e.target.value)}
                       wrapperClassName={presetWidth}
-                      className={controlClass}
+                      selectSize={selectSize}
                     >
                       {presets.map((p) => (
                         <option key={p.key} value={p.key}>
@@ -504,7 +513,7 @@ export function ReminderOffsetsEditor({
                     disabled={disabled}
                     aria-label={`删除提醒 ${idx + 1}`}
                     onClick={() => handleRemoveRow(row.uid)}
-                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-error)] disabled:opacity-40"
+                    className="lt-icon-btn lt-icon-btn-danger"
                   >
                     <X className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -514,12 +523,12 @@ export function ReminderOffsetsEditor({
           </div>
 
           {rows.length < MAX_TOTAL_ROWS && (
-            <div className="flex flex-wrap items-center gap-4 pt-0.5 text-xs">
+            <div className="flex flex-wrap items-center gap-2 pt-0.5">
               <button
                 type="button"
                 disabled={disabled}
                 onClick={handleAddRule}
-                className="inline-flex items-center gap-1 font-medium text-[var(--md-sys-color-primary)] hover:underline disabled:opacity-50"
+                className="lt-btn-text-primary lt-btn-sm"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>添加提醒</span>
@@ -529,7 +538,7 @@ export function ReminderOffsetsEditor({
                   type="button"
                   disabled={disabled}
                   onClick={handleAddExact}
-                  className="inline-flex items-center gap-1 font-medium text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-primary)] hover:underline disabled:opacity-50"
+                  className="lt-btn-text lt-btn-sm"
                 >
                   <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>指定时间</span>

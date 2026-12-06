@@ -30,6 +30,8 @@ export function MdRadioGroup<T extends string>({
   className = "",
 }: MdRadioGroupProps<T>) {
   const btnRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const selectedIdx = options.findIndex((o) => o.value === value);
+  const focusableIdx = selectedIdx >= 0 ? selectedIdx : 0;
   const gridClass =
     columns === 3
       ? "grid-cols-1 sm:grid-cols-3"
@@ -38,12 +40,16 @@ export function MdRadioGroup<T extends string>({
         : "grid-cols-1";
 
   const handleKeyDown = (e: KeyboardEvent<HTMLButtonElement>, idx: number) => {
-    if (disabled) return;
+    if (disabled || options.length === 0) return;
     let nextIdx = -1;
     if (e.key === "ArrowRight" || e.key === "ArrowDown") {
       nextIdx = (idx + 1) % options.length;
     } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
       nextIdx = (idx - 1 + options.length) % options.length;
+    } else if (e.key === "Home") {
+      nextIdx = 0;
+    } else if (e.key === "End") {
+      nextIdx = options.length - 1;
     }
     if (nextIdx < 0) return;
     e.preventDefault();
@@ -68,7 +74,7 @@ export function MdRadioGroup<T extends string>({
         const selected = opt.value === value;
         const itemClass =
           variant === "list"
-            ? `flex items-start gap-3 rounded-lg px-2.5 py-2.5 -mx-2.5 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--md-sys-color-primary)] disabled:cursor-not-allowed disabled:opacity-55 ${
+            ? `flex items-start gap-3 rounded-md px-2 py-2.5 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--md-sys-color-primary)] disabled:cursor-not-allowed disabled:opacity-55 ${
                 selected
                   ? "bg-primary-container/25"
                   : "hover:bg-[var(--md-sys-color-surface-container-low)]"
@@ -87,7 +93,7 @@ export function MdRadioGroup<T extends string>({
             type="button"
             role="radio"
             aria-checked={selected}
-            tabIndex={selected ? 0 : -1}
+            tabIndex={disabled ? -1 : idx === focusableIdx ? 0 : -1}
             disabled={disabled}
             onKeyDown={(e) => handleKeyDown(e, idx)}
             onClick={() => onChange(opt.value)}

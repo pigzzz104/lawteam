@@ -16,6 +16,7 @@ interface MdSegmentedButtonProps<T extends string> {
   mode?: "radio" | "tabs";
   showCheckIcon?: boolean;
   fullWidth?: boolean;
+  disabled?: boolean;
   className?: string;
 }
 
@@ -27,12 +28,16 @@ export function MdSegmentedButton<T extends string>({
   mode = "radio",
   showCheckIcon = false,
   fullWidth = false,
+  disabled = false,
   className = "",
 }: MdSegmentedButtonProps<T>) {
   const btnRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const isTabs = mode === "tabs";
+  const activeIdx = options.findIndex((o) => o.value === value);
+  const focusableIdx = activeIdx >= 0 ? activeIdx : 0;
 
   const handleKeyDown = (e: KeyboardEvent<HTMLButtonElement>, idx: number) => {
+    if (disabled || options.length === 0) return;
     let nextIdx = -1;
     if (e.key === "ArrowRight") nextIdx = (idx + 1) % options.length;
     else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + options.length) % options.length;
@@ -52,7 +57,10 @@ export function MdSegmentedButton<T extends string>({
     <div
       role={isTabs ? "tablist" : "radiogroup"}
       aria-label={ariaLabel}
-      className={`lt-segmented ${fullWidth ? "w-full justify-between" : ""} ${className}`}
+      aria-disabled={disabled || undefined}
+      className={`lt-segmented ${fullWidth ? "w-full justify-between" : ""} ${
+        disabled ? "opacity-60" : ""
+      } ${className}`}
     >
       {options.map((opt, idx) => {
         const active = opt.value === value;
@@ -66,10 +74,13 @@ export function MdSegmentedButton<T extends string>({
             role={isTabs ? "tab" : "radio"}
             aria-selected={isTabs ? active : undefined}
             aria-checked={isTabs ? undefined : active}
-            tabIndex={active ? 0 : -1}
+            tabIndex={disabled ? -1 : idx === focusableIdx ? 0 : -1}
+            disabled={disabled}
             onKeyDown={(e) => handleKeyDown(e, idx)}
-            onClick={() => onChange(opt.value)}
-            className={`inline-flex min-h-7 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1 text-[13px] transition-colors ${
+            onClick={() => {
+              if (!disabled) onChange(opt.value);
+            }}
+            className={`inline-flex min-h-7 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1 text-[13px] transition-colors focus-visible:outline-offset-[-2px] disabled:cursor-not-allowed ${
               fullWidth ? "flex-1" : ""
             } ${
               active
@@ -83,7 +94,7 @@ export function MdSegmentedButton<T extends string>({
               <span
                 className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular-nums ${
                   active
-                    ? "bg-white/20 text-[var(--md-sys-color-on-primary)]"
+                    ? "bg-primary-foreground/20 text-[var(--md-sys-color-on-primary)]"
                     : "bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]"
                 }`}
               >

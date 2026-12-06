@@ -438,16 +438,18 @@ export function AdminAIConfigPanel() {
                   )}
                 </MdSelect>
               </div>
-              <div className="flex sm:justify-end">
-                <button
-                  type="button"
-                  onClick={addProvider}
-                  className="lt-btn-accent"
-                >
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  <span>添加模型服务商</span>
-                </button>
-              </div>
+              {providers.length > 0 && (
+                <div className="flex sm:justify-end">
+                  <button
+                    type="button"
+                    onClick={addProvider}
+                    className="lt-btn-accent"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    <span>添加模型服务商</span>
+                  </button>
+                </div>
+              )}
             </div>
           </>
         )}
@@ -460,7 +462,7 @@ export function AdminAIConfigPanel() {
             <p className="text-sm text-[var(--md-sys-color-on-surface-variant)]">
               尚未配置模型服务商，添加后即可选用模型并测试连接。
             </p>
-            <button type="button" onClick={addProvider} className="lt-btn-secondary">
+            <button type="button" onClick={addProvider} className="lt-btn-accent">
               <Plus className="h-4 w-4" aria-hidden="true" />
               <span>添加首个服务商</span>
             </button>
@@ -476,12 +478,13 @@ export function AdminAIConfigPanel() {
                 key={provider.id}
                 className="lt-card p-5 sm:p-6 space-y-4"
               >
+                <h3 className="sr-only">{provider.label || "模型服务商"}</h3>
                 {/* Provider header */}
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 items-end">
                   <div className="sm:col-span-4">
                     <label
                       htmlFor={`ai-provider-label-${providerIdx}`}
-                      className="mb-1 block text-xs font-semibold"
+                      className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]"
                     >
                       服务商名称
                     </label>
@@ -503,7 +506,7 @@ export function AdminAIConfigPanel() {
                   <div className="sm:col-span-5">
                     <label
                       htmlFor={`ai-provider-proto-${providerIdx}`}
-                      className="mb-1 block text-xs font-semibold"
+                      className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]"
                     >
                       接口协议
                     </label>
@@ -529,7 +532,7 @@ export function AdminAIConfigPanel() {
                     <button
                       type="button"
                       onClick={() => setDeleteTargetId(provider.id)}
-                      className="lt-btn-text min-h-9 px-3 text-xs text-[var(--md-sys-color-error)]"
+                      className="lt-btn-text-danger lt-btn-sm"
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>移除服务商</span>
@@ -542,7 +545,7 @@ export function AdminAIConfigPanel() {
                   <div>
                     <label
                       htmlFor={`ai-provider-url-${providerIdx}`}
-                      className="mb-1 block text-xs font-semibold"
+                      className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]"
                     >
                       接口地址
                     </label>
@@ -565,7 +568,7 @@ export function AdminAIConfigPanel() {
                     <div className="mb-1 flex items-center justify-between gap-2">
                       <label
                         htmlFor={`ai-provider-key-${providerIdx}`}
-                        className="block text-xs font-semibold"
+                        className="block text-xs font-semibold text-[var(--md-sys-color-on-surface)]"
                       >
                         API Key
                       </label>
@@ -623,7 +626,7 @@ export function AdminAIConfigPanel() {
                     type="button"
                     disabled={fetchingProviderId === provider.id}
                     onClick={() => void handleFetchModels(provider)}
-                    className="lt-btn-secondary min-h-8 px-3 text-xs"
+                    className="lt-btn-secondary lt-btn-sm"
                   >
                     {fetchingProviderId === provider.id ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -637,7 +640,7 @@ export function AdminAIConfigPanel() {
                     type="button"
                     disabled={testingProviderId === provider.id}
                     onClick={() => void handleTestProvider(provider)}
-                    className="lt-btn-secondary min-h-8 px-3 text-xs"
+                    className="lt-btn-secondary lt-btn-sm"
                   >
                     {testingProviderId === provider.id ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -660,7 +663,7 @@ export function AdminAIConfigPanel() {
                       ) : (
                         <XCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       )}
-                      <span>
+                      <span className="tabular-nums">
                         {testRes.message}
                         {typeof testRes.latencyMs === "number"
                           ? ` ${testRes.latencyMs}ms`
@@ -674,7 +677,7 @@ export function AdminAIConfigPanel() {
                 {fetched && fetched.length > 0 && (
                   <div className="space-y-2 pt-1">
                     <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-semibold text-[var(--md-sys-color-on-surface)]">
+                      <span className="font-semibold text-[var(--md-sys-color-on-surface)] tabular-nums">
                         发现 {fetched.length} 个模型，点击加入可用清单
                       </span>
                       <button
@@ -686,7 +689,7 @@ export function AdminAIConfigPanel() {
                             return next;
                           })
                         }
-                        className="lt-btn-text min-h-7 px-2 text-xs"
+                        className="lt-btn-text lt-btn-xs"
                       >
                         收起
                       </button>
@@ -716,13 +719,13 @@ export function AdminAIConfigPanel() {
                 {/* Configured models directly on white card */}
                 <div className="space-y-2.5 pt-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+                    <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] tabular-nums">
                       可用模型（{provider.models.length}）
                     </span>
                     <button
                       type="button"
                       onClick={() => addModelRow(provider.id)}
-                      className="lt-btn-text min-h-8 px-2.5 text-xs text-[var(--md-sys-color-primary)]"
+                      className="lt-btn-text-primary lt-btn-sm"
                     >
                       <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>手动添加模型</span>
@@ -743,7 +746,7 @@ export function AdminAIConfigPanel() {
                           <div className="sm:col-span-4">
                             <input
                               type="text"
-                              aria-label="模型名称"
+                              aria-label="模型标识"
                               value={model.id}
                               onChange={(e) =>
                                 updateModelRow(provider.id, mIdx, {
@@ -755,7 +758,7 @@ export function AdminAIConfigPanel() {
                                 })
                               }
                               placeholder="模型标识，如 claude-sonnet-4"
-                              className="lt-input py-1.5 text-xs"
+                              className="lt-input lt-input-sm"
                             />
                           </div>
                           <div className="sm:col-span-3">
@@ -769,10 +772,10 @@ export function AdminAIConfigPanel() {
                                 })
                               }
                               placeholder="显示名称"
-                              className="lt-input py-1.5 text-xs"
+                              className="lt-input lt-input-sm"
                             />
                           </div>
-                          <div className="sm:col-span-2 flex items-center gap-2">
+                          <div className="sm:col-span-2">
                             <MdSwitch
                               checked={model.supports_thinking}
                               onChange={(checked) =>
@@ -780,13 +783,11 @@ export function AdminAIConfigPanel() {
                                   supports_thinking: checked,
                                 })
                               }
-                              ariaLabel="支持思考"
+                              label="思考"
+                              className="gap-2"
                             />
-                            <span className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                              思考
-                            </span>
                           </div>
-                          <div className="sm:col-span-2 flex items-center gap-2">
+                          <div className="sm:col-span-2">
                             <MdSwitch
                               checked={model.supports_vision}
                               onChange={(checked) =>
@@ -794,18 +795,16 @@ export function AdminAIConfigPanel() {
                                   supports_vision: checked,
                                 })
                               }
-                              ariaLabel="支持识图"
+                              label="识图"
+                              className="gap-2"
                             />
-                            <span className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                              识图
-                            </span>
                           </div>
                           <div className="sm:col-span-1 flex justify-end">
                             <button
                               type="button"
                               aria-label="删除模型"
                               onClick={() => removeModelRow(provider.id, mIdx)}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-error)]"
+                              className="lt-icon-btn lt-icon-btn-danger"
                             >
                               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>

@@ -39,7 +39,7 @@ export function LoginPage() {
       if (err instanceof ApiError) {
         setErrorMsg(err.detail);
       } else {
-        setErrorMsg("无法连接后端服务，请稍后重试");
+        setErrorMsg("无法连接服务，请稍后重试");
       }
     } finally {
       setSubmitting(false);
@@ -68,7 +68,10 @@ export function LoginPage() {
             <BrandMark size="lg" showWordmark />
           </h1>
           {healthQuery.isError && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--md-sys-color-error-container)] px-2.5 py-1 text-xs font-semibold text-[var(--md-sys-color-on-error-container)]">
+            <span
+              role="status"
+              className="inline-flex items-center gap-1 rounded-full bg-[var(--md-sys-color-error-container)] px-2.5 py-1 text-xs font-semibold text-[var(--md-sys-color-on-error-container)]"
+            >
               <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
               <span>服务离线</span>
             </span>
@@ -127,9 +130,13 @@ export function LoginPage() {
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-pressed={showPassword}
                 aria-label={showPassword ? "隐藏密码" : "显示密码"}
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-on-surface)]"
+                className="lt-icon-btn absolute right-1.5 top-1/2 -translate-y-1/2"
               >
-                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                {showPassword ? (
+                  <EyeOff className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Eye className="h-4 w-4" aria-hidden="true" />
+                )}
               </button>
             </div>
           </div>
@@ -150,19 +157,19 @@ export function LoginPage() {
         </form>
 
         {healthQuery.data?.env === "development" && (
-          <details className="group border-t border-border/75 pt-4">
-            <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]">
+          <details className="lt-disclosure">
+            <summary>
               <span>快速体验账号</span>
-              <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
+              <ChevronDown className="lt-disclosure-chevron h-4 w-4" aria-hidden="true" />
             </summary>
-            <div className="mt-3 grid grid-cols-1 gap-2">
+            <div className="grid grid-cols-1 gap-2 pt-1">
               {DEMO_ACCOUNTS.map((acc) => (
                 <button
                   key={acc.username}
                   type="button"
                   disabled={submitting}
                   onClick={() => quickLogin(acc.username)}
-                  className="flex items-center justify-between rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] px-3.5 py-2.5 text-left text-xs transition-colors hover:border-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]"
+                  className="flex items-center justify-between rounded-md border border-border/70 bg-transparent px-3.5 py-2.5 text-left text-xs transition-colors hover:border-primary/40 hover:bg-surface-low"
                 >
                   <span className="font-semibold text-[var(--md-sys-color-on-surface)]">{acc.label}</span>
                   <span className="text-[var(--md-sys-color-on-surface-variant)]">{acc.username}</span>

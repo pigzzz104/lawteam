@@ -111,9 +111,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return (
     <AuthContext.Provider value={{ user, token, loading, sessionError, login, logout, refreshUser }}>
       {showBootstrapRetry ? (
-        <div className="min-h-screen flex items-center justify-center bg-[var(--md-sys-color-surface)] px-4">
+        <div className="min-h-dvh flex items-center justify-center bg-[var(--md-sys-color-surface)] px-4">
           <div className="lt-card w-full max-w-md p-6 space-y-4 text-center">
-            <h1 className="text-lg font-bold text-[var(--md-sys-color-on-surface)]">
+            <h1 className="text-lg font-semibold text-[var(--md-sys-color-on-surface)]">
               暂时无法连接律所工作台
             </h1>
             <p className="text-sm text-[var(--md-sys-color-on-surface-variant)]">

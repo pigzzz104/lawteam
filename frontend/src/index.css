@@ -27,10 +27,13 @@
 
     --md-sys-color-tertiary: #0f6254;
     --md-sys-color-tertiary-rgb: 15 98 84;
+    --md-sys-color-on-tertiary: #ffffff;
+    --md-sys-color-on-tertiary-rgb: 255 255 255;
     --md-sys-color-tertiary-container: #d8efe9;
     --md-sys-color-tertiary-container-rgb: 216 239 233;
     --md-sys-color-on-tertiary-container: #062f28;
     --md-sys-color-on-tertiary-container-rgb: 6 47 40;
+    --md-sys-color-tertiary-outline: color-mix(in oklab, var(--md-sys-color-tertiary) 28%, var(--md-sys-color-surface-container-lowest));
 
     --md-sys-color-error: #b42318;
     --md-sys-color-error-rgb: 180 35 24;
@@ -40,6 +43,7 @@
     --md-sys-color-error-container-rgb: 253 236 235;
     --md-sys-color-on-error-container: #5c140e;
     --md-sys-color-on-error-container-rgb: 92 20 14;
+    --md-sys-color-error-outline: color-mix(in oklab, var(--md-sys-color-error) 28%, var(--md-sys-color-surface-container-lowest));
 
     --md-sys-color-warning-container: #fef3dc;
     --md-sys-color-warning-container-rgb: 254 243 220;
@@ -187,12 +191,6 @@
       0 4px 12px -2px rgb(15 23 42 / 0.035);
   }
 
-  .lt-surface-tonal {
-    border-radius: var(--md-sys-shape-corner-md);
-    border: 1px solid rgb(15 23 42 / 0.06);
-    background-color: var(--md-sys-color-surface-container-low);
-  }
-
   .lt-btn-primary {
     @apply inline-flex min-h-9 items-center justify-center gap-1.5 px-4 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-55;
     border-radius: var(--md-sys-shape-corner-full);
@@ -200,7 +198,7 @@
     background-color: var(--md-sys-color-primary);
     color: var(--md-sys-color-on-primary);
     box-shadow:
-      0 1px 2px rgb(24 61 122 / 0.24),
+      0 1px 2px rgb(var(--md-sys-color-primary-rgb) / 0.24),
       inset 0 1px 0 rgb(255 255 255 / 0.14);
     transition:
       background-color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard),
@@ -208,16 +206,16 @@
   }
 
   .lt-btn-primary:hover:not(:disabled) {
-    background-color: #122f60;
+    background-color: color-mix(in oklab, var(--md-sys-color-primary) 82%, black);
     box-shadow:
-      0 2px 6px rgb(24 61 122 / 0.3),
+      0 2px 6px rgb(var(--md-sys-color-primary-rgb) / 0.3),
       inset 0 1px 0 rgb(255 255 255 / 0.16);
   }
 
   .lt-btn-accent {
     @apply inline-flex min-h-9 items-center justify-center gap-1.5 px-4 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-55;
     border-radius: var(--md-sys-shape-corner-full);
-    border: 1px solid rgb(24 61 122 / 0.14);
+    border: 1px solid rgb(var(--md-sys-color-primary-rgb) / 0.14);
     background-color: var(--md-sys-color-primary-container);
     color: var(--md-sys-color-on-primary-container);
     transition:
@@ -226,8 +224,8 @@
   }
 
   .lt-btn-accent:hover:not(:disabled) {
-    background-color: #cdddf8;
-    border-color: rgb(24 61 122 / 0.24);
+    background-color: color-mix(in oklab, var(--md-sys-color-primary-container) 90%, var(--md-sys-color-primary));
+    border-color: rgb(var(--md-sys-color-primary-rgb) / 0.24);
   }
 
   .lt-btn-secondary {
@@ -243,7 +241,7 @@
   }
 
   .lt-btn-secondary:hover:not(:disabled) {
-    border-color: #bfc8d6;
+    border-color: color-mix(in oklab, var(--md-sys-color-outline) 45%, var(--md-sys-color-outline-variant));
     background-color: var(--md-sys-color-surface-container-low);
   }
 
@@ -266,14 +264,88 @@
   .lt-btn-danger {
     @apply inline-flex min-h-9 items-center justify-center gap-1.5 px-4 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-55;
     border-radius: var(--md-sys-shape-corner-full);
-    border: 1px solid #f0b9b4;
+    border: 1px solid var(--md-sys-color-error-outline);
     background-color: var(--md-sys-color-error-container);
     color: var(--md-sys-color-on-error-container);
     transition: background-color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard);
   }
 
   .lt-btn-danger:hover:not(:disabled) {
-    background-color: #fbd9d6;
+    background-color: color-mix(in oklab, var(--md-sys-color-error-container) 88%, var(--md-sys-color-error));
+  }
+
+  .lt-btn-danger-solid {
+    @apply inline-flex min-h-9 items-center justify-center gap-1.5 px-4 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-55;
+    border-radius: var(--md-sys-shape-corner-full);
+    border: 1px solid transparent;
+    background-color: var(--md-sys-color-error);
+    color: var(--md-sys-color-on-error);
+    box-shadow:
+      0 1px 2px rgb(var(--md-sys-color-error-rgb) / 0.24),
+      inset 0 1px 0 rgb(255 255 255 / 0.14);
+    transition:
+      background-color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard),
+      box-shadow var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard);
+  }
+
+  .lt-btn-danger-solid:hover:not(:disabled) {
+    background-color: color-mix(in oklab, var(--md-sys-color-error) 86%, black);
+    box-shadow:
+      0 2px 6px rgb(var(--md-sys-color-error-rgb) / 0.3),
+      inset 0 1px 0 rgb(255 255 255 / 0.16);
+  }
+
+  .lt-btn-text-primary {
+    @apply inline-flex min-h-9 items-center justify-center gap-1.5 px-3 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-55;
+    border-radius: var(--md-sys-shape-corner-full);
+    border: 1px solid transparent;
+    background-color: transparent;
+    color: var(--md-sys-color-primary);
+    transition:
+      background-color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard),
+      color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard);
+  }
+
+  .lt-btn-text-primary:hover:not(:disabled) {
+    background-color: color-mix(in oklab, var(--md-sys-color-primary-container) 55%, transparent);
+    color: var(--md-sys-color-primary);
+  }
+
+  .lt-btn-text-danger {
+    @apply inline-flex min-h-9 items-center justify-center gap-1.5 px-3 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-55;
+    border-radius: var(--md-sys-shape-corner-full);
+    border: 1px solid transparent;
+    background-color: transparent;
+    color: var(--md-sys-color-error);
+    transition:
+      background-color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard),
+      color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard);
+  }
+
+  .lt-btn-text-danger:hover:not(:disabled) {
+    background-color: var(--md-sys-color-error-container);
+    color: var(--md-sys-color-on-error-container);
+  }
+
+  .lt-btn-sm {
+    @apply min-h-8 px-3 py-1 text-xs;
+  }
+
+  .lt-btn-xs {
+    @apply min-h-7 px-2.5 py-0.5 text-xs;
+  }
+
+  .lt-icon-btn {
+    @apply inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-on-surface)] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .lt-icon-btn-md {
+    @apply h-9 w-9;
+  }
+
+  .lt-icon-btn-danger:hover:not(:disabled) {
+    background-color: var(--md-sys-color-error-container);
+    color: var(--md-sys-color-on-error-container);
   }
 
   .lt-input {
@@ -292,12 +364,36 @@
   }
 
   .lt-input:hover:not(:disabled):not(:focus) {
-    border-color: #b7c1d1;
+    border-color: color-mix(in oklab, var(--md-sys-color-outline) 50%, var(--md-sys-color-outline-variant));
   }
 
   .lt-input:focus {
     border-color: var(--md-sys-color-primary);
-    box-shadow: 0 0 0 3px rgb(24 61 122 / 0.12);
+    box-shadow: 0 0 0 3px rgb(var(--md-sys-color-primary-rgb) / 0.12);
+  }
+
+  .lt-input-sm {
+    @apply px-3 py-1.5 text-xs;
+  }
+
+  .lt-badge {
+    @apply inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium;
+  }
+
+  .lt-list {
+    @apply divide-y divide-border/60;
+  }
+
+  .lt-section-divider {
+    @apply border-t border-border/60 pt-4;
+  }
+
+  .lt-skip-link {
+    @apply sr-only;
+  }
+
+  .lt-skip-link:focus-visible {
+    @apply not-sr-only fixed top-2 left-2 z-50 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-lg;
   }
 
   .lt-segmented {
@@ -335,7 +431,7 @@
   }
 
   .lt-chip:hover {
-    border-color: #b9c3d4;
+    border-color: color-mix(in oklab, var(--md-sys-color-outline) 50%, var(--md-sys-color-outline-variant));
     background-color: var(--md-sys-color-surface-container-low);
     color: var(--md-sys-color-on-surface);
   }
@@ -345,20 +441,20 @@
     background-color: var(--md-sys-color-primary);
     color: var(--md-sys-color-on-primary);
     font-weight: 600;
-    box-shadow: 0 1px 2px rgb(24 61 122 / 0.22);
+    box-shadow: 0 1px 2px rgb(var(--md-sys-color-primary-rgb) / 0.22);
   }
 
   .lt-chip-active:hover {
-    border-color: #122f60;
-    background-color: #122f60;
+    border-color: color-mix(in oklab, var(--md-sys-color-primary) 82%, black);
+    background-color: color-mix(in oklab, var(--md-sys-color-primary) 82%, black);
     color: var(--md-sys-color-on-primary);
   }
 
   .lt-alert-success {
     border-radius: var(--md-sys-shape-corner-md);
-    border: 1px solid #a7dfca;
-    background-color: #e4f6ee;
-    color: #0b4a36;
+    border: 1px solid var(--md-sys-color-tertiary-outline);
+    background-color: var(--md-sys-color-tertiary-container);
+    color: var(--md-sys-color-on-tertiary-container);
     @apply px-4 py-3 text-sm font-medium;
   }
 
@@ -372,7 +468,7 @@
 
   .lt-alert-error {
     border-radius: var(--md-sys-shape-corner-md);
-    border: 1px solid #f2b8b5;
+    border: 1px solid var(--md-sys-color-error-outline);
     background-color: var(--md-sys-color-error-container);
     color: var(--md-sys-color-on-error-container);
     @apply px-4 py-3 text-sm font-medium;
@@ -416,6 +512,12 @@
   .lt-btn-secondary,
   .lt-btn-text,
   .lt-btn-danger,
+  .lt-btn-danger-solid,
+  .lt-btn-text-primary,
+  .lt-btn-text-danger,
+  .lt-icon-btn,
+  .lt-disclosure > summary,
+  .lt-disclosure-chevron,
   .lt-chip,
   .lt-input {
     transition-duration: 0.01ms !important;
@@ -660,8 +762,8 @@ dialog.lt-drawer:is([open]):where(:not([data-closing])) .lt-drawer-sheet {
 
 /* FullCalendar MD3 workbench overrides */
 .fc {
-  --fc-border-color: #e6eaf0;
-  --fc-today-bg-color: #f4f7fd;
+  --fc-border-color: color-mix(in oklab, var(--md-sys-color-outline-variant) 85%, var(--md-sys-color-surface-container-lowest));
+  --fc-today-bg-color: color-mix(in oklab, var(--md-sys-color-primary-container) 34%, var(--md-sys-color-surface-container-lowest));
   --fc-button-bg-color: transparent;
   --fc-button-text-color: var(--md-sys-color-on-surface-variant);
   --fc-button-border-color: transparent;
@@ -763,7 +865,7 @@ dialog.lt-drawer:is([open]):where(:not([data-closing])) .lt-drawer-sheet {
 }
 
 .fc .fc-today-button:hover:not(:disabled) {
-  border-color: #b9c3d4 !important;
+  border-color: color-mix(in oklab, var(--md-sys-color-outline) 50%, var(--md-sys-color-outline-variant)) !important;
   background-color: var(--md-sys-color-surface-container-low);
 }
 
@@ -776,7 +878,7 @@ dialog.lt-drawer:is([open]):where(:not([data-closing])) .lt-drawer-sheet {
   background-color: var(--md-sys-color-primary) !important;
   color: var(--md-sys-color-on-primary) !important;
   font-weight: 600;
-  box-shadow: 0 1px 2px rgb(24 61 122 / 0.24) !important;
+  box-shadow: 0 1px 2px rgb(var(--md-sys-color-primary-rgb) / 0.24) !important;
 }
 
 .fc .fc-daygrid-event-harness {
@@ -813,7 +915,7 @@ dialog.lt-drawer:is([open]):where(:not([data-closing])) .lt-drawer-sheet {
 }
 
 .fc .fc-daygrid-day:hover {
-  background-color: rgb(24 61 122 / 0.02);
+  background-color: rgb(var(--md-sys-color-primary-rgb) / 0.02);
 }
 
 .fc .fc-daygrid-event:focus::after,
@@ -825,13 +927,13 @@ dialog.lt-drawer:is([open]):where(:not([data-closing])) .lt-drawer-sheet {
 .fc .fc-timegrid-event.fc-event-selected {
   box-shadow:
     0 0 0 2px var(--md-sys-color-primary),
-    0 2px 8px rgb(24 61 122 / 0.16) !important;
+    0 2px 8px rgb(var(--md-sys-color-primary-rgb) / 0.16) !important;
   z-index: 4 !important;
 }
 
 .fc .fc-daygrid-event.fc-event-deadline-urgent,
 .fc .fc-timegrid-event.fc-event-deadline-urgent {
-  box-shadow: inset 0 0 0 1px rgb(180 35 24 / 0.24);
+  box-shadow: inset 0 0 0 1px rgb(var(--md-sys-color-error-rgb) / 0.24);
 }
 
 .fc-event-tentative {
@@ -944,9 +1046,12 @@ dialog.lt-drawer:is([open]):where(:not([data-closing])) .lt-drawer-sheet {
 
 @media (forced-colors: active) {
   .lt-card,
-  .lt-surface-tonal,
   dialog.lt-modal,
   .lt-drawer-sheet {
     border: 1px solid CanvasText;
+  }
+
+  .lt-input:focus {
+    outline: 2px solid Highlight;
   }
 }

@@ -80,8 +80,31 @@ const VALUE_LABELS: Record<string, string> = {
   confirm_before_sign: "签收前人工确认",
   auto_non_judgment: "仅程序性文书自动签收",
   auto_all: "全部自动取回",
+  auto_archive: "自动归档",
+  require_confirm: "人工确认",
   manual: "人工确认",
   auto: "自动处理",
+  hearing: "开庭",
+  meeting: "会见/约谈",
+  deadline: "法定期限",
+  reminder: "办案提醒",
+  personal: "私人日程",
+  filing: "立案/提交",
+  other: "其他",
+  electronic: "电子送达",
+  mail: "邮寄送达",
+  direct: "直接送达",
+  announcement: "公告送达",
+  high: "高风险",
+  medium: "中风险",
+  low: "常规",
+  pending: "待处理",
+  confirmed: "已确认",
+  ignored: "已忽略",
+  detained: "羁押中",
+  bail: "取保候审",
+  residential_surveillance: "监视居住",
+  not_detained: "未羁押",
 };
 
 function formatDisplayValue(val: unknown): string {
@@ -130,8 +153,8 @@ function extractProposalDetails(proposal: AgentProposalRead): {
       );
       changes.push({
         label: item.label || "变更项",
-        oldVal: hasOld ? oldTrimmed : undefined,
-        newVal: newTrimmed || "空",
+        oldVal: hasOld ? (VALUE_LABELS[oldTrimmed] ?? oldTrimmed) : undefined,
+        newVal: (newTrimmed ? (VALUE_LABELS[newTrimmed] ?? newTrimmed) : "") || "空",
         hasOld,
       });
     }
@@ -200,6 +223,9 @@ export function ProposalCard({
   busy = false,
 }: ProposalCardProps) {
   const isDestructive = proposal.risk_level === "destructive";
+  const isDeleteCase =
+    proposal.action_type === "delete_case" ||
+    proposal.action_type === "propose_delete_case";
   const isExpired = proposal.status === "expired" || Boolean(proposal.is_expired);
   const isPending = proposal.status === "pending" && !isExpired;
   const { changes, stats, notes } = extractProposalDetails(proposal);
@@ -218,7 +244,7 @@ export function ProposalCard({
 
   return (
     <div
-      className={`w-full overflow-hidden rounded-[20px] border bg-[var(--md-sys-color-surface-container-lowest)] shadow-[0_1px_3px_rgb(15_23_42/0.03)] ${
+      className={`w-full overflow-hidden rounded-lg border bg-[var(--md-sys-color-surface-container-lowest)] shadow-[0_1px_3px_rgb(15_23_42/0.03)] ${
         isDestructive
           ? "border-error/40"
           : "border-border/60"
@@ -227,7 +253,11 @@ export function ProposalCard({
       {isDestructive && (
         <div className="flex items-center gap-2 border-b border-error/25 bg-[var(--md-sys-color-error-container)] px-4 py-2 text-xs font-semibold text-[var(--md-sys-color-on-error-container)]">
           <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>将永久删除案件及关联卷宗，无法恢复</span>
+          <span>
+            {isDeleteCase
+              ? "将永久删除案件及关联卷宗，无法恢复"
+              : "此操作不可恢复，请核对后确认"}
+          </span>
         </div>
       )}
 
@@ -235,9 +265,9 @@ export function ProposalCard({
         {/* Header */}
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h4 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+            <h3 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
               {proposal.title}
-            </h4>
+            </h3>
             {showSummary && (
               <p className="mt-1 text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
                 {summaryTrimmed}
@@ -252,7 +282,7 @@ export function ProposalCard({
                 : proposal.status === "cancelled"
                   ? "text-[var(--md-sys-color-on-surface-variant)]"
                   : isExpired
-                    ? "text-[#9a5b13]"
+                    ? "text-[var(--md-sys-color-on-warning-container)]"
                     : isDestructive
                       ? "text-[var(--md-sys-color-error)]"
                       : "text-[var(--md-sys-color-primary)]"
@@ -316,7 +346,7 @@ export function ProposalCard({
                 <dt className="shrink-0 text-[var(--md-sys-color-on-surface-variant)]">
                   {row.label}
                 </dt>
-                <dd className="min-w-0 text-right">
+                <dd className="min-w-0 text-right tabular-nums">
                   {row.hasOld ? (
                     <span className="inline-flex flex-wrap items-center justify-end gap-1.5 text-[var(--md-sys-color-on-surface)]">
                       <span className="line-through opacity-60">{row.oldVal}</span>
@@ -342,7 +372,7 @@ export function ProposalCard({
                 <dt className="shrink-0 text-[var(--md-sys-color-on-surface-variant)]">
                   {n.label}
                 </dt>
-                <dd className="min-w-0 text-right font-medium text-[var(--md-sys-color-on-surface)]">
+                <dd className="min-w-0 text-right font-medium text-[var(--md-sys-color-on-surface)] tabular-nums">
                   {n.value}
                 </dd>
               </div>
@@ -374,7 +404,7 @@ export function ProposalCard({
               type="button"
               disabled={busy}
               onClick={() => onCancel(proposal.id)}
-              className="lt-btn-text min-h-8 px-3 text-xs"
+              className="lt-btn-text lt-btn-sm"
             >
               取消
             </button>
@@ -384,8 +414,8 @@ export function ProposalCard({
               onClick={() => onConfirm(proposal.id)}
               className={
                 isDestructive
-                  ? "inline-flex min-h-8 items-center justify-center gap-1.5 rounded-full bg-[var(--md-sys-color-error)] px-4 py-1 text-xs font-semibold text-[var(--md-sys-color-on-error)] shadow-sm transition-colors hover:bg-[#911c12] disabled:cursor-not-allowed disabled:opacity-55"
-                  : "lt-btn-primary min-h-8 px-4 py-1 text-xs"
+                  ? "lt-btn-danger-solid lt-btn-sm"
+                  : "lt-btn-primary lt-btn-sm"
               }
             >
               {busy

@@ -90,7 +90,7 @@ export function BrandMark({
       {showWordmark && (
         <span className={`inline-flex items-baseline gap-1 truncate tracking-[-0.025em] ${wordmarkSize}`}>
           <span className="font-semibold text-[var(--md-sys-color-on-surface)]">LawTeam</span>
-          <span className="rounded bg-[var(--md-sys-color-primary-container)] px-1.5 py-0.5 text-[10px] font-bold leading-none tracking-[0.04em] text-[var(--md-sys-color-primary)]">
+          <span className="rounded-xs bg-[var(--md-sys-color-primary-container)] px-1.5 py-0.5 text-[10px] font-bold leading-none tracking-[0.04em] text-[var(--md-sys-color-primary)]">
             OS
           </span>
         </span>

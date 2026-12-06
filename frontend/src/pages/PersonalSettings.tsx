@@ -508,6 +508,7 @@ export function PersonalSettings() {
       {/* Tab 1: 通知与签收策略（3 张平级单层白卡，零套盒） */}
       {activeTab === "channel" && (
         <form
+          role="tabpanel"
           onSubmit={(e: FormEvent) => {
             e.preventDefault();
             saveProfileMut.mutate();
@@ -620,10 +621,11 @@ export function PersonalSettings() {
                 </label>
                 <input
                   id="settings-phone-last4"
+                  inputMode="numeric"
                   maxLength={4}
                   value={phoneLast4}
                   onChange={(e) => setPhoneLast4(e.target.value.replace(/\D/g, ""))}
-                  className="lt-input"
+                  className="lt-input tabular-nums"
                 />
               </div>
 
@@ -639,7 +641,7 @@ export function PersonalSettings() {
                   maxLength={4}
                   value={idCardLast4}
                   onChange={(e) => setIdCardLast4(e.target.value.trim().toUpperCase())}
-                  className="lt-input"
+                  className="lt-input tabular-nums"
                 />
               </div>
 
@@ -684,7 +686,7 @@ export function PersonalSettings() {
 
       {/* Tab 2: 提醒规则与格式（3 张平级单层白卡，零套盒） */}
       {activeTab === "offsets" && (
-        <div className="space-y-4">
+        <div role="tabpanel" className="space-y-4">
           <section className="lt-card p-5 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
@@ -790,7 +792,7 @@ export function PersonalSettings() {
                           daily_digest_time: e.target.value || "08:30",
                         }))
                       }
-                      className="lt-input !w-24 !py-1 !text-xs"
+                      className="lt-input !w-32 !py-1 !text-xs tabular-nums"
                     />
                   )}
                   <MdSwitch
@@ -935,7 +937,7 @@ export function PersonalSettings() {
                         updateFormatField("custom_title_template", DEFAULT_CUSTOM_TITLE_TEMPLATE);
                         updateFormatField("custom_body_template", DEFAULT_CUSTOM_BODY_TEMPLATE);
                       }}
-                      className="text-xs font-medium text-[var(--md-sys-color-primary)] hover:underline"
+                      className="lt-btn-text-primary lt-btn-sm"
                     >
                       恢复默认
                     </button>
@@ -961,7 +963,7 @@ export function PersonalSettings() {
                         key={item.token}
                         type="button"
                         onClick={() => insertTemplateToken(item.token)}
-                        className="rounded-full px-2.5 py-0.5 text-xs font-medium text-[var(--md-sys-color-primary)] transition-colors hover:bg-primary-container/60"
+                        className="lt-chip min-h-7 py-0.5"
                       >
                         +{item.label}
                       </button>
@@ -998,7 +1000,7 @@ export function PersonalSettings() {
 
       {/* Tab 3: 手机短信转发（3 张平级单层白卡，零套盒） */}
       {activeTab === "sms" && (
-        <div className="space-y-4">
+        <div role="tabpanel" className="space-y-4">
           <section className="lt-card p-5 sm:p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
@@ -1006,7 +1008,7 @@ export function PersonalSettings() {
                   <Smartphone className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
-                  专属接收地址与过滤正则
+                  专属接收地址与筛选规则
                 </h2>
               </div>
 
@@ -1043,7 +1045,7 @@ export function PersonalSettings() {
               <h3 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                 专属短信接收地址
               </h3>
-              <code className="block break-all rounded-lg bg-[var(--md-sys-color-surface-container-low)] px-3.5 py-2.5 text-xs font-mono text-[var(--md-sys-color-on-surface)]">
+              <code className="block break-all rounded-md bg-[var(--md-sys-color-surface-container-low)] px-3.5 py-2.5 text-xs font-mono text-[var(--md-sys-color-on-surface)]">
                 {webhookUrl}
               </code>
             </div>
@@ -1051,24 +1053,24 @@ export function PersonalSettings() {
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
-                  本地过滤正则
+                  本地筛选规则
                 </h3>
                 <button
                   type="button"
                   disabled={!smsFilterRegex}
                   onClick={() => copyText("filterRegex", smsFilterRegex)}
-                  className="lt-btn-text min-h-7 px-2 text-xs font-semibold text-[var(--md-sys-color-primary)]"
+                  className="lt-btn-text-primary lt-btn-xs font-semibold"
                 >
-                  {copiedKey === "filterRegex" ? "已复制" : "复制正则"}
+                  {copiedKey === "filterRegex" ? "已复制" : "复制筛选规则"}
                 </button>
               </div>
-              <code className="block break-all rounded-lg bg-[var(--md-sys-color-surface-container-low)] px-3.5 py-2.5 text-xs font-mono text-[var(--md-sys-color-on-surface-variant)]">
+              <code className="block break-all rounded-md bg-[var(--md-sys-color-surface-container-low)] px-3.5 py-2.5 text-xs font-mono text-[var(--md-sys-color-on-surface-variant)]">
                 {smsFilterRegex}
               </code>
             </div>
           </section>
 
-          <section className="lt-card p-5 sm:p-6">
+          <section aria-label="高级安全设置" className="lt-card p-5 sm:p-6">
             <details className="group">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-[var(--md-sys-color-on-surface)] [&::-webkit-details-marker]:hidden">
                 <span className="inline-flex items-center gap-2">
@@ -1088,36 +1090,45 @@ export function PersonalSettings() {
               </summary>
               <div className="mt-3.5 space-y-2.5 pl-6">
                 <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                  启用后需在转发请求标头附带 <code className="font-mono text-[var(--md-sys-color-on-surface)]">X-Webhook-Secret</code>（兼容 HMAC 签名）。
+                  启用后需在转发请求标头附带 <code className="font-mono text-[var(--md-sys-color-on-surface)]">X-Webhook-Secret</code>。
                 </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    type="password"
-                    value={hmacSecret}
-                    onChange={(e) => setHmacSecret(e.target.value)}
-                    placeholder="至少 6 位密钥"
-                    aria-label="转发签名验证密钥"
-                    className="lt-input max-w-sm"
-                  />
-                  <button
-                    type="button"
-                    disabled={!hmacSecret.trim() || saveSecretMut.isPending}
-                    onClick={() => saveSecretMut.mutate(hmacSecret.trim())}
-                    className="lt-btn-primary"
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="settings-sms-webhook-secret"
+                    className="block text-xs font-semibold text-[var(--md-sys-color-on-surface)]"
                   >
-                    保存密钥
-                  </button>
-                  {user?.has_sms_webhook_secret && (
+                    签名密钥
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      id="settings-sms-webhook-secret"
+                      type="password"
+                      autoComplete="new-password"
+                      value={hmacSecret}
+                      onChange={(e) => setHmacSecret(e.target.value)}
+                      placeholder="至少 6 位密钥"
+                      className="lt-input max-w-sm"
+                    />
                     <button
                       type="button"
-                      disabled={saveSecretMut.isPending}
-                      onClick={() => setClearSecretConfirmOpen(true)}
-                      className="lt-btn-danger"
+                      disabled={!hmacSecret.trim() || saveSecretMut.isPending}
+                      onClick={() => saveSecretMut.mutate(hmacSecret.trim())}
+                      className="lt-btn-primary"
                     >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>清除</span>
+                      保存密钥
                     </button>
-                  )}
+                    {user?.has_sms_webhook_secret && (
+                      <button
+                        type="button"
+                        disabled={saveSecretMut.isPending}
+                        onClick={() => setClearSecretConfirmOpen(true)}
+                        className="lt-btn-danger"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>清除</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             </details>
@@ -1142,14 +1153,13 @@ export function PersonalSettings() {
             </div>
 
             {smsPlatformTab === "ios" && (
-              <details className="group">
-                <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-semibold text-[var(--md-sys-color-on-surface)] [&::-webkit-details-marker]:hidden">
-                  <ChevronRight className="h-4 w-4 text-[var(--md-sys-color-on-surface-variant)] transition-transform group-open:rotate-90" aria-hidden="true" />
-                  <span>配置步骤（本地筛选后直发）</span>
-                </summary>
-                <ol className="mt-3 list-decimal pl-5 space-y-1.5 text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+              <div role="tabpanel" className="space-y-2">
+                <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+                  配置步骤（本地筛选后直发）
+                </p>
+                <ol className="list-decimal pl-5 space-y-1.5 text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
                   <li>
-                    新建快捷指令：添加「匹配文本」（模式粘贴上方本地过滤正则，文本选“快捷指令输入”），再添加「如果」（条件为“匹配文本”有值）。
+                    新建快捷指令：添加「匹配文本」（模式粘贴上方本地筛选规则，文本选“快捷指令输入”），再添加「如果」（条件为“匹配文本”有值）。
                   </li>
                   <li>
                     在「如果」内添加「获取 URL 内容」：填入专属地址，方法选 <code className="font-mono text-[var(--md-sys-color-on-surface)]">POST</code>，请求体选 <strong>文件</strong>，直接选择 <strong>快捷指令输入</strong>。
@@ -1158,18 +1168,17 @@ export function PersonalSettings() {
                     切到「自动化」新建 2 条「信息」触发器：信息包含分别填 <code className="font-mono text-[var(--md-sys-color-on-surface)]">【</code> 和 <code className="font-mono text-[var(--md-sys-color-on-surface)]">http</code>（捕获法院单独下发的裸链接），均选「立即运行」并运行上述快捷指令（将传入作为输入）。
                   </li>
                 </ol>
-              </details>
+              </div>
             )}
 
             {smsPlatformTab === "android" && (
-              <details className="group">
-                <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-semibold text-[var(--md-sys-color-on-surface)] [&::-webkit-details-marker]:hidden">
-                  <ChevronRight className="h-4 w-4 text-[var(--md-sys-color-on-surface-variant)] transition-transform group-open:rotate-90" aria-hidden="true" />
-                  <span>配置步骤（MIT 开源免费）</span>
-                </summary>
-                <ol className="mt-3 list-decimal pl-5 space-y-1.5 text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+              <div role="tabpanel" className="space-y-2">
+                <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+                  配置步骤
+                </p>
+                <ol className="list-decimal pl-5 space-y-1.5 text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
                   <li>
-                    从 GitHub 或 F-Droid 安装免费开源应用{" "}
+                    从 GitHub 或 F-Droid 安装应用{" "}
                     <a
                       href="https://github.com/bogkonstantin/android_income_sms_gateway_webhook"
                       target="_blank"
@@ -1178,34 +1187,43 @@ export function PersonalSettings() {
                     >
                       SMS to URL Forwarder
                     </a>
-                    （MIT 协议，免费可商用）。
+                    （开源免费）。
                   </li>
                   <li>
-                    新建转发规则：发件人填 <code className="font-mono text-[var(--md-sys-color-on-surface)]">*</code>，正文正则粘贴上方本地过滤正则，URL 填入专属地址，默认模板无需改动即可使用。
+                    新建转发规则：发件人填 <code className="font-mono text-[var(--md-sys-color-on-surface)]">*</code>，正文筛选规则粘贴上方本地筛选规则，URL 填入专属地址，默认模板无需改动即可使用。
                   </li>
                 </ol>
-              </details>
+              </div>
             )}
 
             {smsPlatformTab === "mac" && (
-              <details className="group">
-                <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-semibold text-[var(--md-sys-color-on-surface)] [&::-webkit-details-marker]:hidden">
-                  <ChevronRight className="h-4 w-4 text-[var(--md-sys-color-on-surface-variant)] transition-transform group-open:rotate-90" aria-hidden="true" />
-                  <span>命令行推送示例</span>
-                </summary>
-                <div className="mt-3 space-y-2.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+              <div role="tabpanel" className="space-y-2.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-semibold text-[var(--md-sys-color-on-surface)]">
+                    命令行推送示例
+                  </p>
                   <button
                     type="button"
                     onClick={() => copyText("mac", curlSample)}
-                    className="lt-btn-secondary py-1 px-3"
+                    className="lt-btn-secondary lt-btn-sm"
                   >
-                    {copiedKey === "mac" ? "已复制" : "复制命令"}
+                    {copiedKey === "mac" ? (
+                      <>
+                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>已复制</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>复制命令</span>
+                      </>
+                    )}
                   </button>
-                  <pre className="overflow-x-auto rounded-lg bg-[var(--md-sys-color-surface-container-low)] p-3 font-mono text-xs text-[var(--md-sys-color-on-surface)]">
-                    {curlSample}
-                  </pre>
                 </div>
-              </details>
+                <pre className="overflow-x-auto rounded-md bg-[var(--md-sys-color-surface-container-low)] p-3 font-mono text-xs text-[var(--md-sys-color-on-surface)]">
+                  {curlSample}
+                </pre>
+              </div>
             )}
           </section>
         </div>
@@ -1213,7 +1231,7 @@ export function PersonalSettings() {
 
       {/* Tab 4: 推送记录 */}
       {activeTab === "deliveries" && (
-        <section className="lt-card p-5 sm:p-6 space-y-5">
+        <section role="tabpanel" className="lt-card p-5 sm:p-6 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
@@ -1247,7 +1265,7 @@ export function PersonalSettings() {
           />
 
           {deliveriesQuery.isLoading ? (
-            <p className="py-10 text-center text-xs text-[var(--md-sys-color-on-surface-variant)]">
+            <p className="py-10 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
               正在加载推送记录...
             </p>
           ) : deliveriesQuery.isError ? (
@@ -1263,7 +1281,7 @@ export function PersonalSettings() {
               tabIndex={0}
               role="region"
               aria-label="提醒推送记录表"
-              className="table-wrapper max-h-[560px]"
+              className="table-wrapper max-h-[560px] rounded-md border border-border/60"
             >
               <table className="text-left text-sm">
                 <caption className="sr-only">提醒推送记录表</caption>
@@ -1324,7 +1342,7 @@ export function PersonalSettings() {
                         <td className="px-4 py-3 whitespace-nowrap text-xs text-[var(--md-sys-color-on-surface-variant)]">
                           {SOURCE_TYPE_LABELS[row.source_type] ?? row.source_type}
                         </td>
-                        <td className="px-4 py-3 text-[var(--md-sys-color-on-surface)]">
+                        <td className="px-4 py-3 text-[var(--md-sys-color-on-surface)] tabular-nums">
                           {row.recipient_names.length > 0
                             ? row.recipient_names.join("、")
                             : `${row.recipient_user_ids.length} 人`}
@@ -1357,7 +1375,11 @@ export function PersonalSettings() {
         </section>
       )}
 
-      {activeTab === "ai" && isAdmin && <AdminAIConfigPanel />}
+      {activeTab === "ai" && isAdmin && (
+        <div role="tabpanel">
+          <AdminAIConfigPanel />
+        </div>
+      )}
 
       <ConfirmDialog
         open={rotateConfirmOpen}

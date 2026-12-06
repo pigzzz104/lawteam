@@ -1,5 +1,5 @@
 import { BrainCircuit, ChevronDown, ChevronUp, Loader2 } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 interface ThinkingCollapsibleProps {
   text: string;
@@ -13,6 +13,7 @@ export function ThinkingCollapsible({
   defaultOpen = false,
 }: ThinkingCollapsibleProps) {
   const [open, setOpen] = useState(defaultOpen);
+  const panelId = useId();
   const trimmed = text.trim();
   if (!trimmed && !isStreaming) return null;
 
@@ -21,8 +22,9 @@ export function ThinkingCollapsible({
       <button
         type="button"
         aria-expanded={open}
+        aria-controls={panelId}
         onClick={() => setOpen((prev) => !prev)}
-        className="inline-flex items-center gap-1.5 py-1 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:text-[var(--md-sys-color-on-surface)]"
+        className="inline-flex items-center gap-1.5 rounded-xs py-1 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:text-[var(--md-sys-color-on-surface)]"
       >
         {isStreaming ? (
           <Loader2
@@ -43,7 +45,10 @@ export function ThinkingCollapsible({
         )}
       </button>
       {open && (
-        <div className="mt-1 border-l-2 border-[var(--md-sys-color-outline-variant)] pl-3 py-0.5 text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)] whitespace-pre-wrap break-words">
+        <div
+          id={panelId}
+          className="mt-1 border-l-2 border-[var(--md-sys-color-outline-variant)] pl-3 py-0.5 text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)] whitespace-pre-wrap break-words"
+        >
           {trimmed || "正在整理思路"}
         </div>
       )}

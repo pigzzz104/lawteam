@@ -81,6 +81,8 @@ export function MdFileDropzone({
           multiple={multiple}
           accept={accept}
           disabled={disabled}
+          tabIndex={-1}
+          aria-hidden="true"
           className="sr-only"
           onChange={(e) => {
             acceptFiles(e.target.files);
@@ -108,7 +110,10 @@ export function MdFileDropzone({
               className="flex items-center justify-between gap-2 rounded-[var(--md-sys-shape-corner-sm)] border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] px-3 py-1.5 text-xs"
             >
               <span className="flex min-w-0 items-center gap-2 text-[var(--md-sys-color-on-surface)]">
-                <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--md-sys-color-primary)]" />
+                <FileText
+                  className="h-3.5 w-3.5 shrink-0 text-[var(--md-sys-color-primary)]"
+                  aria-hidden="true"
+                />
                 <span className="truncate font-medium">{file.name}</span>
                 <span className="shrink-0 text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
                   ({(file.size / 1024).toFixed(1)} KB)
@@ -118,7 +123,7 @@ export function MdFileDropzone({
                 type="button"
                 aria-label={`移除文件 ${file.name}`}
                 onClick={() => onFilesChange(files.filter((_, i) => i !== idx))}
-                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-error)]"
+                className="lt-icon-btn lt-icon-btn-danger"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>

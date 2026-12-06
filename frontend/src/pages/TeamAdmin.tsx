@@ -59,7 +59,7 @@ export function TeamAdmin() {
   const [phoneLast4, setPhoneLast4] = useState("");
   const [idCardLast4, setIdCardLast4] = useState("");
   const [courtFetchMode, setCourtFetchMode] = useState<CourtAutoFetchMode>("confirm_before_sign");
-  const [calendarColor, setCalendarColor] = useState("#183d7a");
+  const [calendarColor, setCalendarColor] = useState(() => normalizeBrandHex());
   const [isActive, setIsActive] = useState(true);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -82,7 +82,7 @@ export function TeamAdmin() {
     setPhoneLast4("");
     setIdCardLast4("");
     setCourtFetchMode("confirm_before_sign");
-    setCalendarColor("#183d7a");
+    setCalendarColor(normalizeBrandHex());
     setIsActive(true);
     setModalError(null);
     setModalOpen(true);
@@ -170,7 +170,7 @@ export function TeamAdmin() {
       queryClient.invalidateQueries({ queryKey: ["reminder-deliveries"] });
       setErrorMsg(null);
       setFeedback(
-        `团队扫描完成：投递 ${res.sent_count} 条，已办结跳过 ${res.skipped_completed_count} 条，去重 ${res.already_processed_count} 条，失败 ${res.failed_count} 条`
+        `团队扫描完成：投递 ${res.sent_count} 条，已办结跳过 ${res.skipped_completed_count} 条，已发送跳过 ${res.already_processed_count} 条，失败 ${res.failed_count} 条`
       );
     },
     onError: (err: Error) => {
@@ -185,7 +185,7 @@ export function TeamAdmin() {
         <PageHeader title="团队成员" />
         <div className="lt-page-body">
           <div role="alert" className="lt-alert-error">
-            仅管理员可以访问团队成员与调度管理。
+            仅管理员可以访问团队成员管理。
           </div>
         </div>
       </div>
@@ -202,9 +202,9 @@ export function TeamAdmin() {
               type="button"
               disabled={runSweepMut.isPending}
               onClick={() => runSweepMut.mutate()}
-              className="lt-btn-accent"
+              className="lt-btn-secondary"
             >
-              <BellRing className="h-3.5 w-3.5" aria-hidden="true" />
+              <BellRing className="h-4 w-4" aria-hidden="true" />
               <span>{runSweepMut.isPending ? "扫描中..." : "立即扫描提醒"}</span>
             </button>
             <button type="button" onClick={openCreate} className="lt-btn-primary">
@@ -254,18 +254,18 @@ export function TeamAdmin() {
             成员列表加载失败，请刷新重试。
           </div>
         ) : (usersQuery.data?.length ?? 0) === 0 ? (
-          <div className="lt-surface-tonal py-10 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
+          <p className="py-10 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
             暂无团队成员记录
-          </div>
+          </p>
         ) : (
           <div
             tabIndex={0}
             role="region"
-            aria-label="团队成员列表"
+            aria-label="团队成员表"
             className="table-wrapper rounded-[var(--md-sys-shape-corner-md)] border border-border/60"
           >
             <table className="text-left text-sm">
-              <caption className="sr-only">团队成员列表</caption>
+              <caption className="sr-only">团队成员表</caption>
               <thead className="bg-[var(--md-sys-color-surface-container-low)] text-xs text-[var(--md-sys-color-on-surface-variant)]">
                 <tr>
                   <th scope="col" className="border-b border-border/60 px-4 py-3 font-semibold">
@@ -291,6 +291,10 @@ export function TeamAdmin() {
               <tbody className="divide-y divide-border/50">
                 {usersQuery.data!.map((u) => {
                   const avatarTone = getTonalColorTokens(u.calendar_color);
+                  const notifyTargetText =
+                    u.notify_targets?.[u.notify_channel] ||
+                    (u.notify_channel === "wecom" ? u.wecom_userid : u.notify_target) ||
+                    "";
                   return (
                   <tr
                     key={u.id}
@@ -299,6 +303,7 @@ export function TeamAdmin() {
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2.5">
                         <span
+                          aria-hidden="true"
                           className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-xs font-semibold"
                           style={{
                             backgroundColor: avatarTone.softBg,
@@ -338,10 +343,11 @@ export function TeamAdmin() {
                       <p className="font-medium">
                         {NOTIFY_CHANNEL_META[u.notify_channel]?.shortLabel ?? u.notify_channel}
                       </p>
-                      <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                        {u.notify_targets?.[u.notify_channel] ||
-                          (u.notify_channel === "wecom" ? u.wecom_userid : u.notify_target) ||
-                          "—"}
+                      <p
+                        title={notifyTargetText || undefined}
+                        className="max-w-[240px] truncate text-xs text-[var(--md-sys-color-on-surface-variant)]"
+                      >
+                        {notifyTargetText || "—"}
                       </p>
                     </td>
                     <td className="px-4 py-3 text-xs text-[var(--md-sys-color-on-surface-variant)]">
@@ -415,11 +421,12 @@ export function TeamAdmin() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="tm-user" className="block text-xs font-semibold mb-1">
-                登录用户名 *
+                登录用户名 <span aria-hidden="true" className="text-[var(--md-sys-color-error)]">*</span>
               </label>
               <input
                 id="tm-user"
                 type="text"
+                autoComplete="off"
                 required
                 disabled={Boolean(editingUser)}
                 value={username}
@@ -429,7 +436,7 @@ export function TeamAdmin() {
             </div>
             <div>
               <label htmlFor="tm-name" className="block text-xs font-semibold mb-1">
-                姓名 *
+                姓名 <span aria-hidden="true" className="text-[var(--md-sys-color-error)]">*</span>
               </label>
               <input
                 id="tm-name"
@@ -445,7 +452,7 @@ export function TeamAdmin() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="tm-role" className="block text-xs font-semibold mb-1">
-                系统角色 *
+                系统角色 <span aria-hidden="true" className="text-[var(--md-sys-color-error)]">*</span>
               </label>
               <MdSelect
                 id="tm-role"
@@ -460,11 +467,18 @@ export function TeamAdmin() {
             </div>
             <div>
               <label htmlFor="tm-pwd" className="block text-xs font-semibold mb-1">
-                {editingUser ? "重置密码" : "初始密码 *"}
+                {editingUser ? (
+                  "重置密码"
+                ) : (
+                  <>
+                    初始密码 <span aria-hidden="true" className="text-[var(--md-sys-color-error)]">*</span>
+                  </>
+                )}
               </label>
               <input
                 id="tm-pwd"
                 type="password"
+                autoComplete="new-password"
                 required={!editingUser}
                 placeholder={editingUser ? "留空不修改" : undefined}
                 value={password}
@@ -529,15 +543,16 @@ export function TeamAdmin() {
               <input
                 id="tm-phone4"
                 type="text"
+                inputMode="numeric"
                 maxLength={4}
                 value={phoneLast4}
                 onChange={(e) => setPhoneLast4(e.target.value.replace(/\D/g, ""))}
-                className="lt-input"
+                className="lt-input tabular-nums"
               />
             </div>
             <div>
               <label htmlFor="tm-id4" className="block text-xs font-semibold mb-1">
-                证件后 4 位
+                身份证后 4 位
               </label>
               <input
                 id="tm-id4"
@@ -545,7 +560,7 @@ export function TeamAdmin() {
                 maxLength={4}
                 value={idCardLast4}
                 onChange={(e) => setIdCardLast4(e.target.value.trim().toUpperCase())}
-                className="lt-input"
+                className="lt-input tabular-nums"
               />
             </div>
             <div>

@@ -30,19 +30,22 @@ const LEGACY_COLOR_MAP: Record<string, string> = {
   "#0f766e": "#136f63",
 };
 
-const COLOR_TONAL_PRESETS: Record<
-  string,
-  { accent: string; softBg: string; border: string; ink: string }
-> = {
-  "#183d7a": { accent: "#183d7a", softBg: "#ebf1fc", border: "#c7d8f6", ink: "#102a56" },
-  "#0f6254": { accent: "#0f6254", softBg: "#e8f5f1", border: "#bde2d7", ink: "#083c33" },
-  "#5b3b9c": { accent: "#5b3b9c", softBg: "#f2edfb", border: "#d8c8f5", ink: "#3a216b" },
-  "#a15807": { accent: "#a15807", softBg: "#fdf3e2", border: "#f2d6a7", ink: "#6c3904" },
-  "#b42318": { accent: "#b42318", softBg: "#fdf0ef", border: "#f3c7c3", ink: "#7a1811" },
-  "#0e5a8a": { accent: "#0e5a8a", softBg: "#e9f3fa", border: "#bfdcf0", ink: "#093c5d" },
-  "#136f63": { accent: "#136f63", softBg: "#e8f5f3", border: "#bce2dc", ink: "#0b463e" },
-  "#374151": { accent: "#374151", softBg: "#eef0f4", border: "#cfd5df", ink: "#1f2937" },
-};
+const COLOR_TONAL_PRESETS = {
+  "#183d7a": { name: "靛青", accent: "#183d7a", softBg: "#ebf1fc", border: "#c7d8f6", ink: "#102a56" },
+  "#0f6254": { name: "松绿", accent: "#0f6254", softBg: "#e8f5f1", border: "#bde2d7", ink: "#083c33" },
+  "#5b3b9c": { name: "绛紫", accent: "#5b3b9c", softBg: "#f2edfb", border: "#d8c8f5", ink: "#3a216b" },
+  "#a15807": { name: "琥珀", accent: "#a15807", softBg: "#fdf3e2", border: "#f2d6a7", ink: "#6c3904" },
+  "#b42318": { name: "朱砂", accent: "#b42318", softBg: "#fdf0ef", border: "#f3c7c3", ink: "#7a1811" },
+  "#0e5a8a": { name: "海蓝", accent: "#0e5a8a", softBg: "#e9f3fa", border: "#bfdcf0", ink: "#093c5d" },
+  "#136f63": { name: "青瓷", accent: "#136f63", softBg: "#e8f5f3", border: "#bce2dc", ink: "#0b463e" },
+  "#374151": { name: "玄铁", accent: "#374151", softBg: "#eef0f4", border: "#cfd5df", ink: "#1f2937" },
+} as const;
+
+export const CALENDAR_PALETTE: ReadonlyArray<{ readonly hex: string; readonly name: string }> =
+  Object.entries(COLOR_TONAL_PRESETS).map(([hex, preset]) => ({
+    hex,
+    name: preset.name,
+  }));
 
 export function normalizeBrandHex(raw?: string | null): string {
   const key = (raw || "#183d7a").trim().toLowerCase();
@@ -56,8 +59,20 @@ export function getTonalColorTokens(raw?: string | null): {
   ink: string;
 } {
   const hex = normalizeBrandHex(raw);
-  const preset = COLOR_TONAL_PRESETS[hex];
-  if (preset) return preset;
+  const preset = (
+    COLOR_TONAL_PRESETS as Record<
+      string,
+      { name: string; accent: string; softBg: string; border: string; ink: string }
+    >
+  )[hex];
+  if (preset) {
+    return {
+      accent: preset.accent,
+      softBg: preset.softBg,
+      border: preset.border,
+      ink: preset.ink,
+    };
+  }
   return {
     accent: hex,
     softBg: `color-mix(in oklab, ${hex} 11%, #ffffff)`,
@@ -121,19 +136,19 @@ export const RISK_LEVEL_META: Record<
 > = {
   critical: {
     label: "紧急",
-    badgeClass: "bg-[#fde7e5] text-[#8c1d18] border-[#f4b8b3]",
+    badgeClass: "bg-error-container text-error-on-container border-error/25",
   },
   high: {
     label: "重要",
-    badgeClass: "bg-[#fef0d1] text-[#764900] border-[#f6d48b]",
+    badgeClass: "bg-warning-container text-warning-on-container border-warning-outline",
   },
   normal: {
     label: "常规",
-    badgeClass: "bg-[#e1f1ff] text-[#094a7a] border-[#b7dcfa]",
+    badgeClass: "bg-primary-container text-primary-on-container border-primary/20",
   },
   low: {
     label: "备忘",
-    badgeClass: "bg-[#eceff5] text-[#434955] border-[#d1d8e4]",
+    badgeClass: "bg-surface-container text-muted-foreground border-border",
   },
 };
 
@@ -760,7 +775,7 @@ export function getDeadlineCountdownMeta(
       tone: "completed",
       textClass: "font-medium text-[var(--md-sys-color-tertiary)]",
       badgeClass:
-        "bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] border-[#bde2d7]",
+        "bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] border-tertiary/30",
     };
   }
   const days = diffShanghaiDays(dueDate);
@@ -791,7 +806,7 @@ export function getDeadlineCountdownMeta(
       tone: "today",
       textClass: "font-semibold text-[var(--md-sys-color-error)]",
       badgeClass:
-        "bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] border-[#f3b8b3]",
+        "bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] border-error/30",
     };
   }
   if (days <= 3) {

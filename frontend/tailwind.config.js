@@ -1,10 +1,10 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  darkMode: ["class"],
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
       borderRadius: {
+        DEFAULT: "var(--md-sys-shape-corner-xs)",
         xs: "var(--md-sys-shape-corner-xs)",
         sm: "var(--md-sys-shape-corner-sm)",
         md: "var(--md-sys-shape-corner-md)",
@@ -29,6 +29,7 @@ export default {
         },
         tertiary: {
           DEFAULT: "rgb(var(--md-sys-color-tertiary-rgb) / <alpha-value>)",
+          foreground: "rgb(var(--md-sys-color-on-tertiary-rgb) / <alpha-value>)",
           container: "rgb(var(--md-sys-color-tertiary-container-rgb) / <alpha-value>)",
           "on-container": "rgb(var(--md-sys-color-on-tertiary-container-rgb) / <alpha-value>)",
         },

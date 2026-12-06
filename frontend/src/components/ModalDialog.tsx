@@ -7,6 +7,7 @@ interface ModalDialogProps {
   onClose: () => void;
   title: string;
   subtitle?: string;
+  ariaDescribedBy?: string;
   maxWidthClass?: string;
   lightDismiss?: boolean;
   children: ReactNode;
@@ -17,12 +18,14 @@ export function ModalDialog({
   onClose,
   title,
   subtitle,
+  ariaDescribedBy,
   maxWidthClass = "max-w-2xl",
   lightDismiss = false,
   children,
 }: ModalDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const subtitleId = useId();
   const pressedOutsideRef = useRef(false);
 
   useEffect(() => {
@@ -48,7 +51,8 @@ export function ModalDialog({
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
-      className={`lt-modal !m-auto w-[calc(100vw-2rem)] ${maxWidthClass} p-0 shadow-2xl open:flex open:flex-col`}
+      aria-describedby={ariaDescribedBy ?? (subtitle ? subtitleId : undefined)}
+      className={`lt-modal w-[calc(100vw-2rem)] ${maxWidthClass} p-0 shadow-2xl open:flex open:flex-col`}
       onCancel={(e) => {
         e.preventDefault();
         onClose();
@@ -67,11 +71,14 @@ export function ModalDialog({
     >
       <div className="flex shrink-0 items-start justify-between gap-4 border-b border-border/70 px-6 py-4">
         <div>
-          <h2 id={titleId} className="text-base font-bold text-[var(--md-sys-color-on-surface)]">
+          <h2 id={titleId} className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
             {title}
           </h2>
           {subtitle && (
-            <p className="mt-0.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+            <p
+              id={subtitleId}
+              className="mt-0.5 text-xs text-[var(--md-sys-color-on-surface-variant)]"
+            >
               {subtitle}
             </p>
           )}
@@ -80,7 +87,7 @@ export function ModalDialog({
           type="button"
           onClick={onClose}
           aria-label="关闭弹窗"
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-on-surface)]"
+          className="lt-icon-btn"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>

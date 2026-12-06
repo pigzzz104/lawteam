@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
+  ArrowRight,
   Ban,
   CheckCircle2,
   ChevronDown,
@@ -144,6 +145,7 @@ export function InboxTriage() {
   const [newChargeName, setNewChargeName] = useState("");
 
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const advancedPanelId = useId();
   const [fileSubfolder, setFileSubfolder] = useState<string>(STANDARD_CASE_SUBFOLDERS[0]);
   const [newStage, setNewStage] = useState("");
   const [eventType, setEventType] = useState("");
@@ -708,9 +710,9 @@ export function InboxTriage() {
                 setSimError(null);
                 setSimOpen(true);
               }}
-              className="lt-btn-text"
+              className="lt-btn-secondary"
             >
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
               <span>模拟短信</span>
             </button>
             <button
@@ -718,7 +720,7 @@ export function InboxTriage() {
               onClick={() => setPolicyOpen(true)}
               className="lt-btn-secondary"
             >
-              <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <Settings2 className="h-4 w-4" aria-hidden="true" />
               <span>自动规则</span>
             </button>
             <button
@@ -729,7 +731,7 @@ export function InboxTriage() {
               }}
               className="lt-btn-primary"
             >
-              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+              <Upload className="h-4 w-4" aria-hidden="true" />
               <span>上传文件</span>
             </button>
           </>
@@ -784,10 +786,10 @@ export function InboxTriage() {
               type="button"
               disabled={batchIgnoreMut.isPending}
               onClick={() => setBatchIgnoreConfirmOpen(true)}
-              className="lt-btn-secondary py-1.5 px-3 text-xs"
+              className="lt-btn-secondary lt-btn-sm"
             >
               <Ban className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>批量忽略 ({needsActionIds.length})</span>
+              <span className="tabular-nums">批量忽略 ({needsActionIds.length})</span>
             </button>
           )}
         </div>
@@ -819,19 +821,17 @@ export function InboxTriage() {
               void needsActionQuery.refetch();
               void inboxQuery.refetch();
             }}
-            className="lt-btn-secondary py-1"
+            className="lt-btn-secondary lt-btn-sm"
           >
             重新加载
           </button>
         </div>
       ) : items.length === 0 ? (
-        <div className="lt-card p-6">
-          <div className="lt-surface-tonal flex flex-col items-center justify-center gap-3 px-4 py-10 text-center">
-            <Inbox className="h-7 w-7 text-[var(--md-sys-color-on-surface-variant)]" aria-hidden="true" />
-            <p className="text-sm font-medium text-[var(--md-sys-color-on-surface-variant)]">
-              {viewTab === "needs_action" ? "当前没有待处理的短信或文书" : "当前分类下暂无记录"}
-            </p>
-          </div>
+        <div className="lt-card flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
+          <Inbox className="h-7 w-7 text-[var(--md-sys-color-on-surface-variant)]" aria-hidden="true" />
+          <p className="text-sm font-medium text-[var(--md-sys-color-on-surface-variant)]">
+            {viewTab === "needs_action" ? "当前没有待处理的短信或文书" : "当前分类下暂无记录"}
+          </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -844,6 +844,7 @@ export function InboxTriage() {
                 <button
                   key={item.id}
                   type="button"
+                  aria-current={active ? "true" : undefined}
                   onClick={() => {
                     lastSyncedIdRef.current = String(item.id);
                     setSelectedId(item.id);
@@ -863,8 +864,8 @@ export function InboxTriage() {
                       : "border-border/80 bg-[var(--md-sys-color-surface-container-lowest)] hover:border-outline/50 hover:bg-[var(--md-sys-color-surface-container-low)]"
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 flex-wrap">
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2 flex-wrap">
                       <TriageStatusBadge status={item.status} />
                       {item.auto_archived && (
                         <span className="text-xs font-medium text-[var(--md-sys-color-tertiary)]">
@@ -876,12 +877,12 @@ export function InboxTriage() {
                           自动建案
                         </span>
                       )}
-                    </div>
+                    </span>
                     <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums shrink-0">
                       {formatShanghaiDateTime(item.created_at)}
                     </span>
-                  </div>
-                  <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                  </span>
+                  <span className="block text-sm font-semibold text-[var(--md-sys-color-on-surface)] tabular-nums">
                     {(p.case_number as string) ||
                       (p.doc_title_hint as string) ||
                       (p.client_hint && p.charge_name
@@ -889,16 +890,16 @@ export function InboxTriage() {
                         : "") ||
                       (p.event_type_guess ? getEventTypeLabel(String(p.event_type_guess)) : "") ||
                       (item.item_type === "invoice_archive" ? "电子发票归档" : `待确认事项 #${item.id}`)}
-                  </p>
-                  <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] line-clamp-2">
+                  </span>
+                  <span className="block text-xs text-[var(--md-sys-color-on-surface-variant)] line-clamp-2">
                     {item.sms_content || (p.notes as string) || "手动上传文档"}
-                  </p>
+                  </span>
                   {item.triage_reason && (
-                    <p className="text-xs text-[var(--md-sys-color-on-warning-container)] line-clamp-1">
+                    <span className="block text-xs text-[var(--md-sys-color-on-warning-container)] line-clamp-1">
                       {item.triage_reason}
-                    </p>
+                    </span>
                   )}
-                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                  <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--md-sys-color-on-surface-variant)]">
                     <span>{item.owner_name}</span>
                     {item.matched_case_title && (
                       <>
@@ -916,7 +917,7 @@ export function InboxTriage() {
                         </span>
                       </>
                     )}
-                  </div>
+                  </span>
                 </button>
               );
             })}
@@ -931,7 +932,7 @@ export function InboxTriage() {
                     <Inbox className="h-4 w-4" aria-hidden="true" />
                   </span>
                   <div className="min-w-0">
-                    <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)] break-words">
+                    <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)] break-words tabular-nums">
                       {(selectedPayload.case_number as string) ||
                         (selectedPayload.doc_title_hint as string) ||
                         (selectedPayload.client_hint && selectedPayload.charge_name
@@ -954,7 +955,7 @@ export function InboxTriage() {
                           已自动建案
                         </span>
                       )}
-                      <span className="inline-flex items-center gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                      <span className="inline-flex items-center gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
                         <span>#{selectedItem.id}</span>
                         <span aria-hidden="true" className="lt-vsep" />
                         <span>{selectedItem.sms_sender || "手动上传"}</span>
@@ -967,7 +968,7 @@ export function InboxTriage() {
                     type="button"
                     disabled={ignoreMut.isPending}
                     onClick={() => ignoreMut.mutate(selectedItem.id)}
-                    className="lt-btn-secondary py-1.5 px-3"
+                    className="lt-btn-secondary lt-btn-sm"
                   >
                     <Ban className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>忽略</span>
@@ -990,7 +991,7 @@ export function InboxTriage() {
               )}
 
               {selectedItem.sms_content && (
-                <div className="lt-surface-tonal p-4">
+                <div className="border-l-2 border-border pl-3.5 py-0.5">
                   <p className="text-[13px] text-[var(--md-sys-color-on-surface)] whitespace-pre-wrap break-all leading-relaxed">
                     {selectedItem.sms_content}
                   </p>
@@ -1051,11 +1052,11 @@ export function InboxTriage() {
                 ].filter((x): x is { label: string; value: string } => x !== null);
                 if (facts.length === 0) return null;
                 return (
-                  <dl className="lt-surface-tonal p-4 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5 text-xs">
+                  <dl className="lt-section-divider grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5 text-xs">
                     {facts.map((f) => (
                       <div key={f.label} className="flex items-baseline gap-2 min-w-0">
                         <dt className="shrink-0 text-[var(--md-sys-color-on-surface-variant)]">{f.label}</dt>
-                        <dd className="min-w-0 break-words font-medium text-[var(--md-sys-color-on-surface)]">{f.value}</dd>
+                        <dd className="min-w-0 break-words font-medium text-[var(--md-sys-color-on-surface)] tabular-nums">{f.value}</dd>
                       </div>
                     ))}
                   </dl>
@@ -1076,8 +1077,8 @@ export function InboxTriage() {
               )}
 
               {selectedItem.error_or_manual_reason && (
-                <div className="rounded-[var(--md-sys-shape-corner-md)] border border-error/25 bg-error-container/55 p-3.5 space-y-3">
-                  <div className="flex items-start gap-2 text-xs text-[var(--md-sys-color-on-error-container)]">
+                <div className="lt-alert-error space-y-3">
+                  <div className="flex items-start gap-2 text-xs font-normal">
                     <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
                     <div>
                       <p className="font-semibold">需补充核验</p>
@@ -1099,7 +1100,7 @@ export function InboxTriage() {
                         value={retryPhoneLast4}
                         onChange={(e) => setRetryPhoneLast4(e.target.value)}
                         placeholder="手机尾号4位"
-                        className="lt-input py-1.5"
+                        className="lt-input lt-input-sm"
                       />
                       <input
                         type="text"
@@ -1108,7 +1109,7 @@ export function InboxTriage() {
                         value={retryIdLast4}
                         onChange={(e) => setRetryIdLast4(e.target.value)}
                         placeholder="证件尾号4位"
-                        className="lt-input py-1.5"
+                        className="lt-input lt-input-sm"
                       />
                       <input
                         type="text"
@@ -1116,12 +1117,12 @@ export function InboxTriage() {
                         value={retryCode}
                         onChange={(e) => setRetryCode(e.target.value)}
                         placeholder="提取码"
-                        className="lt-input py-1.5"
+                        className="lt-input lt-input-sm"
                       />
                       <button
                         type="submit"
                         disabled={retryMut.isPending}
-                        className="lt-btn-accent py-1.5 px-3"
+                        className="lt-btn-accent lt-btn-sm"
                       >
                         <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>{retryMut.isPending ? "取回中..." : "补充重试"}</span>
@@ -1132,17 +1133,17 @@ export function InboxTriage() {
               )}
 
               {selectedItem.downloaded_files.length > 0 && (
-                <div className="lt-surface-tonal p-4 space-y-2.5">
-                  <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+                <div className="lt-section-divider space-y-2.5">
+                  <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] tabular-nums">
                     {selectedItem.status === "confirmed" ? "已归档文件" : "已暂存文件"}（{selectedItem.downloaded_files.length}）
                   </p>
-                  <ul className="space-y-2">
+                  <ul className="lt-list">
                     {selectedItem.downloaded_files.map((fp) => {
                       const fname = fp.split("/").pop() || "document.pdf";
                       return (
                         <li
                           key={fp}
-                          className="flex items-center justify-between gap-2 rounded-[var(--md-sys-shape-corner-sm)] border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] px-3 py-2 text-xs text-[var(--md-sys-color-on-surface)]"
+                          className="flex items-center justify-between gap-2 py-2 text-xs text-[var(--md-sys-color-on-surface)]"
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             <FileText className="h-3.5 w-3.5 text-[var(--md-sys-color-primary)] shrink-0" aria-hidden="true" />
@@ -1156,7 +1157,7 @@ export function InboxTriage() {
                                   .downloadFile(selectedItem.id, fp, fname, true)
                                   .catch((err: Error) => setErrorMsg(err.message))
                               }
-                              className="lt-btn-text min-h-8 px-2.5 text-xs"
+                              className="lt-btn-text lt-btn-sm"
                             >
                               <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                               <span>预览</span>
@@ -1168,7 +1169,7 @@ export function InboxTriage() {
                                   .downloadFile(selectedItem.id, fp, fname, false)
                                   .catch((err: Error) => setErrorMsg(err.message))
                               }
-                              className="lt-btn-text min-h-8 px-2.5 text-xs"
+                              className="lt-btn-text lt-btn-sm"
                             >
                               <Download className="h-3.5 w-3.5" aria-hidden="true" />
                               <span>下载</span>
@@ -1185,7 +1186,7 @@ export function InboxTriage() {
                 <div className="lt-alert-success p-4 text-xs space-y-2.5">
                   <p className="font-semibold flex items-center gap-1.5">
                     <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                    <span>
+                    <span className="tabular-nums">
                       {selectedItem.auto_archived ? "已自动归档" : "已确认归档"}（
                       {formatShanghaiDateTime(selectedItem.confirmed_at)}）
                     </span>
@@ -1202,24 +1203,25 @@ export function InboxTriage() {
                               ? `/cases/${selectedItem.matched_case_id}?tab=schedules`
                               : `/cases/${selectedItem.matched_case_id}`
                         }
-                        className="lt-btn-accent py-1.5 px-3"
+                        className="lt-btn-secondary lt-btn-sm"
                       >
-                        查看归档案件 →
+                        <span>查看归档案件</span>
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                       </Link>
                     )}
                     <button
                       type="button"
                       disabled={reopenMut.isPending}
                       onClick={() => reopenMut.mutate(selectedItem.id)}
-                      className="lt-btn-secondary py-1.5 px-3"
+                      className="lt-btn-secondary lt-btn-sm"
                     >
-                      <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                      <span>{reopenMut.isPending ? "撤回中..." : "撤回归档 / 改派案件"}</span>
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{reopenMut.isPending ? "撤回中..." : "撤回归档"}</span>
                     </button>
                   </div>
                 </div>
               ) : selectedItem.status === "ignored" ? (
-                <div className="lt-surface-tonal p-4 text-xs flex flex-wrap items-center justify-between gap-3">
+                <div className="lt-section-divider flex flex-wrap items-center justify-between gap-3 text-xs">
                   <div className="flex items-center gap-2 text-[var(--md-sys-color-on-surface-variant)]">
                     <Ban className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>{selectedItem.triage_reason || "该条记录已忽略。"}</span>
@@ -1228,9 +1230,9 @@ export function InboxTriage() {
                     type="button"
                     disabled={reopenMut.isPending}
                     onClick={() => reopenMut.mutate(selectedItem.id)}
-                    className="lt-btn-secondary py-1.5 px-3"
+                    className="lt-btn-secondary lt-btn-sm"
                   >
-                    <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>{reopenMut.isPending ? "恢复中..." : "恢复到待处理"}</span>
                   </button>
                 </div>
@@ -1242,7 +1244,7 @@ export function InboxTriage() {
                   }}
                   className="space-y-4"
                 >
-                  <div className="lt-surface-tonal p-4 space-y-4">
+                  <div className="lt-section-divider space-y-4">
                     <MdSegmentedButton<"existing" | "new">
                       value={caseMode}
                       onChange={(v) => {
@@ -1429,18 +1431,19 @@ export function InboxTriage() {
                     )}
                   </div>
 
-                  <div className="lt-surface-tonal p-4 space-y-3">
+                  <div className="lt-section-divider space-y-3">
                     <button
                       type="button"
                       aria-expanded={advancedOpen}
+                      aria-controls={advancedPanelId}
                       onClick={() => setAdvancedOpen((prev) => !prev)}
-                      className="flex w-full items-center justify-between gap-3 text-left"
+                      className="flex w-full items-center justify-between gap-3 rounded-sm text-left"
                     >
-                      <div className="min-w-0">
+                      <span className="block min-w-0">
                         <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                           归档与程序节点
                         </span>
-                        <span className="ml-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                        <span className="ml-2 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
                           {selectedItem.item_type === "invoice_archive"
                             ? [
                                 fileSubfolder,
@@ -1461,7 +1464,7 @@ export function InboxTriage() {
                                 .filter(Boolean)
                                 .join(" / ")}
                         </span>
-                      </div>
+                      </span>
                       <ChevronDown
                         className={`h-4 w-4 shrink-0 text-[var(--md-sys-color-on-surface-variant)] transition-transform ${
                           advancedOpen ? "rotate-180" : ""
@@ -1471,7 +1474,7 @@ export function InboxTriage() {
                     </button>
 
                     {advancedOpen && (
-                      <div className="space-y-4 pt-1">
+                      <div id={advancedPanelId} className="space-y-4 pt-1">
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div>
                             <label htmlFor="cf-folder" className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
@@ -1577,7 +1580,7 @@ export function InboxTriage() {
                           )}
                         </div>
 
-                        <div className="rounded-[var(--md-sys-shape-corner-sm)] border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] p-3.5 space-y-3">
+                        <div className="border-t border-border/50 pt-3 space-y-3">
                           <MdCheckbox
                             checked={createHearing}
                             onChange={setCreateHearing}
@@ -1665,7 +1668,7 @@ export function InboxTriage() {
       <ModalDialog
         open={policyOpen}
         onClose={() => setPolicyOpen(false)}
-        title="自动分拣与归档策略"
+        title="自动归档规则"
       >
         <div className="space-y-3">
           {policiesQuery.isLoading ? (
@@ -1673,11 +1676,11 @@ export function InboxTriage() {
               正在加载规则开关...
             </p>
           ) : (
-            <div className="space-y-2.5">
+            <div className="lt-list">
               {(policiesQuery.data ?? []).map((policy: AutoTriagePolicy) => {
                 const isAuto = policy.mode === "auto_archive";
                 return (
-                  <div key={policy.policy_key} className="lt-surface-tonal p-3.5">
+                  <div key={policy.policy_key} className="py-3 first:pt-0 last:pb-0">
                     <MdSwitch
                       checked={isAuto}
                       disabled={user?.system_role !== "admin" || updatePolicyMut.isPending}
@@ -1727,7 +1730,7 @@ export function InboxTriage() {
             </div>
           )}
 
-          <div className="lt-surface-tonal p-3.5 space-y-2">
+          <div className="space-y-2">
             <span className="block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
               短信样本
             </span>
@@ -1804,7 +1807,7 @@ export function InboxTriage() {
             </button>
             <button type="submit" disabled={simulateMut.isPending} className="lt-btn-primary">
               <Send className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{simulateMut.isPending ? "处理中..." : "注入收件箱"}</span>
+              <span>{simulateMut.isPending ? "处理中..." : "模拟接收"}</span>
             </button>
           </div>
         </form>

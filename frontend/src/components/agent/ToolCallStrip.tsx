@@ -1,5 +1,5 @@
 import { AlertCircle, CheckCircle2, ChevronDown, ChevronUp, Loader2 } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 export interface ToolCallDisplayItem {
   id: string;
@@ -62,6 +62,7 @@ interface ToolCallStripProps {
 
 export function ToolCallStrip({ items }: ToolCallStripProps) {
   const [expanded, setExpanded] = useState(false);
+  const listId = useId();
 
   if (items.length === 0) return null;
 
@@ -71,19 +72,27 @@ export function ToolCallStrip({ items }: ToolCallStripProps) {
 
   const headline = (() => {
     if (runningItem) {
-      return `正在${resolveToolLabel(runningItem)}`;
+      return <span className="truncate">正在{resolveToolLabel(runningItem)}</span>;
     }
     if (items.length === 1) {
       const only = items[0];
       const label = resolveToolLabel(only);
       const detail = sanitizeSummary(only.summary, label);
-      return detail ? `${label}  ${detail}` : label;
+      return detail ? (
+        <span className="inline-flex min-w-0 items-center gap-1.5">
+          <span className="shrink-0">{label}</span>
+          <span aria-hidden="true" className="shrink-0 opacity-50">·</span>
+          <span className="truncate">{detail}</span>
+        </span>
+      ) : (
+        <span className="truncate">{label}</span>
+      );
     }
     const doneCount = items.filter((i) => i.status === "done").length;
     if (hasError) {
-      return `已执行 ${items.length} 步，部分失败`;
+      return <span className="truncate tabular-nums">已执行 {items.length} 个步骤，部分失败</span>;
     }
-    return `已完成 ${doneCount} 步查询`;
+    return <span className="truncate tabular-nums">已完成 {doneCount} 个步骤</span>;
   })();
 
   const icon = runningItem ? (
@@ -109,11 +118,12 @@ export function ToolCallStrip({ items }: ToolCallStripProps) {
         <button
           type="button"
           aria-expanded={expanded}
+          aria-controls={listId}
           onClick={() => setExpanded((prev) => !prev)}
-          className="inline-flex max-w-full items-center gap-1.5 py-1 text-left text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:text-[var(--md-sys-color-on-surface)]"
+          className="inline-flex max-w-full items-center gap-1.5 rounded-xs py-1 text-left text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:text-[var(--md-sys-color-on-surface)]"
         >
           {icon}
-          <span className="truncate">{headline}</span>
+          {headline}
           {expanded ? (
             <ChevronUp className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
           ) : (
@@ -123,21 +133,52 @@ export function ToolCallStrip({ items }: ToolCallStripProps) {
       ) : (
         <div className="inline-flex max-w-full items-center gap-1.5 py-1 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
           {icon}
-          <span className="truncate">{headline}</span>
+          {headline}
         </div>
       )}
 
       {canExpand && expanded && (
-        <ul className="mt-1 space-y-1 border-l-2 border-[var(--md-sys-color-outline-variant)] pl-3 py-0.5">
+        <ul
+          id={listId}
+          className="mt-1 space-y-1 border-l-2 border-[var(--md-sys-color-outline-variant)] pl-3 py-0.5"
+        >
           {items.map((item) => {
             const label = resolveToolLabel(item);
             const detail = sanitizeSummary(item.summary, label);
+            const isError = item.status === "error";
+            const isRunning = item.status === "running";
             return (
               <li
                 key={item.id}
-                className="flex items-baseline gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)]"
+                className={`flex items-start gap-1.5 text-xs ${
+                  isError
+                    ? "text-[var(--md-sys-color-error)]"
+                    : "text-[var(--md-sys-color-on-surface-variant)]"
+                }`}
               >
-                <span className="shrink-0 font-medium text-[var(--md-sys-color-on-surface)]">
+                {isRunning ? (
+                  <Loader2
+                    className="mt-0.5 h-3 w-3 shrink-0 animate-spin text-[var(--md-sys-color-primary)]"
+                    aria-hidden="true"
+                  />
+                ) : isError ? (
+                  <AlertCircle
+                    className="mt-0.5 h-3 w-3 shrink-0 text-[var(--md-sys-color-error)]"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <CheckCircle2
+                    className="mt-0.5 h-3 w-3 shrink-0 text-[var(--md-sys-color-on-surface-variant)] opacity-75"
+                    aria-hidden="true"
+                  />
+                )}
+                <span
+                  className={`shrink-0 font-medium ${
+                    isError
+                      ? "text-[var(--md-sys-color-error)]"
+                      : "text-[var(--md-sys-color-on-surface)]"
+                  }`}
+                >
                   {label}
                 </span>
                 {detail && <span className="min-w-0 break-words">{detail}</span>}

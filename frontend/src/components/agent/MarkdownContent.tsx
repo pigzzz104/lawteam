@@ -45,7 +45,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
         <button
           type="button"
           onClick={() => void handleCopy()}
-          className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:bg-black/[0.05] hover:text-[var(--md-sys-color-on-surface)]"
+          className="lt-btn-text lt-btn-xs"
         >
           {copied ? (
             <>
@@ -81,24 +81,24 @@ function isSafeHref(href?: string): boolean {
 
 const markdownComponents: Components = {
   h1: ({ children }) => (
-    <h1 className="mt-4 mb-1.5 first:mt-0 text-base font-bold text-[var(--md-sys-color-on-surface)]">
-      {children}
-    </h1>
-  ),
-  h2: ({ children }) => (
-    <h2 className="mt-3.5 mb-1.5 first:mt-0 text-[15px] font-semibold text-[var(--md-sys-color-on-surface)]">
-      {children}
-    </h2>
-  ),
-  h3: ({ children }) => (
-    <h3 className="mt-3 mb-1 first:mt-0 text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+    <h3 className="mt-4 mb-1.5 first:mt-0 text-base font-bold text-[var(--md-sys-color-on-surface)]">
       {children}
     </h3>
   ),
-  h4: ({ children }) => (
-    <h4 className="mt-2.5 mb-1 first:mt-0 text-sm font-medium text-[var(--md-sys-color-on-surface)]">
+  h2: ({ children }) => (
+    <h4 className="mt-3.5 mb-1.5 first:mt-0 text-[15px] font-semibold text-[var(--md-sys-color-on-surface)]">
       {children}
     </h4>
+  ),
+  h3: ({ children }) => (
+    <h5 className="mt-3 mb-1 first:mt-0 text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+      {children}
+    </h5>
+  ),
+  h4: ({ children }) => (
+    <h6 className="mt-2.5 mb-1 first:mt-0 text-sm font-medium text-[var(--md-sys-color-on-surface)]">
+      {children}
+    </h6>
   ),
   p: ({ children }) => (
     <p className="my-1.5 first:mt-0 last:mb-0 leading-relaxed break-words">
@@ -133,11 +133,13 @@ const markdownComponents: Components = {
   input: ({ checked }) =>
     checked ? (
       <CheckSquare
+        role="img"
         className="mt-0.5 h-4 w-4 shrink-0 text-[var(--md-sys-color-primary)]"
         aria-label="已完成"
       />
     ) : (
       <Square
+        role="img"
         className="mt-0.5 h-4 w-4 shrink-0 text-[var(--md-sys-color-outline)]"
         aria-label="未完成"
       />
@@ -170,7 +172,7 @@ const markdownComponents: Components = {
   pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
   code: ({ className, children, ...props }) => (
     <code
-      className={`rounded-md bg-[var(--md-sys-color-surface-container)] px-1.5 py-0.5 font-mono text-[12.5px] text-[var(--md-sys-color-on-surface)] [pre_&]:rounded-none [pre_&]:bg-transparent [pre_&]:p-0 [pre_&]:text-xs ${className ?? ""}`}
+      className={`rounded-xs bg-[var(--md-sys-color-surface-container)] px-1.5 py-0.5 font-mono text-[12.5px] text-[var(--md-sys-color-on-surface)] [pre_&]:rounded-none [pre_&]:bg-transparent [pre_&]:p-0 [pre_&]:text-xs ${className ?? ""}`}
       {...props}
     >
       {children}
@@ -196,7 +198,7 @@ const markdownComponents: Components = {
     </th>
   ),
   td: ({ children }) => (
-    <td className="border-b border-border/45 px-3 py-2 align-top text-[var(--md-sys-color-on-surface)]">
+    <td className="border-b border-border/45 px-3 py-2 align-top text-[var(--md-sys-color-on-surface)] tabular-nums">
       {children}
     </td>
   ),

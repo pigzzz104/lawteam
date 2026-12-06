@@ -160,6 +160,7 @@ export function CalendarWorkbench() {
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [createKind, setCreateKind] = useState<"schedule" | "deadline">("schedule");
   const [copiedIcs, setCopiedIcs] = useState(false);
+  const [rotateIcsConfirmOpen, setRotateIcsConfirmOpen] = useState(false);
   const [deleteScheduleTarget, setDeleteScheduleTarget] = useState<CalendarEventItem | null>(null);
 
   const [actionMsg, setActionMsg] = useState<string | null>(null);
@@ -278,13 +279,19 @@ export function CalendarWorkbench() {
   useEffect(() => {
     if (!selectedEvent) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !createModalOpen && !icsModalOpen && !deleteScheduleTarget) {
+      if (
+        e.key === "Escape" &&
+        !createModalOpen &&
+        !icsModalOpen &&
+        !deleteScheduleTarget &&
+        !rotateIcsConfirmOpen
+      ) {
         setSelectedEvent(null);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selectedEvent, createModalOpen, icsModalOpen, deleteScheduleTarget]);
+  }, [selectedEvent, createModalOpen, icsModalOpen, deleteScheduleTarget, rotateIcsConfirmOpen]);
 
   const ownerPills = useMemo(() => {
     if (scope !== "team") return [];
@@ -327,21 +334,21 @@ export function CalendarWorkbench() {
         const isUrgentDeadline = deadlineDays !== null && deadlineDays <= 0;
 
         const bgColor = ev.is_tentative
-          ? "#f8f9fb"
+          ? "var(--md-sys-color-surface-container-low)"
           : isUrgentDeadline
-            ? "#fdf0ef"
+            ? "var(--md-sys-color-error-container)"
             : tone.softBg;
         const borderColor = ev.is_tentative
-          ? "#9ca3af"
+          ? "var(--md-sys-color-outline)"
           : isUrgentDeadline
-            ? "#f3c7c3"
+            ? "var(--md-sys-color-error-outline)"
             : tone.border;
         const textColor = ev.is_tentative
-          ? "#374151"
+          ? "var(--md-sys-color-on-surface-variant)"
           : isUrgentDeadline
-            ? "#7a1811"
+            ? "var(--md-sys-color-on-error-container)"
             : tone.ink;
-        const accentHex = isUrgentDeadline ? "#b42318" : tone.accent;
+        const accentHex = isUrgentDeadline ? "var(--md-sys-color-error)" : tone.accent;
 
         return {
           id: ev.id,
@@ -401,7 +408,7 @@ export function CalendarWorkbench() {
               </span>
             )}
             {!isDeadline && !ev.is_completed && (ev.conflicts?.length ?? 0) > 0 && (
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-[#9a5b13]">
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--md-sys-color-on-warning-container)]">
                 <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
                 <span>撞期</span>
               </span>
@@ -433,10 +440,10 @@ export function CalendarWorkbench() {
           )}
           <span className="min-w-0 truncate font-medium opacity-95">{parts.eventLabel}</span>
           {!isDeadline && !ev.is_completed && (ev.conflicts?.length ?? 0) > 0 && (
-            <AlertTriangle
-              className="ml-auto h-3 w-3 shrink-0 text-[#9a5b13]"
-              aria-label="日程撞期"
-            />
+            <span className="ml-auto inline-flex shrink-0 items-center text-[var(--md-sys-color-on-warning-container)]">
+              <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+              <span className="sr-only">日程撞期</span>
+            </span>
           )}
         </div>
         {parts.location && (
@@ -536,7 +543,7 @@ export function CalendarWorkbench() {
       invalidateAllCalendar();
       setSelectedEvent(null);
       setErrorMsg(null);
-      setActionMsg(`已就地确认入案（派生 ${res.generated_deadline_count} 条期限），并同步日历`);
+      setActionMsg(`已确认入案（生成 ${res.generated_deadline_count} 条期限），并同步日历`);
     },
     onError: (err: Error) => {
       setActionMsg(null);
@@ -726,10 +733,12 @@ export function CalendarWorkbench() {
     mutationFn: () => authApi.updateMe({ rotate_ics_token: true }),
     onSuccess: async () => {
       await refreshUser();
+      setRotateIcsConfirmOpen(false);
       setIcsErr(null);
       setIcsMsg("已更换订阅链接，请重新复制并添加到日历订阅");
     },
     onError: (err: Error) => {
+      setRotateIcsConfirmOpen(false);
       setIcsMsg(null);
       setIcsErr(err.message);
     },
@@ -875,7 +884,7 @@ export function CalendarWorkbench() {
 
       {(calendarQuery.data?.conflicts.length ?? 0) > 0 && (
         <div role="alert" className="lt-alert-error space-y-1.5">
-          <div className="flex items-center gap-2 font-semibold text-sm">
+          <div className="flex items-center gap-2 font-semibold text-sm tabular-nums">
             <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>检测到 {calendarQuery.data!.conflicts.length} 项同律师时间冲突：</span>
           </div>
@@ -883,18 +892,22 @@ export function CalendarWorkbench() {
             {calendarQuery.data!.conflicts.map((c, idx) => (
               <li key={`${c.schedule_id_a}-${c.schedule_id_b}-${idx}`}>
                 <span className="font-semibold">{c.user_name}</span>：{c.message}（
-                {formatShanghaiDateTime(c.overlap_start)} - {formatShanghaiDateTime(c.overlap_end)}）
+                <span className="tabular-nums">
+                  {formatShanghaiDateTime(c.overlap_start)} - {formatShanghaiDateTime(c.overlap_end)}
+                </span>
+                ）
               </li>
             ))}
           </ul>
         </div>
       )}
 
-      <search className="lt-card p-3.5 sm:px-4 space-y-2.5">
+      <search aria-label="日历筛选" className="lt-card p-3.5 sm:px-4 space-y-2.5">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="lt-scroll-strip">
             <button
               type="button"
+              aria-pressed={categoryFilter === ""}
               onClick={() => setCategoryFilter("")}
               className={`lt-chip ${categoryFilter === "" ? "lt-chip-active" : ""}`}
             >
@@ -904,6 +917,7 @@ export function CalendarWorkbench() {
               <button
                 key={cat}
                 type="button"
+                aria-pressed={categoryFilter === cat}
                 title={CASE_CATEGORY_META[cat].label}
                 onClick={() => setCategoryFilter(cat)}
                 className={`lt-chip ${categoryFilter === cat ? "lt-chip-active" : ""}`}
@@ -931,8 +945,9 @@ export function CalendarWorkbench() {
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
             <button
               type="button"
+              aria-pressed={lawyerFilterId === null}
               onClick={() => setLawyerFilterId(null)}
-              className={`lt-chip py-0.5 ${lawyerFilterId === null ? "lt-chip-active" : ""}`}
+              className={`lt-chip ${lawyerFilterId === null ? "lt-chip-active" : ""}`}
             >
               全部成员
             </button>
@@ -940,10 +955,11 @@ export function CalendarWorkbench() {
               <button
                 key={p.id}
                 type="button"
+                aria-pressed={lawyerFilterId === p.id}
                 onClick={() => setLawyerFilterId(lawyerFilterId === p.id ? null : p.id)}
-                className={`lt-chip py-0.5 ${lawyerFilterId === p.id ? "lt-chip-active" : ""}`}
+                className={`lt-chip ${lawyerFilterId === p.id ? "lt-chip-active" : ""}`}
               >
-                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: p.color }} />
+                <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: p.color }} />
                 <span>{p.name}</span>
               </button>
             ))}
@@ -959,7 +975,7 @@ export function CalendarWorkbench() {
           {calendarQuery.isError ? (
             <div role="alert" className="lt-alert-error flex items-center justify-between gap-3">
               <span>日历数据加载失败，请重试。</span>
-              <button type="button" onClick={() => calendarQuery.refetch()} className="lt-btn-secondary py-1">
+              <button type="button" onClick={() => calendarQuery.refetch()} className="lt-btn-secondary lt-btn-sm">
                 重新加载
               </button>
             </div>
@@ -993,6 +1009,7 @@ export function CalendarWorkbench() {
         {selectedEvent && (
           <aside
             ref={detailAsideRef}
+            aria-label="日程与期限详情"
             className="xl:col-span-4 lt-card p-5 space-y-4 xl:sticky xl:top-2"
           >
             {(() => {
@@ -1019,7 +1036,7 @@ export function CalendarWorkbench() {
                         )}
                         {selectedEvent.is_manual_override && (
                           <span className="rounded-full bg-[var(--md-sys-color-warning-container)] px-2 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-warning-container)]">
-                            人工覆写
+                            手动调整
                           </span>
                         )}
                       </div>
@@ -1028,7 +1045,7 @@ export function CalendarWorkbench() {
                         onClick={() => setSelectedEvent(null)}
                         aria-label="收起详情"
                         title="收起详情 (Esc)"
-                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-on-surface)]"
+                        className="lt-icon-btn"
                       >
                         <X className="h-4 w-4" aria-hidden="true" />
                       </button>
@@ -1069,7 +1086,7 @@ export function CalendarWorkbench() {
                   )}
 
                   {/* Concise Metadata */}
-                  <dl className="lt-surface-tonal p-4 space-y-2.5 text-[13px]">
+                  <dl className="lt-section-divider space-y-2.5 text-[13px]">
                     <div className="flex items-baseline justify-between gap-3">
                       <dt className="text-[var(--md-sys-color-on-surface-variant)] shrink-0">
                         {isDeadline
@@ -1128,13 +1145,13 @@ export function CalendarWorkbench() {
                           <dd className="text-right space-y-1.5">
                             {selectedEvent.conflicts!.map((c) => (
                               <div key={c.schedule_id} className="leading-snug">
-                                <div className="font-medium text-[#9a5b13]">
+                                <div className="font-medium text-[var(--md-sys-color-on-warning-container)]">
                                   <span className="tabular-nums mr-1.5">
                                     {formatShanghaiTimeRange(c.start_time, c.end_time)}
                                   </span>
                                   <span>{c.title}</span>
                                 </div>
-                                <div className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                                <div className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
                                   {formatConflictGapLabel(c)}
                                 </div>
                               </div>
@@ -1221,7 +1238,7 @@ export function CalendarWorkbench() {
                           <summary>
                             <span>提醒设置</span>
                             <span className="flex items-center gap-1.5 text-xs font-normal text-[var(--md-sys-color-on-surface-variant)]">
-                              <span className="truncate max-w-[10.5rem]">
+                              <span className="truncate max-w-[10.5rem] tabular-nums">
                                 {formatReminderRulesSummary(
                                   selectedEvent.reminder_rules ?? [],
                                   ownExactLocalTimes.length
@@ -1413,7 +1430,7 @@ export function CalendarWorkbench() {
                         <summary>
                           <span>提醒设置</span>
                           <span className="flex items-center gap-1.5 text-xs font-normal text-[var(--md-sys-color-on-surface-variant)]">
-                            <span>
+                            <span className="tabular-nums">
                               {isPrivateDeadlineCase
                                 ? "仅本人"
                                 : NOTIFY_TARGET_LABELS[activeDeadline?.notify_target_type ?? notifyTargetType]}
@@ -1459,26 +1476,27 @@ export function CalendarWorkbench() {
                                       const currentCustomIds = activeDeadline?.custom_notify_user_ids ?? [];
                                       const checked = currentCustomIds.includes(u.id);
                                       return (
-                                        <button
-                                          key={u.id}
-                                          type="button"
-                                          disabled={updateDeadlineMut.isPending}
-                                          onClick={() => {
-                                            const nextIds = checked
-                                              ? currentCustomIds.filter((id) => id !== u.id)
-                                              : [...currentCustomIds, u.id];
-                                            updateDeadlineMut.mutate({
-                                              deadlineId: selectedEvent.record_id,
-                                              payload: {
-                                                notify_target_type: "custom",
-                                                custom_notify_user_ids: nextIds,
-                                              },
-                                            });
-                                          }}
-                                          className={`lt-chip py-0.5 ${checked ? "lt-chip-active" : ""}`}
-                                        >
-                                          {u.full_name}
-                                        </button>
+                                          <button
+                                            key={u.id}
+                                            type="button"
+                                            aria-pressed={checked}
+                                            disabled={updateDeadlineMut.isPending}
+                                            onClick={() => {
+                                              const nextIds = checked
+                                                ? currentCustomIds.filter((id) => id !== u.id)
+                                                : [...currentCustomIds, u.id];
+                                              updateDeadlineMut.mutate({
+                                                deadlineId: selectedEvent.record_id,
+                                                payload: {
+                                                  notify_target_type: "custom",
+                                                  custom_notify_user_ids: nextIds,
+                                                },
+                                              });
+                                            }}
+                                            className={`lt-chip ${checked ? "lt-chip-active" : ""}`}
+                                          >
+                                            {u.full_name}
+                                          </button>
                                       );
                                     })}
                                   </div>
@@ -1591,7 +1609,7 @@ export function CalendarWorkbench() {
             ]}
           />
 
-          <div className="lt-surface-tonal p-4 space-y-2.5">
+          <div className="space-y-2.5">
             <div className="flex items-center gap-2">
               <input
                 type="text"
@@ -1600,7 +1618,7 @@ export function CalendarWorkbench() {
                 value={icsUrl}
                 className="lt-input flex-1 py-1.5 text-xs font-mono"
               />
-              <button type="button" onClick={copyIcsUrl} className="lt-btn-primary py-1.5 shrink-0">
+              <button type="button" onClick={copyIcsUrl} className="lt-btn-primary shrink-0">
                 {copiedIcs ? (
                   <Check className="h-3.5 w-3.5" aria-hidden="true" />
                 ) : (
@@ -1618,13 +1636,13 @@ export function CalendarWorkbench() {
             <button
               type="button"
               disabled={rotateIcsMut.isPending}
-              onClick={() => rotateIcsMut.mutate()}
+              onClick={() => setRotateIcsConfirmOpen(true)}
               className="lt-btn-secondary"
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{rotateIcsMut.isPending ? "重置中..." : "重置链接"}</span>
             </button>
-            <button type="button" onClick={() => setIcsModalOpen(false)} className="lt-btn-primary">
+            <button type="button" onClick={() => setIcsModalOpen(false)} className="lt-btn-secondary">
               完成
             </button>
           </div>
@@ -1827,7 +1845,7 @@ export function CalendarWorkbench() {
             </div>
           )}
 
-          <div className="lt-surface-tonal p-3.5 space-y-2">
+          <div className="lt-section-divider space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">提醒</span>
               <Link
@@ -1864,6 +1882,17 @@ export function CalendarWorkbench() {
           </div>
         </form>
       </ModalDialog>
+
+      <ConfirmDialog
+        open={rotateIcsConfirmOpen}
+        onClose={() => setRotateIcsConfirmOpen(false)}
+        onConfirm={() => rotateIcsMut.mutate()}
+        loading={rotateIcsMut.isPending}
+        title="重置日历订阅链接"
+        description="重置后旧的订阅链接将立即失效，外部日历客户端已订阅的日历需重新添加新链接。确定继续吗？"
+        confirmLabel="确认重置"
+        tone="danger"
+      />
 
       <ConfirmDialog
         open={Boolean(deleteScheduleTarget)}

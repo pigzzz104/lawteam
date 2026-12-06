@@ -388,7 +388,11 @@ export function AssistantPage() {
     const content = (overrideText ?? inputText).trim();
     if ((!content && pendingAttachments.length === 0) || streaming) return;
     if (availableModels.length === 0) {
-      setStreamError("尚未配置可用模型，请先在个人设置中添加模型");
+      setStreamError(
+        user?.system_role === "admin"
+          ? "尚未配置可用模型，请先在个人设置中添加模型"
+          : "尚未配置可用模型，请联系管理员在后台配置"
+      );
       return;
     }
 
@@ -805,16 +809,16 @@ export function AssistantPage() {
     return (
       <div className="flex h-full min-h-0 flex-1 items-center justify-center bg-[var(--md-sys-color-surface)] p-6">
         <div className="lt-card max-w-md w-full p-6 text-center space-y-4">
-          <span className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+          <span className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
             <Sparkles className="h-6 w-6" aria-hidden="true" />
           </span>
           <div className="space-y-1">
-            <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
+            <h1 className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
               AI 助手暂未开启
-            </h2>
+            </h1>
             <p className="text-sm text-[var(--md-sys-color-on-surface-variant)]">
               {user?.system_role === "admin"
-                ? "请前往个人设置 → AI 模型配置模型服务商并打开「AI 助手」开关。"
+                ? "请前往个人设置「AI 模型」配置模型服务商并打开「AI 助手」开关。"
                 : "请联系律所管理员在后台开启 AI 助手功能。"}
             </p>
           </div>
@@ -836,7 +840,7 @@ export function AssistantPage() {
           type="button"
           disabled={createSessionMut.isPending}
           onClick={() => createSessionMut.mutate({})}
-          className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--md-sys-color-primary-container)] px-3 text-xs font-semibold text-[var(--md-sys-color-on-primary-container)] transition-colors hover:bg-[#cdddf8] disabled:cursor-not-allowed disabled:opacity-55"
+          className="lt-btn-accent lt-btn-sm"
         >
           <MessageSquarePlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>新对话</span>
@@ -850,7 +854,7 @@ export function AssistantPage() {
             if (isMobileDrawer) setMobileHistoryOpen(false);
             else setHistoryCollapsed(true);
           }}
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:bg-black/[0.05] hover:text-[var(--md-sys-color-on-surface)]"
+          className="lt-icon-btn"
         >
           <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -871,10 +875,10 @@ export function AssistantPage() {
             return (
               <div
                 key={sess.id}
-                className={`group flex items-center gap-1.5 rounded-xl px-2.5 py-2 transition-colors ${
+                className={`group flex items-center gap-1.5 rounded-md px-2.5 py-2 transition-colors ${
                   active
                     ? "bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]"
-                    : "text-[var(--md-sys-color-on-surface)] hover:bg-black/[0.04]"
+                    : "text-[var(--md-sys-color-on-surface)] hover:bg-surface-container"
                 }`}
               >
                 {isRenaming ? (
@@ -904,7 +908,7 @@ export function AssistantPage() {
                     <button
                       type="submit"
                       aria-label="保存标题"
-                      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full hover:bg-black/10"
+                      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full hover:bg-surface-container"
                     >
                       <Check className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -912,7 +916,7 @@ export function AssistantPage() {
                       type="button"
                       aria-label="取消重命名"
                       onClick={() => setRenamingId(null)}
-                      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full hover:bg-black/10"
+                      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full hover:bg-surface-container"
                     >
                       <X className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -921,6 +925,7 @@ export function AssistantPage() {
                   <>
                     <button
                       type="button"
+                      aria-current={active ? "true" : undefined}
                       onClick={() => {
                         setActiveSessionId(sess.id);
                         setStreamError(null);
@@ -929,15 +934,15 @@ export function AssistantPage() {
                       }}
                       className="min-w-0 flex-1 text-left"
                     >
-                      <p className={`truncate text-[13px] ${active ? "font-semibold" : "font-medium"}`}>
+                      <span className={`block truncate text-[13px] ${active ? "font-semibold" : "font-medium"}`}>
                         {sess.title}
-                      </p>
-                      <p className="mt-0.5 text-[11px] opacity-60 tabular-nums">
+                      </span>
+                      <span className="mt-0.5 block text-[11px] opacity-60 tabular-nums">
                         {formatShortTime(sess.updated_at)}
-                      </p>
+                      </span>
                     </button>
 
-                    <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                    <div className="flex shrink-0 items-center gap-0.5 transition-opacity lg:opacity-0 lg:group-hover:opacity-100 lg:focus-within:opacity-100">
                       <button
                         type="button"
                         aria-label="重命名对话"
@@ -946,7 +951,7 @@ export function AssistantPage() {
                           setRenamingId(sess.id);
                           setRenameText(sess.title);
                         }}
-                        className="inline-flex h-6 w-6 items-center justify-center rounded-full hover:bg-black/10"
+                        className="inline-flex h-6 w-6 items-center justify-center rounded-full hover:bg-surface-container"
                       >
                         <Edit3 className="h-3 w-3" aria-hidden="true" />
                       </button>
@@ -955,7 +960,7 @@ export function AssistantPage() {
                         aria-label="删除对话"
                         title="删除"
                         onClick={() => setDeleteTarget(sess)}
-                        className="inline-flex h-6 w-6 items-center justify-center rounded-full hover:bg-black/10 hover:text-[var(--md-sys-color-error)]"
+                        className="inline-flex h-6 w-6 items-center justify-center rounded-full hover:bg-[var(--md-sys-color-error-container)] hover:text-[var(--md-sys-color-on-error-container)]"
                       >
                         <Trash2 className="h-3 w-3" aria-hidden="true" />
                       </button>
@@ -982,10 +987,11 @@ export function AssistantPage() {
       <aside
         aria-label="历史对话列表"
         aria-hidden={historyCollapsed}
+        {...(historyCollapsed ? ({ inert: "" } as Record<string, unknown>) : {})}
         className={`hidden lg:flex shrink-0 flex-col overflow-hidden bg-[var(--md-sys-color-surface-container-low)] transition-[width,opacity] duration-200 ease-out ${
           historyCollapsed
             ? "w-0 opacity-0 pointer-events-none"
-            : "w-[236px] border-r border-black/[0.06] opacity-100"
+            : "w-[236px] border-r border-border/60 opacity-100"
         }`}
       >
         {renderSessionSidebar(false)}
@@ -1001,7 +1007,7 @@ export function AssistantPage() {
             type="button"
             aria-label="关闭历史对话栏"
             onClick={() => setMobileHistoryOpen(false)}
-            className="flex-1 bg-black/25 backdrop-blur-[1px]"
+            className="flex-1 bg-[var(--md-sys-color-scrim)] backdrop-blur-[1px]"
           />
         </div>
       )}
@@ -1017,7 +1023,7 @@ export function AssistantPage() {
               aria-label="展开历史对话"
               title="历史对话"
               onClick={() => setMobileHistoryOpen(true)}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:bg-black/[0.05] hover:text-[var(--md-sys-color-on-surface)] lg:hidden"
+              className="lt-icon-btn lg:hidden"
             >
               <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -1030,7 +1036,7 @@ export function AssistantPage() {
                   aria-label="展开历史对话"
                   title="展开历史对话"
                   onClick={() => setHistoryCollapsed(false)}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:bg-black/[0.05] hover:text-[var(--md-sys-color-on-surface)]"
+                  className="lt-icon-btn"
                 >
                   <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -1040,7 +1046,7 @@ export function AssistantPage() {
                   aria-label="新建对话"
                   title="新建对话"
                   onClick={() => createSessionMut.mutate({})}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:bg-black/[0.05] hover:text-[var(--md-sys-color-on-surface)] disabled:opacity-55"
+                  className="lt-btn-text lt-btn-sm"
                 >
                   <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>新对话</span>
@@ -1055,15 +1061,25 @@ export function AssistantPage() {
               aria-label="新建对话"
               title="新建对话"
               onClick={() => createSessionMut.mutate({})}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:bg-black/[0.05] hover:text-[var(--md-sys-color-on-surface)] lg:hidden"
+              className="lt-icon-btn lg:hidden"
             >
               <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
             </button>
 
-            {showHeaderTitle && (
-              <h1 className="ml-1 truncate text-[13.5px] font-medium text-[var(--md-sys-color-on-surface-variant)]">
-                {activeSession!.title}
-              </h1>
+            {hasConversation ? (
+              showHeaderTitle ? (
+                <h1 className="ml-1 truncate text-[13.5px] font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                  {activeSession!.title}
+                </h1>
+              ) : (
+                <h1 className="sr-only">AI 助手</h1>
+              )
+            ) : (
+              showHeaderTitle && (
+                <span className="ml-1 truncate text-[13.5px] font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                  {activeSession!.title}
+                </span>
+              )
             )}
           </div>
         </div>
@@ -1072,12 +1088,12 @@ export function AssistantPage() {
         {!hasConversation ? (
           <div className="flex flex-1 min-h-0 flex-col items-center justify-center overflow-y-auto px-4 pb-6 sm:px-6">
             <div className="mx-auto flex w-full max-w-2xl flex-col items-center text-center space-y-5">
-              <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] shadow-sm">
+              <span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] shadow-sm">
                 <Sparkles className="h-6 w-6" aria-hidden="true" />
               </span>
-              <h2 className="text-xl font-semibold tracking-tight text-[var(--md-sys-color-on-surface)]">
+              <h1 className="text-xl font-semibold tracking-tight text-[var(--md-sys-color-on-surface)]">
                 需要处理什么？
-              </h2>
+              </h1>
               <div className="flex flex-wrap justify-center gap-2 max-w-xl">
                 {STARTER_PROMPTS.map((prompt) => (
                   <button
@@ -1097,7 +1113,7 @@ export function AssistantPage() {
                     type="button"
                     aria-label="关闭错误提示"
                     onClick={() => setStreamError(null)}
-                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full hover:bg-black/10"
+                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full hover:bg-error/10"
                   >
                     <X className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -1113,7 +1129,7 @@ export function AssistantPage() {
                   const msg = item.message;
                   return (
                     <div key={item.key} className="flex justify-end">
-                      <div className="max-w-[82%] rounded-[20px] bg-[var(--md-sys-color-primary-container)] px-4 py-3 text-sm text-[var(--md-sys-color-on-primary-container)] space-y-2">
+                      <div className="max-w-[82%] rounded-lg bg-[var(--md-sys-color-primary-container)] px-4 py-3 text-sm text-[var(--md-sys-color-on-primary-container)] space-y-2">
                         {msg.attachments && msg.attachments.length > 0 && (
                           <div className="flex flex-wrap gap-1.5">
                             {msg.attachments.map((att, idx) => {
@@ -1128,7 +1144,7 @@ export function AssistantPage() {
                               return (
                                 <span
                                   key={attId}
-                                  className="inline-flex items-center gap-1 rounded-full bg-white/75 px-2.5 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-surface)]"
+                                  className="inline-flex items-center gap-1 rounded-full bg-surface-lowest/80 px-2.5 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-surface)]"
                                 >
                                   <FileText className="h-3 w-3 shrink-0" aria-hidden="true" />
                                   <span className="max-w-[180px] truncate">{fileName}</span>
@@ -1147,7 +1163,7 @@ export function AssistantPage() {
 
                 return (
                   <div key={item.key} className="w-full space-y-2.5">
-                    <div className="w-full rounded-[20px] border border-border/60 bg-[var(--md-sys-color-surface-container-lowest)] px-4 py-3.5 shadow-[0_1px_3px_rgb(15_23_42/0.03)]">
+                    <div className="w-full rounded-lg border border-border/60 bg-[var(--md-sys-color-surface-container-lowest)] px-4 py-3.5 shadow-[0_1px_3px_rgb(15_23_42/0.03)]">
                       {item.reasoningText && (
                         <ThinkingCollapsible text={item.reasoningText} />
                       )}
@@ -1173,7 +1189,7 @@ export function AssistantPage() {
               {/* Active streaming reply (same w-full width as ProposalCard & composer) */}
               {streaming && (
                 <div className="w-full space-y-2.5">
-                  <div className="w-full rounded-[20px] border border-border/60 bg-[var(--md-sys-color-surface-container-lowest)] px-4 py-3.5 shadow-[0_1px_3px_rgb(15_23_42/0.03)]">
+                  <div className="w-full rounded-lg border border-border/60 bg-[var(--md-sys-color-surface-container-lowest)] px-4 py-3.5 shadow-[0_1px_3px_rgb(15_23_42/0.03)]">
                     {(streaming.reasoning || streaming.isThinking) && (
                       <ThinkingCollapsible
                         text={streaming.reasoning}
@@ -1220,7 +1236,7 @@ export function AssistantPage() {
                     type="button"
                     aria-label="关闭错误提示"
                     onClick={() => setStreamError(null)}
-                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full hover:bg-black/10"
+                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full hover:bg-error/10"
                   >
                     <X className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -1241,10 +1257,10 @@ export function AssistantPage() {
             }}
             onDragLeave={() => setDraggingFiles(false)}
             onDrop={handleDropFiles}
-            className={`mx-auto max-w-3xl rounded-[24px] border transition-[border-color,box-shadow,background-color] ${
+            className={`mx-auto max-w-3xl rounded-xl border transition-[border-color,box-shadow,background-color] ${
               draggingFiles
                 ? "border-[var(--md-sys-color-primary)] bg-primary-container/25 shadow-md"
-                : "border-border/80 bg-[var(--md-sys-color-surface-container-lowest)] shadow-[0_2px_14px_rgb(15_23_42/0.055),0_1px_3px_rgb(15_23_42/0.03)] focus-within:border-primary/45 focus-within:shadow-[0_4px_20px_rgb(24_61_122/0.09)]"
+                : "border-border/80 bg-[var(--md-sys-color-surface-container-lowest)] shadow-[0_2px_14px_rgb(15_23_42/0.055),0_1px_3px_rgb(15_23_42/0.03)] focus-within:border-primary/45 focus-within:shadow-[0_4px_20px_rgb(var(--md-sys-color-primary-rgb)/0.09)]"
             }`}
           >
             {/* Pending attachments strip */}
@@ -1253,12 +1269,15 @@ export function AssistantPage() {
                 {pendingAttachments.map((att) => (
                   <span
                     key={att.attachment_id}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] px-2.5 py-1 text-xs text-[var(--md-sys-color-on-surface)]"
+                    className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-border/70 bg-surface-low px-2.5 py-1 text-xs text-[var(--md-sys-color-on-surface)]"
                   >
-                    <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--md-sys-color-primary)]" />
+                    <FileText
+                      className="h-3.5 w-3.5 shrink-0 text-[var(--md-sys-color-primary)]"
+                      aria-hidden="true"
+                    />
                     <span className="max-w-[180px] truncate font-medium">{att.file_name}</span>
-                    <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-                      {(att.size_bytes / 1024).toFixed(0)}KB
+                    <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                      {att.size_bytes < 1024 ? "<1KB" : `${Math.round(att.size_bytes / 1024)}KB`}
                     </span>
                     <button
                       type="button"
@@ -1268,7 +1287,7 @@ export function AssistantPage() {
                           prev.filter((a) => a.attachment_id !== att.attachment_id)
                         )
                       }
-                      className="inline-flex h-4 w-4 items-center justify-center rounded-full hover:bg-black/10"
+                      className="inline-flex h-4 w-4 items-center justify-center rounded-full hover:bg-surface-container"
                     >
                       <X className="h-3 w-3" aria-hidden="true" />
                     </button>
@@ -1277,7 +1296,7 @@ export function AssistantPage() {
                 {uploadingFiles && (
                   <span className="inline-flex items-center gap-1 text-xs text-[var(--md-sys-color-on-surface-variant)]">
                     <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                    <span>正在解析附件…</span>
+                    <span>正在解析附件...</span>
                   </span>
                 )}
               </div>
@@ -1307,11 +1326,12 @@ export function AssistantPage() {
                     aria-hidden="true"
                   />
                   <MdSelect
+                    selectSize="sm"
                     aria-label="选择模型"
                     value={selectedModelId}
                     disabled={availableModels.length === 0 || Boolean(streaming)}
                     onChange={(e) => setSelectedModelId(e.target.value)}
-                    className="!min-h-8 !rounded-full !border-border/70 !bg-[var(--md-sys-color-surface-container-low)] hover:!bg-[var(--md-sys-color-surface-container)] !py-1 !pl-7 !pr-7 !text-xs !w-auto max-w-[180px]"
+                    className="min-h-8 w-auto max-w-[240px] truncate rounded-full border-border/70 bg-surface-low py-1 pl-7 hover:bg-surface-container"
                   >
                     {availableModels.length === 0 ? (
                       <option value="">未配置模型</option>
@@ -1327,7 +1347,7 @@ export function AssistantPage() {
 
                 {/* Dynamic thinking level control based on current model capabilities */}
                 {modelThinkingLevels.length === 1 && (
-                  <span className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-border/70 bg-[var(--md-sys-color-surface-container-low)] px-3 py-1 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                  <span className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-border/70 bg-surface-low px-3 py-1 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
                     <BrainCircuit
                       className="h-3.5 w-3.5 shrink-0 text-[var(--md-sys-color-primary)]"
                       aria-hidden="true"
@@ -1342,11 +1362,12 @@ export function AssistantPage() {
                       aria-hidden="true"
                     />
                     <MdSelect
+                      selectSize="sm"
                       aria-label="思考档位"
                       value={effectiveThinkingLevel}
                       disabled={Boolean(streaming)}
                       onChange={(e) => setThinkingLevel(e.target.value as ThinkingLevel)}
-                      className="!min-h-8 !rounded-full !border-primary/30 !bg-[var(--md-sys-color-surface-container-low)] hover:!bg-[var(--md-sys-color-surface-container)] !text-[var(--md-sys-color-primary)] !font-medium !py-1 !pl-7 !pr-7 !text-xs !w-auto"
+                      className="min-h-8 w-auto rounded-full border-primary/30 bg-surface-low py-1 pl-7 font-medium text-[var(--md-sys-color-primary)] hover:bg-surface-container"
                     >
                       {modelThinkingLevels.map((opt) => (
                         <option key={opt.value} value={opt.value}>
@@ -1364,7 +1385,7 @@ export function AssistantPage() {
                   onSelect={(files) => void handleUploadFiles(files)}
                   ariaLabel="上传 PDF 或图片附件"
                   title="上传 PDF 或图片附件"
-                  className="lt-chip !border-border/70 !bg-[var(--md-sys-color-surface-container-low)] hover:!bg-[var(--md-sys-color-surface-container)] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+                  className="lt-chip border-border/70 bg-surface-low hover:bg-surface-container cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Paperclip className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>附件</span>
@@ -1377,13 +1398,14 @@ export function AssistantPage() {
                     aria-hidden="true"
                   />
                   <MdSelect
+                    selectSize="sm"
                     aria-label="关联案件"
                     value={boundCaseId ? String(boundCaseId) : ""}
                     disabled={Boolean(streaming)}
                     onChange={(e) =>
                       void updateBoundCase(e.target.value ? Number(e.target.value) : null)
                     }
-                    className="!min-h-8 !rounded-full !border-border/70 !bg-[var(--md-sys-color-surface-container-low)] hover:!bg-[var(--md-sys-color-surface-container)] !py-1 !pl-7 !pr-7 !text-xs !w-auto max-w-[190px]"
+                    className="min-h-8 w-auto max-w-[190px] rounded-full border-border/70 bg-surface-low py-1 pl-7 hover:bg-surface-container"
                   >
                     <option value="">不关联案件</option>
                     {(casesQuery.data ?? []).map((c) => (
@@ -1401,7 +1423,7 @@ export function AssistantPage() {
                   <button
                     type="button"
                     onClick={handleStopStream}
-                    className="lt-btn-secondary min-h-8 px-3.5 py-1 text-xs"
+                    className="lt-btn-secondary lt-btn-sm"
                   >
                     <Square className="h-3 w-3 fill-current" aria-hidden="true" />
                     <span>停止</span>
@@ -1415,7 +1437,7 @@ export function AssistantPage() {
                       availableModels.length === 0
                     }
                     onClick={() => void handleSend()}
-                    className="lt-btn-primary min-h-8 px-4 py-1 text-xs"
+                    className="lt-btn-primary lt-btn-sm px-4"
                   >
                     <SendHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>发送</span>

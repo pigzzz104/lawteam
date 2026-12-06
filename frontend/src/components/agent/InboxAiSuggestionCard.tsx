@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
   ArrowRight,
   Check,
@@ -65,6 +65,7 @@ export function InboxAiSuggestionCard({
   onAdopt,
 }: InboxAiSuggestionCardProps) {
   const [expanded, setExpanded] = useState(true);
+  const panelId = useId();
 
   if (!enrichment) return null;
 
@@ -102,13 +103,14 @@ export function InboxAiSuggestionCard({
   return (
     <section
       aria-label="智能补全"
-      className="rounded-2xl bg-[var(--md-sys-color-surface-container-low)] p-3.5 sm:p-4"
+      className="lt-section-divider"
     >
       <button
         type="button"
         aria-expanded={expanded}
+        aria-controls={panelId}
         onClick={() => setExpanded((prev) => !prev)}
-        className="flex w-full items-center justify-between gap-2 text-left"
+        className="flex w-full items-center justify-between gap-2 rounded-xs text-left"
       >
         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
           <Sparkles className="h-3.5 w-3.5 shrink-0 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
@@ -125,10 +127,10 @@ export function InboxAiSuggestionCard({
       </button>
 
       {expanded && (
-        <div className="mt-3 space-y-2.5">
+        <div id={panelId} className="mt-3 lt-list">
           {/* 1. Missing field suggestions */}
           {fieldEntries.length > 0 && (
-            <div className="rounded-xl bg-[var(--md-sys-color-surface-container-lowest)] px-4 py-3 shadow-[0_1px_2px_rgb(15_23_42/0.03)] space-y-2">
+            <div className="py-2.5 first:pt-0 last:pb-0 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
                   补全字段
@@ -143,7 +145,7 @@ export function InboxAiSuggestionCard({
                     type="button"
                     disabled={disabled || busyAction !== null}
                     onClick={() => onAdopt({ action: "apply_fields" })}
-                    className="lt-btn-text min-h-7 px-2 text-xs font-semibold text-[var(--md-sys-color-primary)]"
+                    className="lt-btn-text-primary lt-btn-sm"
                   >
                     {busyAction === "apply_fields" ? "采纳中..." : "采纳补全"}
                   </button>
@@ -155,7 +157,7 @@ export function InboxAiSuggestionCard({
                     <dt className="shrink-0 text-[var(--md-sys-color-on-surface-variant)]">
                       {item.label}
                     </dt>
-                    <dd className="min-w-0 break-words font-medium text-[var(--md-sys-color-on-surface)]">
+                    <dd className="min-w-0 break-words font-medium text-[var(--md-sys-color-on-surface)] tabular-nums">
                       {item.value}
                     </dd>
                   </div>
@@ -166,7 +168,7 @@ export function InboxAiSuggestionCard({
 
           {/* 2. Candidate cases */}
           {candidateCases.length > 0 && (
-            <div className="rounded-xl bg-[var(--md-sys-color-surface-container-lowest)] px-4 py-3 shadow-[0_1px_2px_rgb(15_23_42/0.03)] space-y-2">
+            <div className="py-2.5 first:pt-0 last:pb-0 space-y-2">
               <span className="block text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
                 候选案件
               </span>
@@ -202,6 +204,11 @@ export function InboxAiSuggestionCard({
                           <Check className="h-3.5 w-3.5 text-[var(--md-sys-color-tertiary)]" aria-hidden="true" />
                           <span>已采纳</span>
                         </span>
+                      ) : isSelected && busyAction !== adoptKey ? (
+                        <span className="shrink-0 inline-flex items-center gap-1 text-xs font-medium text-[var(--md-sys-color-primary)]">
+                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>已选中</span>
+                        </span>
                       ) : (
                         <button
                           type="button"
@@ -213,13 +220,9 @@ export function InboxAiSuggestionCard({
                               confirm_archive: false,
                             })
                           }
-                          className="shrink-0 lt-btn-text min-h-7 px-2 text-xs font-semibold text-[var(--md-sys-color-primary)]"
+                          className="shrink-0 lt-btn-text-primary lt-btn-sm"
                         >
-                          {busyAction === adoptKey
-                            ? "处理中..."
-                            : isSelected
-                              ? "已选中"
-                              : "选中此案"}
+                          {busyAction === adoptKey ? "处理中..." : "选中此案"}
                         </button>
                       )}
                     </div>
@@ -231,7 +234,7 @@ export function InboxAiSuggestionCard({
 
           {/* 3. Multi-document hints */}
           {multiDocHints.length > 0 && (
-            <div className="rounded-xl bg-[var(--md-sys-color-surface-container-lowest)] px-4 py-3 shadow-[0_1px_2px_rgb(15_23_42/0.03)] space-y-2">
+            <div className="py-2.5 first:pt-0 last:pb-0 space-y-2">
               <span className="block text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
                 拆解文书
               </span>
@@ -264,7 +267,7 @@ export function InboxAiSuggestionCard({
 
           {/* 4. Reschedule hint */}
           {rescheduleHint && (
-            <div className="rounded-xl bg-[var(--md-sys-color-surface-container-lowest)] px-4 py-3 shadow-[0_1px_2px_rgb(15_23_42/0.03)] space-y-1.5">
+            <div className="py-2.5 first:pt-0 last:pb-0 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
                   日程改期
@@ -285,7 +288,7 @@ export function InboxAiSuggestionCard({
                           schedule_id: rescheduleHint.schedule_id,
                         })
                       }
-                      className="lt-btn-text min-h-7 px-2 text-xs font-semibold text-[var(--md-sys-color-primary)]"
+                      className="lt-btn-text-primary lt-btn-sm"
                     >
                       {busyAction === "apply_reschedule" ? "更新中..." : "更新日程"}
                     </button>
@@ -336,7 +339,7 @@ export function InboxAiSuggestionCard({
             return (
               <div
                 key={`${dl.title}-${dl.due_date}-${idx}`}
-                className="rounded-xl bg-[var(--md-sys-color-surface-container-lowest)] px-4 py-3 shadow-[0_1px_2px_rgb(15_23_42/0.03)] space-y-1.5"
+                className="py-2.5 first:pt-0 last:pb-0 space-y-1.5"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
@@ -358,7 +361,7 @@ export function InboxAiSuggestionCard({
                           target_case_id: selectedCaseId ? Number(selectedCaseId) : undefined,
                         })
                       }
-                      className="lt-btn-text min-h-7 px-2 text-xs font-semibold text-[var(--md-sys-color-primary)]"
+                      className="lt-btn-text-primary lt-btn-sm"
                     >
                       {busyAction === actionKey ? "录入中..." : "录入期限"}
                     </button>

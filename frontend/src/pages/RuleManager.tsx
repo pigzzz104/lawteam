@@ -346,7 +346,7 @@ export function RuleManager() {
       )}
 
       {isAdmin && pendingRecalcRule && (
-        <div className="lt-alert-warning flex flex-wrap items-center justify-between gap-3">
+        <div role="status" className="lt-alert-warning flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs font-medium">
             规则「{pendingRecalcRule.name}」已变更，可重算受影响在办案件的未办结期限（保留手动调整）。
           </p>
@@ -403,6 +403,7 @@ export function RuleManager() {
         <div className="lt-scroll-strip">
           <button
             type="button"
+            aria-pressed={categoryFilter === ""}
             onClick={() => setCategoryFilter("")}
             className={`lt-chip ${categoryFilter === "" ? "lt-chip-active" : ""}`}
           >
@@ -412,6 +413,7 @@ export function RuleManager() {
             <button
               key={cat}
               type="button"
+              aria-pressed={categoryFilter === cat}
               title={CASE_CATEGORY_META[cat].label}
               onClick={() => setCategoryFilter(cat)}
               className={`lt-chip ${categoryFilter === cat ? "lt-chip-active" : ""}`}
@@ -430,9 +432,9 @@ export function RuleManager() {
             规则库加载失败，请刷新重试。
           </div>
         ) : filteredRules.length === 0 ? (
-          <div className="lt-surface-tonal py-10 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
+          <p className="py-10 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
             没有匹配的法定期限规则
-          </div>
+          </p>
         ) : (
           <div
             tabIndex={0}
@@ -488,7 +490,9 @@ export function RuleManager() {
                             {rule.is_system_builtin ? "系统内置" : "自定义"}
                           </span>
                           <span aria-hidden="true" className="lt-vsep" />
-                          <span className="truncate">{rule.legal_basis}</span>
+                          <span title={rule.legal_basis} className="truncate">
+                            {rule.legal_basis}
+                          </span>
                         </p>
                       </td>
                       <td className="px-3 py-3 whitespace-nowrap text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
@@ -576,7 +580,7 @@ export function RuleManager() {
                                 type="button"
                                 aria-label={`删除规则 ${rule.name}`}
                                 onClick={() => setDeleteTarget(rule)}
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:bg-[var(--md-sys-color-error-container)] hover:text-[var(--md-sys-color-on-error-container)]"
+                                className="lt-icon-btn lt-icon-btn-danger"
                               >
                                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                               </button>
@@ -615,7 +619,7 @@ export function RuleManager() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="rl-name" className="block text-xs font-semibold mb-1">
-                规则名称 *
+                规则名称 <span aria-hidden="true" className="text-[var(--md-sys-color-error)]">*</span>
               </label>
               <input
                 id="rl-name"
@@ -628,7 +632,7 @@ export function RuleManager() {
             </div>
             <div>
               <label htmlFor="rl-cat" className="block text-xs font-semibold mb-1">
-                适用案种 *
+                适用案种 <span aria-hidden="true" className="text-[var(--md-sys-color-error)]">*</span>
               </label>
               <MdSelect
                 id="rl-cat"
@@ -657,7 +661,7 @@ export function RuleManager() {
 
           <div>
             <label htmlFor="rl-trigger" className="block text-xs font-semibold mb-1">
-              触发程序事件 *
+              触发程序事件 <span aria-hidden="true" className="text-[var(--md-sys-color-error)]">*</span>
             </label>
             <MdSelect
               id="rl-trigger"
@@ -678,7 +682,7 @@ export function RuleManager() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label htmlFor="rl-val" className="block text-xs font-semibold mb-1">
-                期限数值 *
+                期限数值 <span aria-hidden="true" className="text-[var(--md-sys-color-error)]">*</span>
               </label>
               <input
                 id="rl-val"
@@ -687,7 +691,7 @@ export function RuleManager() {
                 required
                 value={durationVal}
                 onChange={(e) => setDurationVal(Number(e.target.value))}
-                className="lt-input"
+                className="lt-input tabular-nums"
               />
             </div>
             <div>
@@ -747,14 +751,14 @@ export function RuleManager() {
                 value={offsetsText}
                 onChange={(e) => setOffsetsText(e.target.value)}
                 placeholder="7, 3, 1, 0"
-                className="lt-input"
+                className="lt-input tabular-nums"
               />
             </div>
           </div>
 
           <div>
             <label htmlFor="rl-basis" className="block text-xs font-semibold mb-1">
-              法律依据 *
+              法律依据 <span aria-hidden="true" className="text-[var(--md-sys-color-error)]">*</span>
             </label>
             <input
               id="rl-basis"

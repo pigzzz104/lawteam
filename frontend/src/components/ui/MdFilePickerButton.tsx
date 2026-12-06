@@ -1,5 +1,18 @@
 import { Paperclip } from "lucide-react";
-import { useRef, type ReactNode } from "react";
+import { isValidElement, useRef, type ReactNode } from "react";
+
+function hasTextContent(node: ReactNode): boolean {
+  if (typeof node === "string" || typeof node === "number") {
+    return String(node).trim().length > 0;
+  }
+  if (Array.isArray(node)) {
+    return node.some(hasTextContent);
+  }
+  if (isValidElement<{ children?: ReactNode }>(node)) {
+    return hasTextContent(node.props.children);
+  }
+  return false;
+}
 
 interface MdFilePickerButtonProps {
   onSelect: (files: File[]) => void;
@@ -17,12 +30,14 @@ export function MdFilePickerButton({
   accept,
   multiple = true,
   disabled = false,
-  ariaLabel = "添加附件",
+  ariaLabel,
   title = "添加附件",
   className = "",
   children,
 }: MdFilePickerButtonProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const resolvedAriaLabel =
+    ariaLabel ?? (children === undefined || hasTextContent(children) ? undefined : title);
 
   return (
     <>
@@ -32,6 +47,8 @@ export function MdFilePickerButton({
         accept={accept}
         multiple={multiple}
         disabled={disabled}
+        tabIndex={-1}
+        aria-hidden="true"
         className="sr-only"
         onChange={(e) => {
           const picked = e.target.files ? Array.from(e.target.files) : [];
@@ -44,7 +61,7 @@ export function MdFilePickerButton({
       <button
         type="button"
         disabled={disabled}
-        aria-label={ariaLabel}
+        aria-label={resolvedAriaLabel}
         title={title}
         onClick={() => {
           if (!disabled) inputRef.current?.click();

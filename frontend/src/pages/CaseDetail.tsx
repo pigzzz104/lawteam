@@ -20,6 +20,7 @@ import {
   RefreshCw,
   RotateCcw,
   Save,
+  Shield,
   Trash2,
   Upload,
   Users,
@@ -88,6 +89,7 @@ const AUDIT_FIELD_LABELS: Record<string, string> = {
   old_stage: "原阶段",
   new_stage: "新阶段",
   current_stage: "当前阶段",
+  stage_entered_at: "进入阶段时间",
   procedure_subtype: "程序子类型",
   is_archived: "是否归档",
   visibility: "可见性",
@@ -103,20 +105,24 @@ const AUDIT_FIELD_LABELS: Record<string, string> = {
   crime_type: "案件情形",
   charge_name: "涉嫌罪名",
   is_foreign_related: "是否涉外",
-  folder_rel_path: "归档路径",
   event_type: "事件类型",
   event_date: "事件日期",
   service_method: "送达方式",
   authority_specified_days: "指定天数",
   derived_deadlines: "派生期限数",
+  base_date: "起算日期",
+  raw_due_date: "顺延前到期日",
   due_date: "到期日",
   old_due_date: "原到期日",
   new_due_date: "调整后到期日",
+  roll_reason: "顺延说明",
+  is_manual_override: "手动调整",
   override_reason: "修改原因",
   title: "事项标题",
   legal_basis: "法律依据",
   risk_level: "重要程度",
   notify_target_type: "通知范围",
+  custom_notify_user_ids: "指定提醒成员",
   reminder_offsets_days: "提前提醒天数",
   reminder_rules: "提醒规则",
   personal_custom_alerts: "指定时间提醒",
@@ -127,7 +133,6 @@ const AUDIT_FIELD_LABELS: Record<string, string> = {
   file_name: "文件名",
   subfolder: "归档目录",
   folder_category: "归档目录",
-  rel_file_path: "文件相对路径",
   doc_subtype: "文书子类型",
   members: "办案成员",
   members_count: "成员数",
@@ -144,19 +149,68 @@ const AUDIT_FIELD_LABELS: Record<string, string> = {
   item_type: "分拣类型",
   source: "来源",
   notes: "备注",
+  count: "数量",
+  created_count: "新增条数",
+  updated_count: "更新条数",
+  deleted_count: "清理条数",
 };
+
+const AUDIT_HIDDEN_KEYS = new Set([
+  "rule_code",
+  "idempotency_key",
+  "holiday_roll_mode",
+  "apply_holiday_roll",
+  "folder_rel_path",
+  "rel_file_path",
+  "source_event_id",
+  "case_id",
+  "deadline_id",
+  "schedule_id",
+  "event_id",
+  "document_id",
+  "triage_id",
+  "triage_item_id",
+  "owner_id",
+  "notify_owner_id",
+  "actor_id",
+  "created_by",
+  "updated_by",
+]);
+
+function shouldSkipAuditKey(key: string): boolean {
+  if (AUDIT_HIDDEN_KEYS.has(key)) return true;
+  if (key !== "user_id" && key.endsWith("_id")) return true;
+  if (!(key in AUDIT_FIELD_LABELS) && /^[a-z][a-z0-9_]*$/.test(key)) return true;
+  return false;
+}
 
 const AUDIT_VALUE_ENUMS: Record<string, Record<string, string>> = {
   visibility: { team: "团队协同", private: "个人私密" },
   item_type: {
     invoice_archive: "电子发票归档",
     judicial_stage_and_doc: "司法文书与程序通知",
+    hearing_notice: "开庭/传唤通知",
+    unknown: "其他材料",
   },
   source: {
     inbox: "收件箱",
     wecom_callback: "企业微信快捷操作",
     calendar: "协同日历",
     auto_archive: "自动归档",
+    manual: "手动录入",
+    manual_upload: "手动上传",
+    sms_ingest: "短信接入",
+    email_ingest: "邮件接入",
+  },
+  status: {
+    pending: "待分拣确认",
+    manual: "需人工核验",
+    confirmed: "已确认入案",
+    ignored: "已忽略",
+    active: "在办",
+    archived: "已归档",
+    completed: "已办结",
+    open: "待办",
   },
 };
 
@@ -191,12 +245,50 @@ function formatAuditValue(
   if (typeof val === "string" && AUDIT_VALUE_ENUMS[key]?.[val]) {
     return AUDIT_VALUE_ENUMS[key][val];
   }
-  if ((key === "start_time" || key === "end_time") && typeof val === "string") {
+  if ((key === "start_time" || key === "end_time" || key === "stage_entered_at") && typeof val === "string") {
     return formatShanghaiDateTime(val);
   }
 
   if (Array.isArray(val)) {
     if (val.length === 0) return "无";
+    if (key === "custom_notify_user_ids") {
+      return val
+        .map((item) => (typeof item === "number" ? (userNameMap.get(item) ?? `成员#${item}`) : String(item)))
+        .join("、");
+    }
+    if (key === "reminder_rules") {
+      const unitMap: Record<string, string> = {
+        minute: "分钟",
+        hour: "小时",
+        day: "天",
+        week: "周",
+      };
+      return val
+        .map((item) => {
+          if (item && typeof item === "object") {
+            const obj = item as Record<string, unknown>;
+            const unit = typeof obj.unit === "string" ? (unitMap[obj.unit] ?? obj.unit) : "";
+            const value = obj.value !== undefined ? String(obj.value) : "";
+            const atTime = typeof obj.at_time === "string" && obj.at_time ? ` ${obj.at_time}` : "";
+            if (value && unit) return `提前${value}${unit}${atTime}`;
+          }
+          return null;
+        })
+        .filter((s): s is string => Boolean(s))
+        .join("、") || `${val.length} 条`;
+    }
+    if (key === "personal_custom_alerts") {
+      const formatted = val
+        .map((item) => {
+          if (item && typeof item === "object") {
+            const fireAt = (item as Record<string, unknown>).fire_at;
+            if (typeof fireAt === "string") return formatShanghaiDateTime(fireAt);
+          }
+          return typeof item === "string" ? formatShanghaiDateTime(item) : null;
+        })
+        .filter((s): s is string => Boolean(s));
+      return formatted.length > 0 ? formatted.join("、") : `${val.length} 条`;
+    }
     return val
       .map((item) => {
         if (item && typeof item === "object") {
@@ -214,12 +306,13 @@ function formatAuditValue(
         }
         return formatAuditValue("", item, userNameMap);
       })
-      .join("、");
+      .filter((s) => s !== "" && s !== "-")
+      .join("、") || "-";
   }
 
   if (typeof val === "object") {
     const subEntries = Object.entries(val as Record<string, unknown>).filter(
-      ([, v]) => v !== null && v !== undefined && v !== ""
+      ([k, v]) => !shouldSkipAuditKey(k) && v !== null && v !== undefined && v !== ""
     );
     if (subEntries.length === 0) return "-";
     return subEntries
@@ -235,12 +328,25 @@ function formatAuditDetail(
   userNameMap: Map<number, string>
 ): string {
   const entries = Object.entries(detail || {}).filter(
-    ([, v]) => v !== null && v !== undefined && v !== ""
+    ([k, v]) => !shouldSkipAuditKey(k) && v !== null && v !== undefined && v !== ""
   );
   if (entries.length === 0) return "-";
   return entries
     .map(([k, v]) => `${AUDIT_FIELD_LABELS[k] ?? k}：${formatAuditValue(k, v, userNameMap)}`)
     .join("；");
+}
+
+function formatEventNotes(notes: string): string {
+  return notes
+    .replace(/:\s*([a-z][a-z0-9]*(?:_[a-z0-9]+)+)\b/g, (_m, code: string) => {
+      const label = getEventTypeLabel(code);
+      return label !== code ? `：${label}` : "";
+    })
+    .replace(/\b([a-z][a-z0-9]*(?:_[a-z0-9]+)+)\b/g, (code) => {
+      const label = getEventTypeLabel(code);
+      return label !== code ? label : code;
+    })
+    .trim();
 }
 
 export function CaseDetail() {
@@ -560,7 +666,7 @@ export function CaseDetail() {
     onSuccess: (res) => {
       refreshCase();
       setErrorMsg(null);
-      setFeedback(`重算完成，当前匹配 ${res.derived_deadlines.length} 条规则期限（已保留人工锁定）`);
+      setFeedback(`已重算期限，共 ${res.derived_deadlines.length} 条（已保留手动调整项）`);
     },
     onError: (err: Error) => {
       setFeedback(null);
@@ -763,7 +869,11 @@ export function CaseDetail() {
   if (detailQuery.isLoading) {
     return (
       <div className="lt-page-body">
-        <div className="lt-card p-12 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
+        <div
+          role="status"
+          aria-live="polite"
+          className="lt-card p-12 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]"
+        >
           正在加载案件档案...
         </div>
       </div>
@@ -858,7 +968,7 @@ export function CaseDetail() {
               to="/cases"
               aria-label="返回案件管理"
               title="返回案件管理"
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-on-surface)]"
+              className="lt-icon-btn lt-icon-btn-md"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             </Link>
@@ -888,7 +998,7 @@ export function CaseDetail() {
             )}
 
             <button type="button" onClick={openEditCaseModal} className="lt-btn-secondary">
-              <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+              <Edit3 className="h-4 w-4" aria-hidden="true" />
               <span>编辑信息</span>
             </button>
 
@@ -901,9 +1011,10 @@ export function CaseDetail() {
                   setCustodyError(null);
                   setCustodyEditOpen(true);
                 }}
-                className="lt-btn-accent"
+                className="lt-btn-secondary"
               >
-                羁押状态
+                <Shield className="h-4 w-4" aria-hidden="true" />
+                <span>羁押状态</span>
               </button>
             )}
 
@@ -913,18 +1024,18 @@ export function CaseDetail() {
                   type="button"
                   disabled={updateCaseMut.isPending}
                   onClick={() => setArchiveConfirmOpen(true)}
-                  className="lt-btn-text"
+                  className="lt-btn-secondary"
                 >
-                  <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Archive className="h-4 w-4" aria-hidden="true" />
                   <span>{c.is_archived ? "解除归档" : "结案归档"}</span>
                 </button>
                 <button
                   type="button"
                   disabled={deleteCaseMut.isPending}
                   onClick={() => setDeleteCaseConfirmOpen(true)}
-                  className="lt-btn-text hover:bg-[var(--md-sys-color-error-container)] hover:text-[var(--md-sys-color-error)]"
+                  className="lt-btn-danger"
                 >
-                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
                   <span>删除</span>
                 </button>
               </>
@@ -936,18 +1047,19 @@ export function CaseDetail() {
       <div className="lt-page-body">
       {/* Case Summary Card */}
       <section className="lt-card p-5 sm:p-6 space-y-5">
+        <h2 className="sr-only">案件概览</h2>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5 text-sm text-[var(--md-sys-color-on-surface-variant)]">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:gap-x-2.5 text-sm text-[var(--md-sys-color-on-surface-variant)]">
             <span className="font-semibold text-[var(--md-sys-color-primary)]">
               {CASE_CATEGORY_META[c.case_category].label}
             </span>
-            <span aria-hidden="true" className="lt-vsep" />
+            <span aria-hidden="true" className="lt-vsep hidden sm:inline-block" />
             <span>{c.procedure_subtype}</span>
-            <span aria-hidden="true" className="lt-vsep" />
+            <span aria-hidden="true" className="lt-vsep hidden sm:inline-block" />
             <span className="tabular-nums">{c.case_number || "暂无案号"}</span>
             {c.visibility === "private" && (
               <>
-                <span aria-hidden="true" className="lt-vsep" />
+                <span aria-hidden="true" className="lt-vsep hidden sm:inline-block" />
                 <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
                   个人私密
                 </span>
@@ -992,7 +1104,7 @@ export function CaseDetail() {
         {showStageStepper && (
           <nav
             aria-label="案件程序阶段进度"
-            className="lt-surface-tonal flex items-center gap-2 overflow-x-auto px-4 py-3 [scrollbar-width:none]"
+            className="lt-section-divider flex items-center gap-2 overflow-x-auto [scrollbar-width:none]"
           >
             {stepperStages.map((sg, idx) => {
               const isCurrent = sg === c.current_stage;
@@ -1009,7 +1121,7 @@ export function CaseDetail() {
                         ? `当前阶段（进入于 ${formatShanghaiDateTime(c.stage_entered_at)}）`
                         : `切换至「${sg}」`
                     }
-                    className={`group inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs transition-colors ${
+                    className={`group inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs transition-colors ${
                       isCurrent
                         ? detail.stale_warning
                           ? "font-semibold text-[var(--md-sys-color-on-warning-container)]"
@@ -1037,14 +1149,14 @@ export function CaseDetail() {
                         detail.stale_warning ? (
                           <AlertTriangle className="h-2.5 w-2.5" />
                         ) : (
-                          <span className="h-1.5 w-1.5 rounded-full bg-white" />
+                          <span className="h-1.5 w-1.5 rounded-full bg-[var(--md-sys-color-on-primary)]" />
                         )
                       ) : null}
                     </span>
                     <span>{sg}</span>
                     {isCurrent && (
                       <span
-                        className={`text-[11px] font-medium tabular-nums ${
+                        className={`text-xs font-medium tabular-nums ${
                           detail.stale_warning
                             ? "text-[var(--md-sys-color-on-warning-container)]"
                             : "text-[var(--md-sys-color-on-surface-variant)]"
@@ -1070,11 +1182,12 @@ export function CaseDetail() {
           </nav>
         )}
 
-        <dl className="lt-surface-tonal grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 p-4 text-sm">
+        <dl className="lt-section-divider grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 text-sm">
           <div>
             <dt className="text-xs text-[var(--md-sys-color-on-surface-variant)]">委托人</dt>
             <dd className="mt-0.5 font-semibold">
-              {c.client_name} {c.client_id_last4 ? `(*${c.client_id_last4})` : ""}
+              {c.client_name}
+              {c.client_id_last4 ? <span className="tabular-nums"> (*{c.client_id_last4})</span> : null}
             </dd>
           </div>
           <div>
@@ -1108,6 +1221,7 @@ export function CaseDetail() {
               ) : (
                 <button
                   type="button"
+                  aria-label="管理办案成员"
                   onClick={() => setActiveTab("members")}
                   className="flex flex-wrap items-center gap-1.5 text-left group"
                 >
@@ -1125,7 +1239,7 @@ export function CaseDetail() {
                       >
                         <span>{m.full_name}</span>
                         {m.role_in_case === "lead" && (
-                          <span className="opacity-70 text-[10.5px]">主办</span>
+                          <span className="opacity-70 text-xs">主办</span>
                         )}
                       </span>
                     );
@@ -1139,83 +1253,93 @@ export function CaseDetail() {
         {/* Next-Up Focus Strip */}
         {(nextDeadline || nextSchedule) && (
           <div
-            className={`grid gap-3 ${
-              nextDeadline && nextSchedule ? "grid-cols-1 md:grid-cols-2" : "grid-cols-1"
+            className={`lt-section-divider grid gap-y-2 ${
+              nextDeadline && nextSchedule
+                ? "grid-cols-1 md:grid-cols-2 md:divide-x md:divide-border/60"
+                : "grid-cols-1"
             }`}
           >
             {nextDeadline && nextDeadlineCountdown && (
-              <button
-                type="button"
-                onClick={() => setActiveTab("deadlines")}
-                className="lt-surface-tonal flex flex-col gap-1 p-3.5 text-left transition-colors hover:border-primary/40 hover:bg-[var(--md-sys-color-surface-container)]"
-              >
-                <div className="flex flex-wrap items-center gap-2 text-sm">
-                  <Clock className="h-4 w-4 shrink-0 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
-                  <span className="shrink-0 text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                    最近期限
-                  </span>
-                  <span className="font-semibold text-[var(--md-sys-color-on-surface)]">
-                    {nextDeadline.title}
-                  </span>
-                  <span className={`text-xs tabular-nums ${nextDeadlineCountdown.textClass}`}>
-                    {nextDeadlineCountdown.label}
-                  </span>
-                  {openDeadlines.length > 1 && (
-                    <span className="shrink-0 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                      +{openDeadlines.length - 1}
+              <div className={nextSchedule ? "md:pr-4" : ""}>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("deadlines")}
+                  className="flex w-full items-start gap-2.5 rounded-md px-2 py-1.5 -mx-2 text-left transition-colors hover:bg-surface-low/80"
+                >
+                  <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
+                  <span className="min-w-0 flex-1 space-y-1">
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
+                      <span className="shrink-0 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                        最近期限
+                      </span>
+                      <span className="font-semibold text-[var(--md-sys-color-on-surface)]">
+                        {nextDeadline.title}
+                      </span>
+                      <span className={`text-xs tabular-nums ${nextDeadlineCountdown.textClass}`}>
+                        {nextDeadlineCountdown.label}
+                      </span>
+                      {openDeadlines.length > 1 && (
+                        <span className="shrink-0 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                          +{openDeadlines.length - 1}
+                        </span>
+                      )}
                     </span>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pl-6 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                  <span className="font-medium text-[var(--md-sys-color-on-surface)]">
-                    {nextDeadline.due_date}
+                    <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                      <span className="font-medium text-[var(--md-sys-color-on-surface)]">
+                        {nextDeadline.due_date}
+                      </span>
+                    </span>
                   </span>
-                </div>
-              </button>
+                </button>
+              </div>
             )}
 
             {nextSchedule && (() => {
               const nextSchedCountdown = getScheduleCountdownMeta(nextSchedule.start_time);
               return (
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("schedules")}
-                  className="lt-surface-tonal flex flex-col gap-1 p-3.5 text-left transition-colors hover:border-primary/40 hover:bg-[var(--md-sys-color-surface-container)]"
-                >
-                  <div className="flex flex-wrap items-center gap-2 text-sm">
-                    <CalendarClock className="h-4 w-4 shrink-0 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
-                    <span className="shrink-0 text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                      {SCHEDULE_CATEGORY_LABELS[nextSchedule.category] || "近期日程"}
-                    </span>
-                    <span className="font-semibold text-[var(--md-sys-color-on-surface)]">
-                      {nextSchedule.title}
-                    </span>
-                    {nextSchedCountdown && (
-                      <span className={`text-xs tabular-nums ${nextSchedCountdown.textClass}`}>
-                        {nextSchedCountdown.label}
-                      </span>
-                    )}
-                    {openSchedules.length > 1 && (
-                      <span className="shrink-0 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                        +{openSchedules.length - 1}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pl-6 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                    <span className="font-medium text-[var(--md-sys-color-on-surface)]">
-                      {formatShanghaiTimeRange(nextSchedule.start_time, nextSchedule.end_time)}
-                    </span>
-                    {nextSchedule.location && (
-                      <>
-                        <span aria-hidden="true" className="lt-vsep" />
-                        <span className="inline-flex items-center gap-1 text-[var(--md-sys-color-primary)]">
-                          <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
-                          <span>{nextSchedule.location}</span>
+                <div className={nextDeadline ? "md:pl-4" : ""}>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("schedules")}
+                    className="flex w-full items-start gap-2.5 rounded-md px-2 py-1.5 -mx-2 text-left transition-colors hover:bg-surface-low/80"
+                  >
+                    <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 space-y-1">
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
+                        <span className="shrink-0 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                          {SCHEDULE_CATEGORY_LABELS[nextSchedule.category] || "近期日程"}
                         </span>
-                      </>
-                    )}
-                  </div>
-                </button>
+                        <span className="font-semibold text-[var(--md-sys-color-on-surface)]">
+                          {nextSchedule.title}
+                        </span>
+                        {nextSchedCountdown && (
+                          <span className={`text-xs tabular-nums ${nextSchedCountdown.textClass}`}>
+                            {nextSchedCountdown.label}
+                          </span>
+                        )}
+                        {openSchedules.length > 1 && (
+                          <span className="shrink-0 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                            +{openSchedules.length - 1}
+                          </span>
+                        )}
+                      </span>
+                      <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                        <span className="font-medium text-[var(--md-sys-color-on-surface)]">
+                          {formatShanghaiTimeRange(nextSchedule.start_time, nextSchedule.end_time)}
+                        </span>
+                        {nextSchedule.location && (
+                          <>
+                            <span aria-hidden="true" className="lt-vsep hidden sm:inline-block" />
+                            <span className="inline-flex items-center gap-1 text-[var(--md-sys-color-primary)]">
+                              <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              <span>{nextSchedule.location}</span>
+                            </span>
+                          </>
+                        )}
+                      </span>
+                    </span>
+                  </button>
+                </div>
               );
             })()}
           </div>
@@ -1276,7 +1400,7 @@ export function CaseDetail() {
                   }}
                   className="lt-btn-primary"
                 >
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Plus className="h-4 w-4" aria-hidden="true" />
                   <span>记录程序节点</span>
                 </button>
                 <button
@@ -1307,20 +1431,20 @@ export function CaseDetail() {
                   }}
                   className="lt-btn-secondary"
                 >
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Plus className="h-4 w-4" aria-hidden="true" />
                   <span>新增自定义期限</span>
                 </button>
               </div>
             </div>
 
             {detail.deadlines.length === 0 ? (
-              <div className="lt-surface-tonal px-4 py-8 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
+              <p className="py-10 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
                 暂无法定期限
-              </div>
+              </p>
             ) : (
               <div className="space-y-4">
                 {openDeadlines.length > 0 && (
-                  <div className="space-y-3">
+                  <div className="lt-list border-t border-border/60">
                     {openDeadlines.map((dl) => {
                       const cd = getDeadlineCountdownMeta(dl.due_date, false);
                       const sourceEv = dl.source_event_id !== null ? eventById.get(dl.source_event_id) : undefined;
@@ -1329,10 +1453,8 @@ export function CaseDetail() {
                         <div
                           key={dl.id}
                           id={`deadline-${dl.id}`}
-                          className={`rounded-[var(--md-sys-shape-corner-md)] border p-4 flex flex-wrap items-center justify-between gap-4 transition-colors ${
-                            isHighlighted
-                              ? "border-[var(--md-sys-color-primary)] bg-primary-container/35 ring-1 ring-primary/30"
-                              : "border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)]"
+                          className={`py-3.5 flex flex-wrap items-center justify-between gap-4 transition-colors ${
+                            isHighlighted ? "bg-primary-container/25 rounded-md px-3 -mx-3" : ""
                           }`}
                         >
                           <div className="min-w-0 flex-1 space-y-1.5">
@@ -1394,7 +1516,7 @@ export function CaseDetail() {
                                 setOverrideDueDate(dl.due_date);
                                 setOverrideReason(dl.override_reason || "");
                               }}
-                              className="lt-btn-secondary min-h-8 px-3 text-xs"
+                              className="lt-btn-secondary lt-btn-sm"
                             >
                               调整到期日
                             </button>
@@ -1407,7 +1529,7 @@ export function CaseDetail() {
                                   payload: { is_completed: true },
                                 })
                               }
-                              className="lt-btn-primary min-h-8 px-3.5 text-xs"
+                              className="lt-btn-primary lt-btn-sm"
                             >
                               <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                               <span>办结</span>
@@ -1422,15 +1544,15 @@ export function CaseDetail() {
                 {completedDeadlines.length > 0 && (
                   <details className="lt-disclosure" open={openDeadlines.length === 0}>
                     <summary>
-                      <span>已办结期限（{completedDeadlines.length}）</span>
+                      <span className="tabular-nums">已办结期限（{completedDeadlines.length}）</span>
                       <ChevronDown className="h-4 w-4 lt-disclosure-chevron" aria-hidden="true" />
                     </summary>
-                    <div className="lt-disclosure-body space-y-2">
+                    <div className="lt-disclosure-body lt-list">
                       {completedDeadlines.map((dl) => (
                         <div
                           key={dl.id}
                           id={`deadline-${dl.id}`}
-                          className="lt-surface-tonal flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 opacity-80"
+                          className="py-2.5 flex flex-wrap items-center justify-between gap-3 opacity-80"
                         >
                           <div className="space-y-0.5 min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
@@ -1452,7 +1574,7 @@ export function CaseDetail() {
                                 payload: { is_completed: false },
                               })
                             }
-                            className="lt-btn-secondary min-h-8 px-3 py-1 text-xs"
+                            className="lt-btn-secondary lt-btn-sm"
                           >
                             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>重开</span>
@@ -1482,7 +1604,7 @@ export function CaseDetail() {
                 </span>
               </div>
 
-              <ol className="relative space-y-3 border-l-2 border-[var(--md-sys-color-outline-variant)] ml-2 pl-5">
+              <ol className="relative border-l-2 border-[var(--md-sys-color-outline-variant)] ml-2 pl-5">
                 {sortedEvents.map((ev) => {
                   const linkedDls = deadlinesByEventId.get(ev.id) ?? [];
                   const hasCaseSchedules = openSchedules.length + completedSchedules.length > 0;
@@ -1490,9 +1612,9 @@ export function CaseDetail() {
                     <li key={ev.id} className="relative">
                       <span
                         aria-hidden="true"
-                        className="absolute -left-[25px] top-4 h-2.5 w-2.5 rounded-full border-2 border-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-surface-container-lowest)]"
+                        className="absolute -left-[25px] top-3.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-surface-container-lowest)]"
                       />
-                      <div className="lt-surface-tonal p-3.5 flex flex-wrap items-start justify-between gap-2">
+                      <div className="py-2.5 border-b border-border/50 last:border-b-0 flex flex-wrap items-start justify-between gap-2">
                         <div className="space-y-1 min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-semibold text-sm text-[var(--md-sys-color-on-surface)]">
@@ -1507,13 +1629,13 @@ export function CaseDetail() {
                             {ev.authority_specified_days ? (
                               <>
                                 <span aria-hidden="true" className="lt-vsep" />
-                                <span>指定 {ev.authority_specified_days} 天</span>
+                                <span className="tabular-nums">指定 {ev.authority_specified_days} 天</span>
                               </>
                             ) : null}
                             {ev.notes ? (
                               <>
                                 <span aria-hidden="true" className="lt-vsep" />
-                                <span>{ev.notes}</span>
+                                <span>{formatEventNotes(ev.notes)}</span>
                               </>
                             ) : null}
                           </div>
@@ -1526,7 +1648,7 @@ export function CaseDetail() {
                                     key={dl.id}
                                     type="button"
                                     onClick={() => focusDeadlineCard(dl.id)}
-                                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-opacity hover:opacity-85 tabular-nums ${cd.badgeClass}`}
+                                    className={`lt-chip min-h-7 py-0.5 transition-opacity hover:opacity-85 tabular-nums ${cd.badgeClass}`}
                                   >
                                     <span className={dl.is_completed ? "line-through" : ""}>{dl.title}</span>
                                     <span className="opacity-80">{dl.due_date}</span>
@@ -1537,10 +1659,10 @@ export function CaseDetail() {
                                 <button
                                   type="button"
                                   onClick={() => setActiveTab("schedules")}
-                                  className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary-container/50 px-2.5 py-0.5 text-[11px] font-medium text-[var(--md-sys-color-on-primary-container)] hover:opacity-85"
+                                  className="lt-chip min-h-7 py-0.5 border-primary/30 bg-primary-container/50 text-[var(--md-sys-color-on-primary-container)] transition-opacity hover:opacity-85"
                                 >
-                                  <CalendarClock className="h-3 w-3" aria-hidden="true" />
-                                  <span>查看日程开庭 →</span>
+                                  <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>查看日程开庭</span>
                                 </button>
                               )}
                             </div>
@@ -1550,7 +1672,7 @@ export function CaseDetail() {
                           type="button"
                           disabled={recalcMut.isPending}
                           onClick={() => recalcMut.mutate(ev.id)}
-                          className="lt-btn-text min-h-8 px-2.5 text-xs shrink-0"
+                          className="lt-btn-text lt-btn-sm shrink-0"
                         >
                           <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>重算期限</span>
@@ -1634,7 +1756,7 @@ export function CaseDetail() {
                     required
                     value={schedStart}
                     onChange={(e) => setSchedStart(e.target.value)}
-                    className="lt-input"
+                    className="lt-input tabular-nums"
                   />
                 </div>
                 <div>
@@ -1647,11 +1769,11 @@ export function CaseDetail() {
                     required
                     value={schedEnd}
                     onChange={(e) => setSchedEnd(e.target.value)}
-                    className="lt-input"
+                    className="lt-input tabular-nums"
                   />
                 </div>
               </div>
-              <button type="submit" disabled={createSchedMut.isPending} className="lt-btn-primary w-full py-2.5 text-sm">
+              <button type="submit" disabled={createSchedMut.isPending} className="lt-btn-primary w-full">
                 {createSchedMut.isPending ? "保存中..." : "添加日程"}
               </button>
             </form>
@@ -1675,7 +1797,11 @@ export function CaseDetail() {
               )}
             </div>
             {schedulesQuery.isLoading ? (
-              <p className="py-8 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
+              <p
+                role="status"
+                aria-live="polite"
+                className="py-8 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]"
+              >
                 正在加载日程...
               </p>
             ) : schedulesQuery.isError ? (
@@ -1683,19 +1809,19 @@ export function CaseDetail() {
                 日程加载失败。
               </div>
             ) : (schedulesQuery.data?.length ?? 0) === 0 ? (
-              <div className="lt-surface-tonal px-4 py-8 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
+              <p className="py-10 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
                 暂无日程
-              </div>
+              </p>
             ) : (
               <div className="space-y-4">
                 {openSchedules.length > 0 && (
-                  <div className="space-y-3">
+                  <div className="lt-list border-t border-border/60">
                     {openSchedules.map((s) => {
                       const schedCd = getScheduleCountdownMeta(s.start_time);
                       return (
                         <div
                           key={s.id}
-                          className="rounded-[var(--md-sys-shape-corner-md)] border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] p-4 flex flex-wrap items-center justify-between gap-3"
+                          className="py-3.5 flex flex-wrap items-center justify-between gap-3"
                         >
                           <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
@@ -1730,7 +1856,7 @@ export function CaseDetail() {
                               type="button"
                               disabled={toggleSchedMut.isPending}
                               onClick={() => toggleSchedMut.mutate({ schedId: s.id, completed: true })}
-                              className="lt-btn-secondary min-h-8 px-3 text-xs"
+                              className="lt-btn-secondary lt-btn-sm"
                             >
                               标为已完成
                             </button>
@@ -1739,7 +1865,7 @@ export function CaseDetail() {
                               aria-label={`删除日程 ${s.title}`}
                               disabled={deleteSchedMut.isPending}
                               onClick={() => setDeleteSchedTarget({ id: s.id, title: s.title })}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:bg-[var(--md-sys-color-error-container)] hover:text-[var(--md-sys-color-on-error-container)]"
+                              className="lt-icon-btn lt-icon-btn-danger"
                             >
                               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
@@ -1753,14 +1879,14 @@ export function CaseDetail() {
                 {completedSchedules.length > 0 && (
                   <details className="lt-disclosure" open={openSchedules.length === 0}>
                     <summary>
-                      <span>已完成日程（{completedSchedules.length}）</span>
+                      <span className="tabular-nums">已完成日程（{completedSchedules.length}）</span>
                       <ChevronDown className="h-4 w-4 lt-disclosure-chevron" aria-hidden="true" />
                     </summary>
-                    <div className="lt-disclosure-body space-y-2">
+                    <div className="lt-disclosure-body lt-list">
                       {completedSchedules.map((s) => (
                         <div
                           key={s.id}
-                          className="lt-surface-tonal flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 opacity-80"
+                          className="py-2.5 flex flex-wrap items-center justify-between gap-2 opacity-80"
                         >
                           <div className="min-w-0 space-y-0.5">
                             <p className="text-sm font-medium line-through text-[var(--md-sys-color-on-surface-variant)]">
@@ -1781,7 +1907,7 @@ export function CaseDetail() {
                               type="button"
                               disabled={toggleSchedMut.isPending}
                               onClick={() => toggleSchedMut.mutate({ schedId: s.id, completed: false })}
-                              className="lt-btn-secondary min-h-8 px-2.5 text-xs"
+                              className="lt-btn-secondary lt-btn-sm"
                             >
                               重开
                             </button>
@@ -1790,7 +1916,7 @@ export function CaseDetail() {
                               aria-label={`删除日程 ${s.title}`}
                               disabled={deleteSchedMut.isPending}
                               onClick={() => setDeleteSchedTarget({ id: s.id, title: s.title })}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] transition-colors hover:bg-[var(--md-sys-color-error-container)] hover:text-[var(--md-sys-color-on-error-container)]"
+                              className="lt-icon-btn lt-icon-btn-danger"
                             >
                               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
@@ -1863,7 +1989,7 @@ export function CaseDetail() {
               <button
                 type="submit"
                 disabled={uploadMut.isPending || uploadFiles.length === 0}
-                className="lt-btn-primary w-full py-2.5 text-sm"
+                className="lt-btn-primary w-full"
               >
                 <Upload className="h-4 w-4" aria-hidden="true" />
                 <span>{uploadMut.isPending ? "正在归档..." : "上传并归档"}</span>
@@ -1885,12 +2011,12 @@ export function CaseDetail() {
                 共 {totalArchivedFiles} 份文书
               </span>
             </div>
-            <div className="space-y-3">
+            <div className="lt-list border-t border-border/60">
               {STANDARD_CASE_SUBFOLDERS.map((sf) => {
                 const entries = detail.files_tree[sf] ?? [];
                 const isSelectedFolder = uploadSubfolder === sf;
                 return (
-                  <div key={sf} className="lt-surface-tonal p-3.5 space-y-2.5">
+                  <div key={sf} className="py-3.5 space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="flex items-center gap-2 text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
                         <FolderOpen
@@ -1910,7 +2036,7 @@ export function CaseDetail() {
                           <button
                             type="button"
                             onClick={() => setUploadSubfolder(sf)}
-                            className="text-xs font-medium text-[var(--md-sys-color-primary)] hover:underline"
+                            className="lt-btn-text-primary lt-btn-xs"
                           >
                             传到此目录
                           </button>
@@ -1921,11 +2047,11 @@ export function CaseDetail() {
                       </div>
                     </div>
                     {entries.length > 0 && (
-                      <ul className="space-y-2">
+                      <ul className="divide-y divide-border/40 pl-6">
                         {entries.map((entry) => (
                           <li
                             key={entry.rel_path}
-                            className="flex items-center justify-between gap-3 rounded-[var(--md-sys-shape-corner-sm)] border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] px-3 py-2 text-xs"
+                            className="py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
                           >
                             <div className="flex items-center gap-2 min-w-0">
                               <FileText
@@ -1942,7 +2068,7 @@ export function CaseDetail() {
                             <button
                               type="button"
                               onClick={() => handleDownload(entry.rel_path, entry.file_name)}
-                              className="lt-btn-text min-h-8 px-2.5 text-xs shrink-0"
+                              className="lt-btn-text lt-btn-sm shrink-0"
                             >
                               <Download className="h-3.5 w-3.5" aria-hidden="true" />
                               <span>下载</span>
@@ -1978,18 +2104,18 @@ export function CaseDetail() {
                 onClick={() => saveMembersMut.mutate()}
                 className="lt-btn-primary"
               >
-                <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                <Save className="h-4 w-4" aria-hidden="true" />
                 <span>{saveMembersMut.isPending ? "保存中..." : "保存角色分配"}</span>
               </button>
             )}
           </div>
 
           {c.visibility === "private" ? (
-            <div className="lt-surface-tonal p-4 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+            <p className="py-6 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
               私密案件仅本人可见，不支持添加成员。
-            </div>
+            </p>
           ) : (
-            <div className="space-y-2.5">
+            <div className="lt-list border-t border-border/60">
               {visibleMemberUsers.map((u) => {
                 const currentRole = effectiveMembersMap[u.id] ?? "none";
                 if (!isManager && currentRole === "none") return null;
@@ -1997,10 +2123,11 @@ export function CaseDetail() {
                 return (
                   <div
                     key={u.id}
-                    className="lt-surface-tonal flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm"
+                    className="py-3 flex flex-wrap items-center justify-between gap-3 text-sm"
                   >
                     <div className="flex items-center gap-2.5">
                       <span
+                        aria-hidden="true"
                         className="h-8 w-8 rounded-full border flex items-center justify-center text-xs font-semibold"
                         style={{
                           backgroundColor: avatarTone.softBg,
@@ -2012,40 +2139,26 @@ export function CaseDetail() {
                       </span>
                       <div>
                         <p className="font-semibold text-[var(--md-sys-color-on-surface)]">{u.full_name}</p>
-                        <p className="flex items-center gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                          <span>{u.username}</span>
-                          {!u.is_active && (
-                            <>
-                              <span aria-hidden="true" className="lt-vsep" />
-                              <span>已停用</span>
-                            </>
-                          )}
-                        </p>
+                        {!u.is_active && (
+                          <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">已停用</p>
+                        )}
                       </div>
                     </div>
 
                     {isManager && u.is_active ? (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {(["none", "lead", "co"] as const).map((r) => (
-                          <button
-                            key={r}
-                            type="button"
-                            onClick={() => {
-                              setMembersDirty(true);
-                              setDraftMembers({ ...effectiveMembersMap, [u.id]: r });
-                            }}
-                            className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                              currentRole === r
-                                ? r === "none"
-                                  ? "border-transparent bg-[var(--md-sys-color-secondary)] text-[var(--md-sys-color-on-secondary)] font-semibold"
-                                  : "border-transparent bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-semibold"
-                                : "border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-low)]"
-                            }`}
-                          >
-                            {r === "none" ? "未参与" : CASE_MEMBER_ROLE_LABELS[r]}
-                          </button>
-                        ))}
-                      </div>
+                      <MdSegmentedButton<CaseMemberRole | "none">
+                        value={currentRole}
+                        onChange={(nextRole) => {
+                          setMembersDirty(true);
+                          setDraftMembers({ ...effectiveMembersMap, [u.id]: nextRole });
+                        }}
+                        ariaLabel={`${u.full_name} 的办案角色`}
+                        options={[
+                          { value: "none", label: "未参与" },
+                          { value: "lead", label: "主办" },
+                          { value: "co", label: "协办" },
+                        ]}
+                      />
                     ) : (
                       <span className="rounded-full bg-[var(--md-sys-color-secondary-container)] px-3 py-1 text-xs font-semibold text-[var(--md-sys-color-on-secondary-container)]">
                         {currentRole === "none" ? "未参与" : CASE_MEMBER_ROLE_LABELS[currentRole]}
@@ -2078,7 +2191,11 @@ export function CaseDetail() {
             )}
           </div>
           {auditQuery.isLoading ? (
-            <p className="py-8 text-center text-xs text-[var(--md-sys-color-on-surface-variant)]">
+            <p
+              role="status"
+              aria-live="polite"
+              className="py-8 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]"
+            >
               正在加载操作记录...
             </p>
           ) : auditQuery.isError ? (
@@ -2086,15 +2203,15 @@ export function CaseDetail() {
               操作记录加载失败。
             </div>
           ) : (auditQuery.data?.length ?? 0) === 0 ? (
-            <div className="lt-surface-tonal px-4 py-8 text-center text-xs text-[var(--md-sys-color-on-surface-variant)]">
+            <p className="py-10 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
               暂无操作记录
-            </div>
+            </p>
           ) : (
             <div
               tabIndex={0}
               role="region"
               aria-label="案件操作记录表"
-              className="table-wrapper max-h-[520px] rounded-[var(--md-sys-shape-corner-md)] border border-[var(--md-sys-color-outline-variant)]"
+              className="table-wrapper max-h-[520px] rounded-md border border-border/60"
             >
               <table className="text-left text-sm">
                 <caption className="sr-only">案件操作记录表</caption>
@@ -2140,7 +2257,7 @@ export function CaseDetail() {
       <ModalDialog
         open={editCaseOpen}
         onClose={() => setEditCaseOpen(false)}
-        title="编辑案件基础信息"
+        title="编辑案件信息"
         maxWidthClass="max-w-2xl"
       >
         <form
@@ -2198,7 +2315,7 @@ export function CaseDetail() {
                 type="text"
                 value={editNumber}
                 onChange={(e) => setEditNumber(e.target.value)}
-                className="lt-input"
+                className="lt-input tabular-nums"
               />
             </div>
 
@@ -2256,7 +2373,7 @@ export function CaseDetail() {
                 maxLength={4}
                 value={editClientId4}
                 onChange={(e) => setEditClientId4(e.target.value)}
-                className="lt-input"
+                className="lt-input tabular-nums"
               />
             </div>
 
@@ -2308,13 +2425,13 @@ export function CaseDetail() {
                 type="text"
                 value={editJudgePhone}
                 onChange={(e) => setEditJudgePhone(e.target.value)}
-                className="lt-input"
+                className="lt-input tabular-nums"
               />
             </div>
           </div>
 
           {c.case_category === "criminal" && (
-            <div className="lt-surface-tonal p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="lt-section-divider grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label htmlFor="ed-crime-type" className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                   案件情形
@@ -2359,6 +2476,7 @@ export function CaseDetail() {
                 value={editVisibility}
                 onChange={setEditVisibility}
                 columns={2}
+                variant="list"
                 ariaLabel="案件可见性"
                 options={[
                   { value: "team", label: "团队协同" },
@@ -2383,7 +2501,8 @@ export function CaseDetail() {
       <ModalDialog
         open={eventModalOpen}
         onClose={() => setEventModalOpen(false)}
-        title="记录程序节点并推算期限"
+        title="记录程序节点"
+        maxWidthClass="max-w-lg"
       >
         <form
           onSubmit={(e: FormEvent) => {
@@ -2442,7 +2561,7 @@ export function CaseDetail() {
                 required
                 value={eventDate}
                 onChange={(e) => setEventDate(e.target.value)}
-                className="lt-input"
+                className="lt-input tabular-nums"
               />
             </div>
             <div>
@@ -2474,7 +2593,7 @@ export function CaseDetail() {
                 min={1}
                 value={authorityDays}
                 onChange={(e) => setAuthorityDays(e.target.value)}
-                className="lt-input"
+                className="lt-input tabular-nums"
               />
             </div>
           )}
@@ -2507,7 +2626,8 @@ export function CaseDetail() {
       <ModalDialog
         open={dlModalOpen}
         onClose={() => setDlModalOpen(false)}
-        title="新增案件自定义期限"
+        title="新增自定义期限"
+        maxWidthClass="max-w-lg"
       >
         <form
           onSubmit={(e) => {
@@ -2545,7 +2665,7 @@ export function CaseDetail() {
                 required
                 value={dlDate}
                 onChange={(e) => setDlDate(e.target.value)}
-                className="lt-input"
+                className="lt-input tabular-nums"
               />
             </div>
             <div>
@@ -2575,7 +2695,7 @@ export function CaseDetail() {
             </div>
           </div>
 
-          <div className="lt-surface-tonal p-3.5 space-y-2">
+          <div className="lt-section-divider space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">提醒</span>
               <Link
@@ -2653,7 +2773,7 @@ export function CaseDetail() {
                 )}
               </div>
               {dlNotifyTarget === "custom" && (
-                <div className="flex flex-wrap gap-1.5">
+                <div role="group" aria-label="选择提醒接收成员" className="flex flex-wrap gap-1.5">
                   {visibleMemberUsers
                     .filter((u) => u.is_active)
                     .map((u) => {
@@ -2703,7 +2823,8 @@ export function CaseDetail() {
         open={Boolean(overrideTarget)}
         onClose={() => setOverrideTarget(null)}
         title="调整期限到期日"
-        subtitle={overrideTarget ? `${overrideTarget.title}（调整后将锁定，重算不覆盖）` : undefined}
+        subtitle={overrideTarget?.title}
+        maxWidthClass="max-w-md"
       >
         {overrideTarget && (
           <form
@@ -2735,7 +2856,7 @@ export function CaseDetail() {
                 required
                 value={overrideDueDate}
                 onChange={(e) => setOverrideDueDate(e.target.value)}
-                className="lt-input"
+                className="lt-input tabular-nums"
               />
             </div>
             <div>
@@ -2768,6 +2889,7 @@ export function CaseDetail() {
         open={custodyEditOpen}
         onClose={() => setCustodyEditOpen(false)}
         title="更新羁押状态"
+        maxWidthClass="max-w-md"
       >
         <form
           onSubmit={(e) => {
