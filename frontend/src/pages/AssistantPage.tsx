@@ -460,9 +460,13 @@ export function AssistantPage() {
               isThinking: false,
             };
             if (ev.type === "reasoning_delta") {
+              const needsGap =
+                !cur.isThinking &&
+                cur.reasoning.trim().length > 0 &&
+                !cur.reasoning.endsWith("\n");
               return {
                 ...cur,
-                reasoning: cur.reasoning + ev.delta,
+                reasoning: cur.reasoning + (needsGap ? "\n\n" : "") + ev.delta,
                 isThinking: true,
               };
             }
@@ -476,8 +480,16 @@ export function AssistantPage() {
             if (ev.type === "tool_start") {
               const id = ev.call_id || `${ev.tool_name || "tool"}-${cur.tools.length}`;
               const exists = cur.tools.some((t) => t.id === id);
+              const preToolText = cur.content.trim();
+              const mergedReasoning = preToolText
+                ? cur.reasoning.trim()
+                  ? `${cur.reasoning.trim()}\n\n${preToolText}`
+                  : preToolText
+                : cur.reasoning;
               return {
                 ...cur,
+                reasoning: mergedReasoning,
+                content: preToolText ? "" : cur.content,
                 isThinking: false,
                 tools: exists
                   ? cur.tools
@@ -627,7 +639,7 @@ export function AssistantPage() {
     return raw;
   }, [messagesQuery.data?.messages, optimisticUserTurn, activeSessionId]);
 
-  const proposals = useMemo(() => {
+  const allProposals = useMemo(() => {
     const persisted = messagesQuery.data?.proposals ?? [];
     if (!streaming || streaming.proposals.length === 0) return persisted;
     const map = new Map<number, AgentProposalRead>();
@@ -635,6 +647,145 @@ export function AssistantPage() {
     for (const p of streaming.proposals) map.set(p.id, p);
     return Array.from(map.values()).sort((a, b) => a.id - b.id);
   }, [messagesQuery.data?.proposals, streaming]);
+
+  type DisplayTurnItem =
+    | { kind: "user"; key: string; message: AgentMessageRead }
+    | {
+        kind: "assistant_turn";
+        key: string;
+        reasoningText: string;
+        toolItems: ToolCallDisplayItem[];
+        content: string;
+        proposals: AgentProposalRead[];
+      };
+
+  const { displayItems, trailingProposals } = useMemo<{
+    displayItems: DisplayTurnItem[];
+    trailingProposals: AgentProposalRead[];
+  }>(() => {
+    // 1. Group consecutive assistant messages into a single turn bubble
+    const rawTurns: Array<
+      | { kind: "user"; message: AgentMessageRead }
+      | { kind: "assistant_group"; messages: AgentMessageRead[] }
+    > = [];
+
+    for (const msg of visibleMessages) {
+      if (msg.role === "user") {
+        rawTurns.push({ kind: "user", message: msg });
+      } else {
+        const prev = rawTurns[rawTurns.length - 1];
+        if (prev && prev.kind === "assistant_group") {
+          prev.messages.push(msg);
+        } else {
+          rawTurns.push({ kind: "assistant_group", messages: [msg] });
+        }
+      }
+    }
+
+    // 2. Partition persisted proposals chronologically to their owning assistant turn
+    const streamingProposalIds = new Set(
+      (streaming?.proposals ?? []).map((p) => p.id)
+    );
+    const remainingProposals = allProposals.filter(
+      (p) => !streamingProposalIds.has(p.id)
+    );
+    const assignedProposalIds = new Set<number>();
+
+    const items: DisplayTurnItem[] = rawTurns.map((turn, turnIdx) => {
+      if (turn.kind === "user") {
+        return {
+          kind: "user",
+          key: `user-${turn.message.id}`,
+          message: turn.message,
+        };
+      }
+
+      const group = turn.messages;
+      const lastMsg = group[group.length - 1];
+      const finalContentTrimmed = lastMsg.content.trim();
+      let content = finalContentTrimmed;
+      let fallbackSourceIdx = -1;
+
+      if (!content) {
+        for (let i = group.length - 1; i >= 0; i -= 1) {
+          const candidate = group[i].content.trim();
+          if (candidate) {
+            content = candidate;
+            fallbackSourceIdx = i;
+            break;
+          }
+        }
+      }
+
+      const reasoningParts: string[] = [];
+      const toolItems: ToolCallDisplayItem[] = [];
+
+      group.forEach((m, idx) => {
+        const r = m.reasoning_text?.trim();
+        if (r) reasoningParts.push(r);
+
+        for (const [stepIdx, step] of (m.tool_steps ?? []).entries()) {
+          toolItems.push({
+            id: step.call_id || `${m.id}-step-${stepIdx}`,
+            label: step.label,
+            summary: step.summary,
+            status: step.ok ? "done" : "error",
+          });
+        }
+
+        // Fold intermediate pre-tool transition sentences into the single collapsible section
+        const isLast = idx === group.length - 1;
+        const isFallbackBody = idx === fallbackSourceIdx;
+        const midText = m.content.trim();
+        if (
+          !isLast &&
+          !isFallbackBody &&
+          midText &&
+          ((m.tool_steps?.length ?? 0) > 0 || Boolean(finalContentTrimmed))
+        ) {
+          reasoningParts.push(midText);
+        }
+      });
+
+      // Match proposals created before the next user message
+      let nextUserTime = Number.POSITIVE_INFINITY;
+      for (let j = turnIdx + 1; j < rawTurns.length; j += 1) {
+        const nextTurn = rawTurns[j];
+        if (nextTurn.kind === "user") {
+          const ts = Date.parse(nextTurn.message.created_at);
+          if (!Number.isNaN(ts)) nextUserTime = ts;
+          break;
+        }
+      }
+
+      const turnProposals: AgentProposalRead[] = [];
+      for (const p of remainingProposals) {
+        if (assignedProposalIds.has(p.id)) continue;
+        const pTime = Date.parse(p.created_at);
+        if (Number.isNaN(pTime) || pTime <= nextUserTime) {
+          turnProposals.push(p);
+          assignedProposalIds.add(p.id);
+        }
+      }
+
+      return {
+        kind: "assistant_turn",
+        key: `assistant-${group[0].id}-${lastMsg.id}`,
+        reasoningText: reasoningParts.join("\n\n"),
+        toolItems,
+        content,
+        proposals: turnProposals,
+      };
+    });
+
+    const leftover = remainingProposals.filter((p) => !assignedProposalIds.has(p.id));
+    return {
+      displayItems: items,
+      trailingProposals: streaming
+        ? [...leftover, ...(streaming.proposals ?? [])]
+        : leftover,
+    };
+  }, [visibleMessages, allProposals, streaming]);
 
   const sessions = sessionsQuery.data ?? [];
   const activeSession = useMemo(
@@ -957,11 +1108,12 @@ export function AssistantPage() {
         ) : (
           <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-1 pb-6 sm:px-6">
             <div className="mx-auto max-w-3xl space-y-4">
-              {visibleMessages.map((msg) => {
-                if (msg.role === "user") {
+              {displayItems.map((item) => {
+                if (item.kind === "user") {
+                  const msg = item.message;
                   return (
-                    <div key={msg.id} className="flex justify-end">
-                      <div className="max-w-[85%] rounded-[20px] bg-[var(--md-sys-color-primary-container)] px-4 py-3 text-sm text-[var(--md-sys-color-on-primary-container)] space-y-2">
+                    <div key={item.key} className="flex justify-end">
+                      <div className="max-w-[82%] rounded-[20px] bg-[var(--md-sys-color-primary-container)] px-4 py-3 text-sm text-[var(--md-sys-color-on-primary-container)] space-y-2">
                         {msg.attachments && msg.attachments.length > 0 && (
                           <div className="flex flex-wrap gap-1.5">
                             {msg.attachments.map((att, idx) => {
@@ -993,32 +1145,35 @@ export function AssistantPage() {
                   );
                 }
 
-                const toolItems: ToolCallDisplayItem[] = (msg.tool_steps ?? []).map(
-                  (step, idx) => ({
-                    id: step.call_id || `${msg.id}-step-${idx}`,
-                    label: step.label,
-                    summary: step.summary,
-                    status: step.ok ? "done" : "error",
-                  })
-                );
-
                 return (
-                  <div key={msg.id} className="flex justify-start">
-                    <div className="w-full max-w-[92%] rounded-[20px] border border-border/60 bg-[var(--md-sys-color-surface-container-lowest)] px-4 py-3.5 shadow-[0_1px_3px_rgb(15_23_42/0.03)]">
-                      {msg.reasoning_text && (
-                        <ThinkingCollapsible text={msg.reasoning_text} />
+                  <div key={item.key} className="w-full space-y-2.5">
+                    <div className="w-full rounded-[20px] border border-border/60 bg-[var(--md-sys-color-surface-container-lowest)] px-4 py-3.5 shadow-[0_1px_3px_rgb(15_23_42/0.03)]">
+                      {item.reasoningText && (
+                        <ThinkingCollapsible text={item.reasoningText} />
                       )}
-                      {toolItems.length > 0 && <ToolCallStrip items={toolItems} />}
-                      {msg.content && <MarkdownContent content={msg.content} />}
+                      {item.toolItems.length > 0 && (
+                        <ToolCallStrip items={item.toolItems} />
+                      )}
+                      {item.content && <MarkdownContent content={item.content} />}
                     </div>
+
+                    {item.proposals.map((proposal) => (
+                      <ProposalCard
+                        key={proposal.id}
+                        proposal={proposal}
+                        busy={proposalBusyId === proposal.id}
+                        onConfirm={(id) => void handleProposalAction(id, "confirm")}
+                        onCancel={(id) => void handleProposalAction(id, "cancel")}
+                      />
+                    ))}
                   </div>
                 );
               })}
 
-              {/* Active streaming reply */}
+              {/* Active streaming reply (same w-full width as ProposalCard & composer) */}
               {streaming && (
-                <div className="flex justify-start">
-                  <div className="w-full max-w-[92%] rounded-[20px] border border-border/60 bg-[var(--md-sys-color-surface-container-lowest)] px-4 py-3.5 shadow-[0_1px_3px_rgb(15_23_42/0.03)]">
+                <div className="w-full space-y-2.5">
+                  <div className="w-full rounded-[20px] border border-border/60 bg-[var(--md-sys-color-surface-container-lowest)] px-4 py-3.5 shadow-[0_1px_3px_rgb(15_23_42/0.03)]">
                     {(streaming.reasoning || streaming.isThinking) && (
                       <ThinkingCollapsible
                         text={streaming.reasoning}
@@ -1043,10 +1198,10 @@ export function AssistantPage() {
                 </div>
               )}
 
-              {/* Confirmation proposals for this session */}
-              {proposals.length > 0 && (
-                <div className="space-y-2.5">
-                  {proposals.map((proposal) => (
+              {/* Trailing / live streaming confirmation proposals */}
+              {trailingProposals.length > 0 && (
+                <div className="w-full space-y-2.5">
+                  {trailingProposals.map((proposal) => (
                     <ProposalCard
                       key={proposal.id}
                       proposal={proposal}

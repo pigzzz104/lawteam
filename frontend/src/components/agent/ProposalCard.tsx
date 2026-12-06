@@ -206,10 +206,10 @@ export function ProposalCard({
 
   return (
     <div
-      className={`mt-2.5 overflow-hidden rounded-[var(--md-sys-shape-corner-lg)] border bg-[var(--md-sys-color-surface-container-lowest)] shadow-sm ${
+      className={`w-full overflow-hidden rounded-[20px] border bg-[var(--md-sys-color-surface-container-lowest)] shadow-[0_1px_3px_rgb(15_23_42/0.03)] ${
         isDestructive
           ? "border-error/40"
-          : "border-[var(--md-sys-color-outline-variant)]"
+          : "border-border/60"
       }`}
     >
       {isDestructive && (
