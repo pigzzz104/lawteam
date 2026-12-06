@@ -912,7 +912,7 @@ export function InboxTriage() {
           {/* Right Detail & Confirm */}
           {selectedItem && (
             <div ref={detailPanelRef} className="lg:col-span-7 lt-card p-6 space-y-5">
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border/60 pb-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <TriageStatusBadge status={selectedItem.status} />
@@ -1005,6 +1005,7 @@ export function InboxTriage() {
 
               {selectedItem.status !== "ignored" && (
                 <InboxAiSuggestionCard
+                  key={selectedItem.id}
                   enrichment={selectedItem.ai_enrichment}
                   selectedCaseId={targetCaseId}
                   busyAction={adoptBusyAction}
