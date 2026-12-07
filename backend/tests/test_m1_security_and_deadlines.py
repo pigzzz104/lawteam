@@ -412,3 +412,213 @@ def test_sms_parsing_foreign_ruling_and_rule_cleanup(client: TestClient) -> None
                 session.add(u)
                 session.commit()
         _cleanup(case_ids=case_ids, triage_ids=triage_ids, sms_ids=sms_ids)
+
+
+def test_statutory_rules_sync_subtype_exclusion_and_new_rules(client: TestClient) -> None:
+    lawyer_headers = _login(client, "lead_lawyer")
+    case_ids: list[int] = []
+
+    try:
+        # 1. Foreign civil case: pleading_served derives 30d defense + 30d jurisdiction;
+        # switching procedure_subtype to 二审 prunes jurisdiction objection while keeping defense
+        civ_resp = client.post(
+            "/api/cases",
+            headers=lawyer_headers,
+            json={
+                "case_title": "涉外管辖异议与二审防误触测试",
+                "case_category": "civil",
+                "procedure_subtype": "一审",
+                "client_name": "海外原告",
+                "is_foreign_related": True,
+            },
+        )
+        assert civ_resp.status_code == 201
+        civ_id = civ_resp.json()["case"]["id"]
+        case_ids.append(civ_id)
+
+        pl_ev = client.post(
+            f"/api/cases/{civ_id}/events",
+            headers=lawyer_headers,
+            json={"event_type": "pleading_served", "event_date": "2026-08-03"},
+        )
+        assert pl_ev.status_code == 201
+        pl_codes = {d["rule_code"] for d in pl_ev.json()["derived_deadlines"]}
+        assert pl_codes == {"CIVIL_DEFENSE_FOREIGN_30D", "CIVIL_JURISDICTION_FOREIGN_30D"}
+
+        # Pre-litigation preservation 30d
+        pre_ev = client.post(
+            f"/api/cases/{civ_id}/events",
+            headers=lawyer_headers,
+            json={"event_type": "pre_litigation_preservation_done", "event_date": "2026-08-03"},
+        )
+        assert pre_ev.status_code == 201
+        pre_dls = pre_ev.json()["derived_deadlines"]
+        assert [d["rule_code"] for d in pre_dls] == ["CIVIL_PRE_LITIGATION_PRESERVATION_30D"]
+        assert pre_dls[0]["due_date"] == "2026-09-02"
+
+        # First-instance judgment derives 30d foreign appeal
+        jg_ev = client.post(
+            f"/api/cases/{civ_id}/events",
+            headers=lawyer_headers,
+            json={"event_type": "judgment_served", "event_date": "2026-08-03"},
+        )
+        assert jg_ev.status_code == 201
+        assert [d["rule_code"] for d in jg_ev.json()["derived_deadlines"]] == [
+            "CIVIL_APPEAL_FOREIGN_30D"
+        ]
+
+        # Switching to 二审 prunes both jurisdiction objection and first-instance appeal
+        to_second = client.patch(
+            f"/api/cases/{civ_id}",
+            headers=lawyer_headers,
+            json={"procedure_subtype": "二审"},
+        )
+        assert to_second.status_code == 200
+        after_codes = {d["rule_code"] for d in to_second.json()["deadlines"]}
+        assert "CIVIL_DEFENSE_FOREIGN_30D" in after_codes
+        assert "CIVIL_PRE_LITIGATION_PRESERVATION_30D" in after_codes
+        assert "CIVIL_JURISDICTION_FOREIGN_30D" not in after_codes
+        assert "CIVIL_APPEAL_FOREIGN_30D" not in after_codes
+
+        # 2. Criminal: residential surveillance 6m + second-instance judgment no appeal
+        crim_resp = client.post(
+            "/api/cases",
+            headers=lawyer_headers,
+            json={
+                "case_title": "监视居住与刑二审防误触",
+                "case_category": "criminal",
+                "procedure_subtype": "侦查",
+                "client_name": "王某",
+                "custody_status": "监视居住",
+            },
+        )
+        assert crim_resp.status_code == 201
+        crim_id = crim_resp.json()["case"]["id"]
+        case_ids.append(crim_id)
+
+        rs_ev = client.post(
+            f"/api/cases/{crim_id}/events",
+            headers=lawyer_headers,
+            json={"event_type": "residential_surveillance_granted", "event_date": "2026-03-01"},
+        )
+        assert rs_ev.status_code == 201
+        rs_dls = rs_ev.json()["derived_deadlines"]
+        assert [d["rule_code"] for d in rs_dls] == ["CRIM_RESIDENTIAL_SURVEILLANCE_6M"]
+        assert rs_dls[0]["due_date"] == "2026-09-01"
+
+        # Even if subtype stayed 侦查, first-instance judgment still derives 10d appeal (no false negative)
+        crim_jg = client.post(
+            f"/api/cases/{crim_id}/events",
+            headers=lawyer_headers,
+            json={"event_type": "judgment_served", "event_date": "2026-08-03"},
+        )
+        assert crim_jg.status_code == 201
+        assert [d["rule_code"] for d in crim_jg.json()["derived_deadlines"]] == [
+            "CRIM_APPEAL_JUDGMENT_10D"
+        ]
+
+        # Switching to 刑事二审 prunes appeal deadline
+        crim_2nd = client.patch(
+            f"/api/cases/{crim_id}",
+            headers=lawyer_headers,
+            json={"procedure_subtype": "刑事二审"},
+        )
+        assert crim_2nd.status_code == 200
+        assert "CRIM_APPEAL_JUDGMENT_10D" not in {
+            d["rule_code"] for d in crim_2nd.json()["deadlines"]
+        }
+
+        # 3. Administrative: retrial 6m + execution 2y + 行政复议 blocks 15d defendant evidence
+        adm_resp = client.post(
+            "/api/cases",
+            headers=lawyer_headers,
+            json={
+                "case_title": "行政再审与强执测试",
+                "case_category": "administrative",
+                "procedure_subtype": "行政复议",
+                "client_name": "行政相对人",
+            },
+        )
+        assert adm_resp.status_code == 201
+        adm_id = adm_resp.json()["case"]["id"]
+        case_ids.append(adm_id)
+
+        adm_pl = client.post(
+            f"/api/cases/{adm_id}/events",
+            headers=lawyer_headers,
+            json={"event_type": "pleading_served", "event_date": "2026-08-03"},
+        )
+        assert adm_pl.status_code == 201
+        assert adm_pl.json()["derived_deadlines"] == []
+
+        adm_eff = client.post(
+            f"/api/cases/{adm_id}/events",
+            headers=lawyer_headers,
+            json={"event_type": "judgment_effective", "event_date": "2026-03-02"},
+        )
+        assert adm_eff.status_code == 201
+        assert [d["rule_code"] for d in adm_eff.json()["derived_deadlines"]] == ["ADMIN_RETRIAL_6M"]
+
+        adm_exp = client.post(
+            f"/api/cases/{adm_id}/events",
+            headers=lawyer_headers,
+            json={"event_type": "performance_expired", "event_date": "2026-03-02"},
+        )
+        assert adm_exp.status_code == 201
+        assert [d["rule_code"] for d in adm_exp.json()["derived_deadlines"]] == [
+            "ADMIN_EXECUTION_2Y"
+        ]
+
+        # 4. Commercial arbitration: execution 2y
+        arb_resp = client.post(
+            "/api/cases",
+            headers=lawyer_headers,
+            json={
+                "case_title": "商事仲裁强执期测试",
+                "case_category": "commercial_arb",
+                "client_name": "仲裁申请人",
+            },
+        )
+        assert arb_resp.status_code == 201
+        arb_id = arb_resp.json()["case"]["id"]
+        case_ids.append(arb_id)
+
+        arb_exp = client.post(
+            f"/api/cases/{arb_id}/events",
+            headers=lawyer_headers,
+            json={"event_type": "performance_expired", "event_date": "2026-03-02"},
+        )
+        assert arb_exp.status_code == 201
+        assert [d["rule_code"] for d in arb_exp.json()["derived_deadlines"]] == ["ARB_EXECUTION_2Y"]
+
+        # 5. Enforcement notice supports authority_specified_days override
+        enf_resp = client.post(
+            "/api/cases",
+            headers=lawyer_headers,
+            json={
+                "case_title": "执行通知指定天数测试",
+                "case_category": "enforcement",
+                "client_name": "申请执行人",
+            },
+        )
+        assert enf_resp.status_code == 201
+        enf_id = enf_resp.json()["case"]["id"]
+        case_ids.append(enf_id)
+
+        enf_ev = client.post(
+            f"/api/cases/{enf_id}/events",
+            headers=lawyer_headers,
+            json={
+                "event_type": "enforcement_notice_served",
+                "event_date": "2026-08-03",
+                "authority_specified_days": 5,
+            },
+        )
+        assert enf_ev.status_code == 201
+        enf_dls = enf_ev.json()["derived_deadlines"]
+        assert [d["rule_code"] for d in enf_dls] == ["ENF_NOTICE_REPORT_PROPERTY_10D"]
+        # 2026-08-03 + 5 days = 2026-08-08 (Saturday) -> rolls to 2026-08-10 (Monday)
+        assert enf_dls[0]["raw_due_date"] == "2026-08-08"
+        assert enf_dls[0]["due_date"] == "2026-08-10"
+    finally:
+        _cleanup(case_ids=case_ids)

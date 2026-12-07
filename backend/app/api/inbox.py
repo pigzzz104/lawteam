@@ -59,6 +59,7 @@ from app.services.triage_archiver import (
     apply_triage_to_case,
     build_confirm_kwargs_from_triage,
     extract_judge_info_from_payload,
+    infer_procedure_subtype_from_case_number,
     mark_triage_ignored,
     reopen_triage_item,
 )
@@ -660,8 +661,11 @@ def confirm_triage_item(
                     )
                 resolved_crime_type = raw_crime_type
             resolved_charge_name = (cc.charge_name or "").strip() or None
+            inferred_subtype = cc.procedure_subtype or infer_procedure_subtype_from_case_number(
+                cc.case_category, cc.case_number
+            )
             subtype, stage = resolve_default_subtype_and_stage(
-                cc.case_category, cc.procedure_subtype, cc.current_stage
+                cc.case_category, inferred_subtype, cc.current_stage
             )
             existing_paths = {p for p in session.exec(select(Case.folder_rel_path)).all() if p}
             folder_rel_path = file_bridge.build_case_folder_rel_path(

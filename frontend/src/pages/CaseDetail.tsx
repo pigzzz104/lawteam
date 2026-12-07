@@ -2466,7 +2466,7 @@ export function CaseDetail() {
           <MdCheckbox
             checked={editForeign}
             onChange={setEditForeign}
-            label="涉外案件"
+            label="涉外案件（境内无住所）"
           />
 
           {user?.id === c.owner_id && (

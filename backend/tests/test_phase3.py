@@ -412,14 +412,14 @@ def test_court_3tier_phone_last4_retry_and_atomic_confirm_pipeline(
         "open",
         lambda *args, **kwargs: _DummyPdfDoc(
             [
-                "上海市第一中级人民法院\n民事判决书\n（2026）沪01民终6604号\n"
+                "上海市第一中级人民法院\n民事判决书\n（2026）沪01民初6604号\n"
                 "定于2026年06月30日上午9时30分在本院第三法庭公开宣判\n审判员：张敏\n书记员：李青"
             ]
         ),
     )
 
     sms_text = (
-        "【上海市第一中级人民法院】张晨你好，请查收（2026）沪01民终6604号案件中你的送达文书。"
+        "【上海市第一中级人民法院】张晨你好，请查收（2026）沪01民初6604号案件中你的送达文书。"
         "点击链接查阅：https://zxfw.court.gov.cn/zxfw/#/pagesAjkj/app/wssd/index?"
         "qdbh=d912b9c5315f4aafa1662b2e5cbf8fe3&sdbh=2bc0bb21b92f46198b836e53f6d30bf6&sdsin=77b305fb135ee6acca10ab3e138ae23c"
     )
@@ -466,20 +466,20 @@ def test_court_3tier_phone_last4_retry_and_atomic_confirm_pipeline(
             headers=headers,
             json={
                 "create_case": {
-                    "case_title": "张晨合同纠纷二审",
-                    "case_number": "（2026）沪01民终6604号",
+                    "case_title": "张晨合同纠纷一审",
+                    "case_number": "（2026）沪01民初6604号",
                     "case_category": "civil",
-                    "procedure_subtype": "二审",
+                    "procedure_subtype": "一审",
                     "client_name": "张晨",
                     "handling_agency": "上海市第一中级人民法院",
                 },
                 "event_type": "judgment_served",
                 "event_date": "2026-06-12",
                 "service_method": "electronic",
-                "new_stage": "裁判生效",
+                "new_stage": "裁判与上诉期",
                 "create_hearing": {
                     "category": "hearing",
-                    "title": "二审宣判",
+                    "title": "一审宣判",
                     "start_time": "2026-06-30T09:30:00+08:00",
                     "end_time": "2026-06-30T10:30:00+08:00",
                     "location": "上海市一中院第三法庭",
@@ -500,7 +500,7 @@ def test_court_3tier_phone_last4_retry_and_atomic_confirm_pipeline(
 
         with Session(engine) as session:
             c = session.get(Case, cdata["case_id"])
-            assert c is not None and c.current_stage == "裁判生效"
+            assert c is not None and c.current_stage == "裁判与上诉期"
             dls = session.exec(select(Deadline).where(Deadline.case_id == c.id)).all()
             assert any(d.rule_code == "CIVIL_APPEAL_JUDGMENT_15D" and d.due_date == date(2026, 6, 29) for d in dls)
             audits = session.exec(

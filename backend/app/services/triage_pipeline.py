@@ -15,6 +15,7 @@ from sqlmodel import Session, col, select
 from app.config import get_settings
 from app.core.constants import ALLOWED_CRIME_TYPES, AuditAction
 from app.core.security import record_audit_log
+from app.core.seed import resolve_default_subtype_and_stage
 from app.database import engine
 from app.models.entities import (
     AutoTriagePolicy,
@@ -56,6 +57,7 @@ from app.services.triage_archiver import (
     apply_triage_to_case,
     auto_create_case_for_triage,
     find_global_cases_by_number,
+    infer_procedure_subtype_from_case_number,
 )
 
 logger = logging.getLogger(__name__)
@@ -317,9 +319,16 @@ def evaluate_and_apply_auto_triage(
             blocked_policy = _policy_requires_confirm(policies, "routine_doc")
             can_auto_cover = blocked_policy is None
         elif ev_type_probe:
+            inferred_probe_subtype = infer_procedure_subtype_from_case_number(
+                probe_cat, parsed_case_no
+            )
+            probe_subtype, _ = resolve_default_subtype_and_stage(
+                probe_cat, requested_subtype=inferred_probe_subtype
+            )
             probe_case = Case(
                 case_title="probe",
                 case_category=probe_cat,
+                procedure_subtype=probe_subtype,
                 owner_id=owner.id,
                 client_name="probe",
                 folder_rel_path="probe",
@@ -823,7 +832,9 @@ _DOC_EVENT_PRIORITY: dict[str, int] = {
     "case_transferred_arrest": 75,
     "arrest_executed": 75,
     "prosecution_review_started": 75,
+    "pre_litigation_preservation_done": 75,
     "bail_granted": 70,
+    "residential_surveillance_granted": 70,
     "judgment_effective": 70,
     "hearing_scheduled": 50,
     "document_served": 10,

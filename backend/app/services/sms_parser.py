@@ -865,6 +865,13 @@ _SEMANTIC_EVENT_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
         re.compile(r"取保候审(?:决定书|通知书)"),
         re.compile(r"(?:决定|批准|变更为|依法)[^，。；\n]{0,10}取保候审"),
     ),
+    "residential_surveillance_granted": (
+        re.compile(r"监视居住(?:决定书|通知书)"),
+        re.compile(r"(?:决定|变更为|指定居所|依法)[^，。；\n]{0,10}监视居住"),
+    ),
+    "pre_litigation_preservation_done": (
+        re.compile(r"诉前(?:财产|行为)?保全(?:裁定书?|措施|完毕|完成)"),
+    ),
     "prosecution_review_started": (
         re.compile(r"(?:移送|转送|进入|受理|报送)[^，。；\n]{0,14}审查起诉"),
         re.compile(r"审查起诉(?:阶段|环节|期限|告知书|通知书)"),
@@ -891,6 +898,8 @@ _VALID_EVENT_TYPES = frozenset(
         "case_transferred_arrest",
         "arrest_executed",
         "bail_granted",
+        "residential_surveillance_granted",
+        "pre_litigation_preservation_done",
         "prosecution_review_started",
         "hearing_scheduled",
         "document_served",
@@ -922,6 +931,8 @@ def _guess_event_type(content: str, doc_title_hint: Optional[str], patterns: dic
         "case_transferred_arrest",
         "arrest_executed",
         "bail_granted",
+        "residential_surveillance_granted",
+        "pre_litigation_preservation_done",
         "prosecution_review_started",
         "hearing_scheduled",
     )

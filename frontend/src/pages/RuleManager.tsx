@@ -5,7 +5,7 @@ import { rulesApi } from "@/api/client";
 import { ModalDialog } from "@/components/ModalDialog";
 import { PageHeader } from "@/components/PageHeader";
 import { RiskBadge } from "@/components/StatusBadges";
-import { ConfirmDialog, MdSelect, MdSwitch } from "@/components/ui";
+import { ConfirmDialog, MdCheckbox, MdSelect, MdSwitch } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
 import {
   CASE_CATEGORY_META,
@@ -24,18 +24,50 @@ import type {
 type ForeignScope = "any" | "false" | "true";
 type CustodyScope = "any" | "in_custody" | "not_in_custody" | "bail" | "residential";
 type CrimeTypeScope = "any" | "一般犯罪" | "流窜/多次/结伙作案";
+type SubtypeExcludeScope = "any" | "civil_final" | "criminal_final" | "admin_non_first";
+
+const SUBTYPE_EXCLUDE_PRESETS: Record<Exclude<SubtypeExcludeScope, "any">, string[]> = {
+  civil_final: ["二审", "再审"],
+  criminal_final: ["刑事二审"],
+  admin_non_first: ["行政复议", "行政二审"],
+};
 
 const MANAGED_CONDITION_KEYS = new Set([
   "is_foreign_related",
   "custody_status",
   "custody_status_not",
   "crime_type",
+  "procedure_subtype_not",
+  "authority_specifiable",
 ]);
+
+function normalizeSubtypeExcludeList(val: unknown): string[] {
+  if (Array.isArray(val)) {
+    return val.filter((v): v is string => typeof v === "string" && Boolean(v.trim()));
+  }
+  if (typeof val === "string" && val.trim()) {
+    return [val.trim()];
+  }
+  return [];
+}
+
+function matchSubtypeExcludeScope(list: string[]): SubtypeExcludeScope | null {
+  if (list.length === 0) return "any";
+  const sorted = [...list].sort().join("|");
+  for (const [key, preset] of Object.entries(SUBTYPE_EXCLUDE_PRESETS) as Array<
+    [Exclude<SubtypeExcludeScope, "any">, string[]]
+  >) {
+    if ([...preset].sort().join("|") === sorted) return key;
+  }
+  return null;
+}
 
 function extractConditionForm(cond?: Record<string, unknown> | null): {
   foreignScope: ForeignScope;
   custodyScope: CustodyScope;
   crimeTypeScope: CrimeTypeScope;
+  subtypeExcludeScope: SubtypeExcludeScope;
+  authoritySpecifiable: boolean;
   extraFields: Record<string, unknown>;
 } {
   const raw = cond ?? {};
@@ -54,19 +86,37 @@ function extractConditionForm(cond?: Record<string, unknown> | null): {
     crimeTypeScope = raw.crime_type;
   }
 
+  const excludedList = normalizeSubtypeExcludeList(raw.procedure_subtype_not);
+  const matchedExclude = matchSubtypeExcludeScope(excludedList);
+  const subtypeExcludeScope: SubtypeExcludeScope = matchedExclude ?? "any";
+  const authoritySpecifiable = Boolean(raw.authority_specifiable);
+
   const extraFields: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(raw)) {
     if (!MANAGED_CONDITION_KEYS.has(k)) {
       extraFields[k] = v;
     }
   }
-  return { foreignScope, custodyScope, crimeTypeScope, extraFields };
+  if (matchedExclude === null && excludedList.length > 0) {
+    extraFields.procedure_subtype_not = excludedList;
+  }
+  return {
+    foreignScope,
+    custodyScope,
+    crimeTypeScope,
+    subtypeExcludeScope,
+    authoritySpecifiable,
+    extraFields,
+  };
 }
 
 function buildConditionMatch(
   foreignScope: ForeignScope,
   custodyScope: CustodyScope,
   crimeTypeScope: CrimeTypeScope,
+  subtypeExcludeScope: SubtypeExcludeScope,
+  authoritySpecifiable: boolean,
+  durationUnit: "days" | "months" | "years",
   extraFields: Record<string, unknown>
 ): Record<string, unknown> {
   const result: Record<string, unknown> = { ...extraFields };
@@ -79,14 +129,26 @@ function buildConditionMatch(
   else if (custodyScope === "residential") result.custody_status = "监视居住";
 
   if (crimeTypeScope !== "any") result.crime_type = crimeTypeScope;
+
+  if (subtypeExcludeScope !== "any") {
+    result.procedure_subtype_not = SUBTYPE_EXCLUDE_PRESETS[subtypeExcludeScope];
+  }
+  if (authoritySpecifiable && durationUnit === "days") {
+    result.authority_specifiable = true;
+  }
   return result;
 }
 
 function formatConditionTags(cond?: Record<string, unknown> | null): string[] {
   const raw = cond ?? {};
   const tags: string[] = [];
-  if (raw.is_foreign_related === true) tags.push("仅涉外案件");
+  if (raw.is_foreign_related === true) tags.push("仅涉外（境内无住所）");
   else if (raw.is_foreign_related === false) tags.push("仅境内案件");
+
+  const excludedSubtypes = normalizeSubtypeExcludeList(raw.procedure_subtype_not);
+  if (excludedSubtypes.length > 0) {
+    tags.push(`不含${excludedSubtypes.join("/")}`);
+  }
 
   if (raw.custody_status === "在押") tags.push("仅在押");
   else if (raw.custody_status_not === "在押") tags.push("仅非在押");
@@ -96,6 +158,9 @@ function formatConditionTags(cond?: Record<string, unknown> | null): string[] {
 
   if (typeof raw.crime_type === "string" && raw.crime_type) {
     tags.push(raw.crime_type);
+  }
+  if (raw.authority_specifiable === true) {
+    tags.push("支持指定天数");
   }
   return tags;
 }
@@ -143,6 +208,8 @@ export function RuleManager() {
   const [foreignScope, setForeignScope] = useState<ForeignScope>("any");
   const [custodyScope, setCustodyScope] = useState<CustodyScope>("any");
   const [crimeTypeScope, setCrimeTypeScope] = useState<CrimeTypeScope>("any");
+  const [subtypeExcludeScope, setSubtypeExcludeScope] = useState<SubtypeExcludeScope>("any");
+  const [authoritySpecifiable, setAuthoritySpecifiable] = useState(false);
   const [extraConditionFields, setExtraConditionFields] = useState<Record<string, unknown>>({});
   const [durationVal, setDurationVal] = useState(15);
   const [durationUnit, setDurationUnit] = useState<"days" | "months" | "years">("days");
@@ -179,6 +246,8 @@ export function RuleManager() {
     setForeignScope(parsed.foreignScope);
     setCustodyScope(parsed.custodyScope);
     setCrimeTypeScope(parsed.crimeTypeScope);
+    setSubtypeExcludeScope(parsed.subtypeExcludeScope);
+    setAuthoritySpecifiable(parsed.authoritySpecifiable);
     setExtraConditionFields(parsed.extraFields);
   };
 
@@ -226,6 +295,9 @@ export function RuleManager() {
         foreignScope,
         custodyScope,
         crimeTypeScope,
+        subtypeExcludeScope,
+        authoritySpecifiable,
+        durationUnit,
         extraConditionFields
       );
       const parsedOffsets = parseOffsetsText(offsetsText);
@@ -772,7 +844,7 @@ export function RuleManager() {
 
           <div className="border-t border-border/60 pt-3 space-y-2.5">
             <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">适用条件</p>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
                 <label htmlFor="rl-foreign" className="block text-xs font-medium mb-1">
                   涉外属性
@@ -784,7 +856,22 @@ export function RuleManager() {
                 >
                   <option value="any">不限</option>
                   <option value="false">仅境内案件</option>
-                  <option value="true">仅涉外案件</option>
+                  <option value="true">仅涉外（境内无住所）</option>
+                </MdSelect>
+              </div>
+              <div>
+                <label htmlFor="rl-subtype-exclude" className="block text-xs font-medium mb-1">
+                  排除审级/阶段
+                </label>
+                <MdSelect
+                  id="rl-subtype-exclude"
+                  value={subtypeExcludeScope}
+                  onChange={(e) => setSubtypeExcludeScope(e.target.value as SubtypeExcludeScope)}
+                >
+                  <option value="any">不限</option>
+                  <option value="civil_final">不含二审 / 再审（民事）</option>
+                  <option value="criminal_final">不含刑事二审</option>
+                  <option value="admin_non_first">不含行政复议 / 行政二审</option>
                 </MdSelect>
               </div>
               <div>
@@ -818,6 +905,15 @@ export function RuleManager() {
                 </MdSelect>
               </div>
             </div>
+            {durationUnit === "days" && (
+              <div className="pt-1">
+                <MdCheckbox
+                  checked={authoritySpecifiable}
+                  onChange={setAuthoritySpecifiable}
+                  label="支持按办案机关/合同指定天数覆盖"
+                />
+              </div>
+            )}
           </div>
 
           <div className="flex justify-end gap-2 pt-3 border-t border-border/50">

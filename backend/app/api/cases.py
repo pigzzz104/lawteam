@@ -671,7 +671,13 @@ def update_case(
 
     old_stage = case.current_stage
     old_visibility = case.visibility
-    rule_affecting_fields = ("case_category", "is_foreign_related", "custody_status", "crime_type")
+    rule_affecting_fields = (
+        "case_category",
+        "procedure_subtype",
+        "is_foreign_related",
+        "custody_status",
+        "crime_type",
+    )
     old_rule_snapshot = {f: getattr(case, f) for f in rule_affecting_fields}
 
     if "client_id_last4" in updates:

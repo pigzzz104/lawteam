@@ -341,6 +341,7 @@ def _extract_court_fields_from_text(
         ("开庭通知书", "hearing_scheduled"),
         ("传票", "hearing_scheduled"),
         ("取保候审决定书", "bail_granted"),
+        ("监视居住决定书", "residential_surveillance_granted"),
         ("拘留通知书", "detention_notified"),
         ("逮捕通知书", "arrest_executed"),
         ("支付令", "document_served"),

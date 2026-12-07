@@ -146,7 +146,7 @@ def calculate_due_date(
         if used_fallback:
             notes.append("目标年份超出内置节假日表范围，未核验法定节假日与调休，请人工复核")
     elif holiday_roll_mode == HolidayRollMode.NO_ROLL_CUSTODY:
-        notes.append("刑事在押期间依法不因节假日顺延（刑诉法第105条第3款）")
+        notes.append("刑事在押期间依法不因节假日顺延（刑诉法第105条第4款）")
     elif holiday_roll_mode == HolidayRollMode.CALENDAR_EXACT:
         notes.append("自然日精确到期，不顺延")
 

@@ -833,7 +833,7 @@ export function CaseList() {
               <MdCheckbox
                 checked={isForeignRelated}
                 onChange={setIsForeignRelated}
-                label="涉外案件"
+                label="涉外案件（境内无住所）"
               />
 
               {visibility === "team" &&

@@ -239,6 +239,8 @@ def auto_create_case_for_triage(
             inferred_custody = "在押"
         elif ev_guess == "bail_granted":
             inferred_custody = "取保候审"
+        elif ev_guess == "residential_surveillance_granted":
+            inferred_custody = "监视居住"
 
     related_hint: Optional[dict[str, Any]] = None
     if client_name != "待补充委托人" and accessible_ids:
@@ -504,6 +506,8 @@ def apply_triage_to_case(
                     target_case.custody_status = "在押"
                 elif clean_event_type == "bail_granted":
                     target_case.custody_status = "取保候审"
+                elif clean_event_type == "residential_surveillance_granted":
+                    target_case.custody_status = "监视居住"
         target_case.updated_at = now
         session.add(target_case)
 
