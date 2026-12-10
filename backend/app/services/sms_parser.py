@@ -795,6 +795,12 @@ def _extract_sms_invoice_preview(content: str) -> Optional[dict[str, Any]]:
     return None
 
 
+_PRESERVATION_LIFT_RE = re.compile(
+    r"(?:民事裁定书[（(][^）)]*解保[^）)]*[）)]|"
+    r"解除(?:财产|行为|证据)?保全(?:裁定书?|通知书?|措施)?|"
+    r"解除对[^，。；\n]{1,30}(?:查封|冻结|扣押)|"
+    r"(?:裁定|决定|依法)解除(?:查封|冻结|扣押|保全))"
+)
 _CIVIL_APPEALABLE_RULING_RE = re.compile(
     r"(不予受理|管辖权?.{0,6}异议|驳回起诉|驳回.{0,16}的起诉|递交上诉状|提起上诉|可以上诉|如不服本裁定.{0,24}上诉)"
 )
@@ -837,6 +843,8 @@ def classify_ruling_event_type(text: str) -> Optional[str]:
     compact = re.sub(r"[ \t]+", "", text)
     if any(k in compact for k in ("执行异议裁定书", "驳回执行异议", "执行异议审查")):
         return "enforcement_objection_served"
+    if _PRESERVATION_LIFT_RE.search(compact):
+        return "preservation_lifted"
     # Second-instance / retrial final rulings are non-appealable regardless of first-instance summary
     if "终审裁定" in compact or _FINAL_STAGE_CASE_NO_RE.search(compact):
         return "document_served"
@@ -1050,6 +1058,7 @@ _SEMANTIC_EVENT_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
     "preservation_real_estate_done": (
         re.compile(r"(?:已|完成|依法)?(?:查封|冻结|续封|续冻)[^，。；\n]{0,14}(?:不动产|房产|房屋|土地|股权|股份)"),
     ),
+    "preservation_lifted": (_PRESERVATION_LIFT_RE,),
     "prosecution_review_started": (
         re.compile(r"(?:移送|转送|进入|受理|报送)[^，。；\n]{0,14}审查起诉"),
         re.compile(r"审查起诉(?:阶段|环节|期限|告知书|通知书)"),
@@ -1095,6 +1104,7 @@ _VALID_EVENT_TYPES = frozenset(
         "preservation_bank_done",
         "preservation_movable_done",
         "preservation_real_estate_done",
+        "preservation_lifted",
         "enforcement_settlement_signed",
         "performance_expired",
         "admin_act_known",
@@ -1125,6 +1135,7 @@ def _guess_event_type(content: str, doc_title_hint: Optional[str], patterns: dic
         "preservation_bank_done",
         "preservation_movable_done",
         "preservation_real_estate_done",
+        "preservation_lifted",
         "prosecution_review_started",
         "hearing_scheduled",
     )
@@ -1463,6 +1474,7 @@ _SUGGESTED_STAGE_BY_SUBTYPE_EVENT: dict[tuple[str, str, str], str] = {
     ("enforcement", "财产保全", "preservation_bank_done"): "已采取保全/续封盯防",
     ("enforcement", "财产保全", "preservation_movable_done"): "已采取保全/续封盯防",
     ("enforcement", "财产保全", "preservation_real_estate_done"): "已采取保全/续封盯防",
+    ("enforcement", "财产保全", "preservation_lifted"): "续保/解保处理",
 }
 
 

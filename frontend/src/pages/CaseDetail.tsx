@@ -1443,6 +1443,17 @@ export function CaseDetail() {
               </p>
             ) : (
               <div className="space-y-4">
+                {detail.events.some((ev) => ev.event_type === "preservation_lifted") &&
+                  openDeadlines.some(
+                    (dl) => dl.title.includes("续冻") || dl.title.includes("续封")
+                  ) && (
+                    <div className="lt-alert-warning text-xs flex items-start gap-2">
+                      <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                      <span>
+                        本案已记录解除保全，为防部分解保误关，请核对下方未办结续封/续冻提醒后手动办结。
+                      </span>
+                    </div>
+                  )}
                 {openDeadlines.length > 0 && (
                   <div className="lt-list border-t border-border/60">
                     {openDeadlines.map((dl) => {

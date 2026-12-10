@@ -320,6 +320,10 @@ def evaluate_and_apply_auto_triage(
         elif ev_type_probe == "document_served" and triage.downloaded_files and payload.get("doc_title_hint"):
             blocked_policy = _policy_requires_confirm(policies, "routine_doc")
             can_auto_cover = blocked_policy is None
+        elif ev_type_probe == "preservation_lifted":
+            pk = "routine_doc" if triage.downloaded_files else "progress_notice"
+            blocked_policy = _policy_requires_confirm(policies, pk)
+            can_auto_cover = blocked_policy is None
         elif ev_type_probe in ("case_filed", "case_progress_notified"):
             blocked_policy = _policy_requires_confirm(policies, "progress_notice")
             can_auto_cover = blocked_policy is None
@@ -490,6 +494,38 @@ def evaluate_and_apply_auto_triage(
                 else f"常规程序文书「{doc_hint}」已自动归档至「01_司法与程序文书」"
             ),
             **routine_hearing_kwargs,
+        )
+        return triage
+
+    # 3b-1b. Preservation lifted notice/ruling -> auto-archive & conservatively link related 执保 case
+    if ev_type == "preservation_lifted":
+        pk = "routine_doc" if triage.downloaded_files else "progress_notice"
+        lift_policy = _policy_requires_confirm(policies, pk)
+        if lift_policy is not None:
+            payload["triage_decision"] = "needs_confirm"
+            payload["triage_reason"] = (
+                f"已识别解除保全信息，团队策略已将「{lift_policy.label}」设为人工二次复核"
+            )
+            triage.extracted_payload = payload
+            return triage
+        triage.extracted_payload = payload
+        doc_hint = str(payload.get("doc_title_hint") or "解除保全裁定书")
+        apply_triage_to_case(
+            session,
+            item=triage,
+            actor_user=owner,
+            target_case=target_case,
+            file_subfolder="01_司法与程序文书",
+            event_type="preservation_lifted",
+            event_date=_parse_event_date(payload.get("event_date")),
+            event_notes=f"自动归档：{doc_hint}",
+            auto_archived=True,
+            created_case=auto_created_flag,
+            triage_reason=(
+                f"已自动新建案件「{target_case.case_title}」并归档解除保全文书「{doc_hint}」"
+                if auto_created_flag
+                else f"已归档解除保全文书「{doc_hint}」并记录解除保全节点"
+            ),
         )
         return triage
 
@@ -880,6 +916,7 @@ _DOC_EVENT_PRIORITY: dict[str, int] = {
     "bail_granted": 70,
     "residential_surveillance_granted": 70,
     "judgment_effective": 70,
+    "preservation_lifted": 60,
     "hearing_scheduled": 50,
     "case_filed": 25,
     "case_progress_notified": 20,

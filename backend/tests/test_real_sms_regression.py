@@ -353,3 +353,97 @@ def test_preservation_and_general_progress_notices_auto_archive(client) -> None:
             select(AutoTriagePolicy).where(AutoTriagePolicy.policy_key == "progress_notice")
         ).first()
         assert pol is not None and pol.mode == "auto_archive"
+
+
+def test_preservation_lift_cross_links_zhibao_conservatively_without_closing_renewals(client) -> None:
+    """Main-case lift ruling advances related 财产保全 case to 续保/解保处理 and keeps renewals open with notice."""
+    import asyncio
+    import json as _json
+    import secrets
+    from sqlmodel import Session, select
+
+    from app.database import engine
+    from app.models.entities import Case, CaseEvent, Deadline, InboxTriageItem, TriageStatus, User
+    from app.services.sms_normalizer import normalize_sms_request
+    from app.services.triage_pipeline import enrich_and_fetch_triage_item, ingest_sms_and_create_triage
+
+    # 1. Verify PDF classification for 民事裁定书（解保）
+    lift_pdf = _extract_court_fields_from_text(
+        "上海市徐汇区人民法院\n民事裁定书\n（2026）沪0104民初25139号\n裁定解除对被申请人银行存款的冻结。\n本裁定立即开始执行。",
+        "民事裁定书（解保）.pdf",
+        has_text=True,
+    )
+    assert lift_pdf["doc_event_type"] == "preservation_lifted"
+    assert lift_pdf["document_type"] == "民事裁定书（解保）"
+
+    suffix = str(secrets.randbelow(8999) + 1000)
+    zhibao_no = f"（2026）沪0104执保{suffix}号"
+    main_no = f"（2026）沪0104民初{suffix}号"
+
+    with Session(engine) as session:
+        user = session.exec(select(User).where(User.username == "partner_admin")).first()
+        assert user is not None
+
+        # Step A: Create 执保 case with an active 1-year bank preservation renewal deadline
+        sms_freeze = (
+            f"【上海市徐汇区人民法院】你好，林某，你申请执行星河文化科技有限公司财产保全一案，"
+            f"案号{zhibao_no}，本院已于2026年12月01日依法冻结银行存款。"
+        )
+        norm_f = normalize_sms_request(
+            raw_body=_json.dumps({"sender": "12368", "content": sms_freeze}).encode("utf-8"),
+            content_type="application/json",
+            query_params={},
+            headers={},
+            user=user,
+        )
+        _, tri_f, _ = ingest_sms_and_create_triage(session, user, norm_f)
+        assert tri_f.id is not None
+        tri_f_id = tri_f.id
+
+    asyncio.run(enrich_and_fetch_triage_item(tri_f_id, run_fetch=False))
+
+    with Session(engine) as session:
+        user = session.exec(select(User).where(User.username == "partner_admin")).first()
+        assert user is not None
+        zb = session.exec(select(Case).where(Case.case_number == zhibao_no)).first()
+        assert zb is not None and zb.procedure_subtype == "财产保全"
+        assert zb.current_stage == "已采取保全/续封盯防"
+
+        # Step B: Main civil case receives a lift ruling SMS
+        sms_lift = (
+            f"【上海市徐汇区人民法院】你好，林某，你起诉星河文化科技有限公司合同纠纷一案，"
+            f"案号为{main_no}，本院已作出解除财产保全裁定书。"
+        )
+        norm_l = normalize_sms_request(
+            raw_body=_json.dumps({"sender": "12368", "content": sms_lift}).encode("utf-8"),
+            content_type="application/json",
+            query_params={},
+            headers={},
+            user=user,
+        )
+        _, tri_l, _ = ingest_sms_and_create_triage(session, user, norm_l)
+        assert tri_l.id is not None
+        tri_l_id = tri_l.id
+
+    asyncio.run(enrich_and_fetch_triage_item(tri_l_id, run_fetch=False))
+
+    with Session(engine) as session:
+        tri_l_done = session.get(InboxTriageItem, tri_l_id)
+        assert tri_l_done is not None and tri_l_done.status == TriageStatus.CONFIRMED
+        ep = tri_l_done.extracted_payload or {}
+        notice = ep.get("preservation_lift_notice")
+        assert isinstance(notice, dict)
+        assert notice["open_renewal_count"] == 1
+        assert "手动办结" in notice["message"]
+
+        zb = session.exec(select(Case).where(Case.case_number == zhibao_no)).first()
+        assert zb is not None
+        # Related 执保 case advanced to 续保/解保处理
+        assert zb.current_stage == "续保/解保处理"
+        # Cross-case preservation_lifted event recorded on 执保 case
+        zb_events = list(session.exec(select(CaseEvent).where(CaseEvent.case_id == zb.id)).all())
+        assert any(e.event_type == "preservation_lifted" for e in zb_events)
+        # Renewal deadline is CONSERVATIVELY KEPT OPEN (not auto-closed)
+        zb_dls = list(session.exec(select(Deadline).where(Deadline.case_id == zb.id)).all())
+        assert len(zb_dls) == 1
+        assert zb_dls[0].is_completed is False

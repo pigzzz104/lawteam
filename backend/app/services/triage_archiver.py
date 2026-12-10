@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import shutil
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
@@ -367,6 +368,176 @@ def build_confirm_kwargs_from_triage(
     return kwargs
 
 
+_PRESERVATION_RENEWAL_RULE_CODES = frozenset(
+    {
+        "PRESERVATION_BANK_1Y",
+        "PRESERVATION_MOVABLE_2Y",
+        "PRESERVATION_REAL_ESTATE_3Y",
+        "ENF_PRESERVATION_BANK_1Y",
+        "ENF_PRESERVATION_MOVABLE_2Y",
+        "ENF_PRESERVATION_REAL_ESTATE_3Y",
+    }
+)
+
+
+def _norm_party_key(name: Optional[str]) -> str:
+    return re.sub(r"[\s()（）·]+", "", (name or "").strip())
+
+
+def _opponents_overlap(opp_a: Optional[str], opp_b: Optional[str]) -> bool:
+    tokens_a = [_norm_party_key(p) for p in re.split(r"[、,，;；/]+", opp_a or "") if _norm_party_key(p)]
+    tokens_b = [_norm_party_key(p) for p in re.split(r"[、,，;；/]+", opp_b or "") if _norm_party_key(p)]
+    if not tokens_a or not tokens_b:
+        return False
+    for a in tokens_a:
+        for b in tokens_b:
+            if a == b or (len(a) >= 4 and len(b) >= 4 and (a in b or b in a)):
+                return True
+    return False
+
+
+def _link_preservation_lift_conservatively(
+    session: Session,
+    *,
+    actor_user: User,
+    source_case: Case,
+    event_date: date,
+    doc_title: str,
+    source_sms_id: Optional[int],
+    now: datetime,
+) -> Optional[dict[str, Any]]:
+    """Conservatively link preservation lift to related active 财产保全 case(s) without auto-closing deadlines.
+
+    Strictly respects PRIVATE isolation: only touches cases accessible to AND editable by ``actor_user``.
+    """
+    assert actor_user.id is not None
+    assert source_case.id is not None
+
+    open_self_renewals = list(
+        session.exec(
+            select(Deadline).where(
+                Deadline.case_id == source_case.id,
+                Deadline.is_completed == False,  # noqa: E712
+                Deadline.rule_code.in_(_PRESERVATION_RENEWAL_RULE_CODES),  # type: ignore[union-attr]
+            )
+        ).all()
+    )
+
+    linked_cases_info: list[dict[str, Any]] = []
+    total_open_renewals = len(open_self_renewals)
+
+    # When lift arrives on a main litigation case (e.g. 民初), look for related active 财产保全 case(s)
+    src_client_norm = _norm_party_key(source_case.client_name)
+    if (
+        source_case.procedure_subtype != "财产保全"
+        and src_client_norm
+        and source_case.client_name != "待补充委托人"
+    ):
+        accessible_ids = get_accessible_case_ids_filter(actor_user, session)
+        if accessible_ids:
+            cand_pres_cases = list(
+                session.exec(
+                    select(Case).where(
+                        Case.id.in_(accessible_ids),  # type: ignore[union-attr]
+                        Case.id != source_case.id,
+                        Case.is_archived == False,  # noqa: E712
+                        Case.procedure_subtype == "财产保全",
+                    )
+                ).all()
+            )
+            for pc in cand_pres_cases:
+                if pc.id is None:
+                    continue
+                if pc.visibility == CaseVisibility.PRIVATE and pc.owner_id != actor_user.id:
+                    continue
+                if _norm_party_key(pc.client_name) != src_client_norm:
+                    continue
+                if source_case.opponent_name and pc.opponent_name:
+                    if not _opponents_overlap(source_case.opponent_name, pc.opponent_name):
+                        continue
+
+                # Advance related 财产保全 case stage conservatively to 续保/解保处理
+                next_stage = suggest_stage_for_event(
+                    pc.case_category.value,
+                    "preservation_lifted",
+                    procedure_subtype=pc.procedure_subtype,
+                    current_stage=pc.current_stage,
+                )
+                if next_stage and next_stage != pc.current_stage:
+                    pc.current_stage = next_stage
+                    pc.stage_entered_at = now
+                    pc.updated_at = now
+                    session.add(pc)
+
+                # Idempotently record cross-case preservation_lifted event on related 执保 case
+                existing_rel_ev = None
+                if source_sms_id is not None:
+                    existing_rel_ev = session.exec(
+                        select(CaseEvent).where(
+                            CaseEvent.case_id == pc.id,
+                            CaseEvent.event_type == "preservation_lifted",
+                            CaseEvent.source_sms_id == source_sms_id,
+                        )
+                    ).first()
+                if existing_rel_ev is None:
+                    src_ref = source_case.case_number or source_case.case_title
+                    session.add(
+                        CaseEvent(
+                            case_id=pc.id,
+                            event_type="preservation_lifted",
+                            event_date=event_date,
+                            service_method="electronic",
+                            source_sms_id=source_sms_id,
+                            notes=(
+                                f"关联主案 {src_ref} 收到「{doc_title}」；"
+                                "已保守保留未办结续封提醒，请核对是否全部解保后手动办结"
+                            ),
+                            created_by=actor_user.id,
+                        )
+                    )
+
+                pc_open_renewals = list(
+                    session.exec(
+                        select(Deadline).where(
+                            Deadline.case_id == pc.id,
+                            Deadline.is_completed == False,  # noqa: E712
+                            Deadline.rule_code.in_(_PRESERVATION_RENEWAL_RULE_CODES),  # type: ignore[union-attr]
+                        )
+                    ).all()
+                )
+                total_open_renewals += len(pc_open_renewals)
+                linked_cases_info.append(
+                    {
+                        "case_id": pc.id,
+                        "case_number": pc.case_number,
+                        "case_title": pc.case_title,
+                        "stage": pc.current_stage,
+                        "open_renewal_count": len(pc_open_renewals),
+                    }
+                )
+
+    if not linked_cases_info and total_open_renewals == 0:
+        return None
+
+    parts: list[str] = []
+    if linked_cases_info:
+        labels = "、".join(
+            str(x.get("case_number") or x.get("case_title")) for x in linked_cases_info
+        )
+        parts.append(f"已同步推进关联财产保全案（{labels}）至「续保/解保处理」")
+    if total_open_renewals > 0:
+        parts.append(
+            f"检测到 {total_open_renewals} 条未办结续封提醒，为防部分解保误关，请人工核对后手动办结"
+        )
+    else:
+        parts.append("若涉及续封提醒请结合裁定书内容核对")
+    return {
+        "message": "；".join(parts),
+        "linked_cases": linked_cases_info,
+        "open_renewal_count": total_open_renewals,
+    }
+
+
 def apply_triage_to_case(
     session: Session,
     *,
@@ -537,6 +708,25 @@ def apply_triage_to_case(
                     target_case.custody_status = "监视居住"
         target_case.updated_at = now
         session.add(target_case)
+
+        if clean_event_type == "preservation_lifted" and event_date is not None:
+            lift_doc_title = str(extracted.get("doc_title_hint") or "解除保全裁定书")
+            lift_notice = _link_preservation_lift_conservatively(
+                session,
+                actor_user=actor_user,
+                source_case=target_case,
+                event_date=event_date,
+                doc_title=lift_doc_title,
+                source_sms_id=item.sms_id,
+                now=now,
+            )
+            if lift_notice is not None:
+                extracted["preservation_lift_notice"] = lift_notice
+                notice_msg = str(lift_notice.get("message") or "").strip()
+                if notice_msg:
+                    triage_reason = (
+                        f"{triage_reason}；{notice_msg}" if triage_reason else notice_msg
+                    )
 
         if created_case:
             extracted["auto_created_case_id"] = target_case.id

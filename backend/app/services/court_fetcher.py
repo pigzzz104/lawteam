@@ -420,6 +420,12 @@ def _extract_court_fields_from_text(
         ("仲裁调解书", "document_served"),
         ("调解书", "document_served"),
         ("执行异议裁定书", "enforcement_objection_served"),
+        ("解除财产保全裁定书", "preservation_lifted"),
+        ("解除保全裁定书", "preservation_lifted"),
+        ("解除查封通知书", "preservation_lifted"),
+        ("解除冻结通知书", "preservation_lifted"),
+        ("民事裁定书（解保）", "preservation_lifted"),
+        ("民事裁定书(解保)", "preservation_lifted"),
         ("执行裁定书", "ruling_served"),
         ("民事裁定书", "ruling_served"),
         ("刑事裁定书", "ruling_served"),
@@ -472,7 +478,12 @@ def _extract_court_fields_from_text(
         kw, ev = picked_doc
         doc_info["document_type"] = kw
         if ev == "ruling_served":
-            doc_info["doc_event_type"] = classify_ruling_event_type(compact_combined)
+            ruling_ev = classify_ruling_event_type(compact_combined)
+            doc_info["doc_event_type"] = ruling_ev
+            if ruling_ev == "preservation_lifted":
+                doc_info["document_type"] = (
+                    "民事裁定书（解保）" if "解保" in compact_filename else "解除保全裁定书"
+                )
         else:
             doc_info["doc_event_type"] = ev
 

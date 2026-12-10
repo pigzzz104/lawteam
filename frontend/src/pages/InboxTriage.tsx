@@ -994,6 +994,21 @@ export function InboxTriage() {
                 </div>
               )}
 
+              {(() => {
+                const liftNotice =
+                  selectedPayload.preservation_lift_notice &&
+                  typeof selectedPayload.preservation_lift_notice === "object"
+                    ? (selectedPayload.preservation_lift_notice as { message?: string })
+                    : null;
+                if (!liftNotice?.message) return null;
+                return (
+                  <div className="lt-alert-warning text-xs flex items-start gap-2">
+                    <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>{liftNotice.message}</span>
+                  </div>
+                );
+              })()}
+
               {selectedItem.sms_content && (
                 <div className="border-l-2 border-border pl-3.5 py-0.5">
                   <p className="text-[13px] text-[var(--md-sys-color-on-surface)] whitespace-pre-wrap break-all leading-relaxed">
