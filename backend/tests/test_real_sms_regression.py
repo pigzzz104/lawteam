@@ -188,3 +188,78 @@ def test_format_court_doc_filename_deduplicates_leading_case_number() -> None:
         ext=".pdf",
     )
     assert name == "2026-12-10_（2026）沪0113民初25775号_民事判决书.pdf"
+
+
+def test_opponent_inference_and_proactive_enrichment_strips_lawyers_and_parties() -> None:
+    from app.services.proactive_enricher import (
+        _collect_excluded_agent_names,
+        _sanitize_suggested_fields,
+    )
+
+    # 1. SMS opponent extraction for preservation notices
+    sms_pres = (
+        "【上海市徐汇区人民法院】你好，王某，你申请执行上海牧云记文化科技有限公司财产保全一案，"
+        "本院已于2026年11月26日立案执行，案号为（2026）沪0104执保5175号。"
+    )
+    p_pres = parse_sms_regex(sms_pres, received_at=datetime(2026, 12, 10, 6, 0, tzinfo=timezone.utc))
+    assert p_pres["client_hint"] == "王某"
+    assert p_pres["opponent_name"] == "上海牧云记文化科技有限公司"
+
+    # 2. PDF opponent inference from party_agents once client is resolved
+    sms_judg = (
+        "【上海市宝山区人民法院】张晨你好，请查收（2026）沪0113民初25775号案件中你的送达文书。"
+        "点击链接查阅：https://zxfw.court.gov.cn/zxfw/#/pagesAjkj/app/wssd/index"
+        "?qdbh=aaaa&sdbh=bbbb&sdsin=cccc"
+    )
+    p_judg = parse_sms_regex(sms_judg, received_at=datetime(2026, 12, 10, 6, 0, tzinfo=timezone.utc))
+    pdf_doc = {
+        "document_type": "民事判决书",
+        "doc_event_type": "judgment_served",
+        "case_no": "（2026）沪0113民初25775号",
+        "party_agents": [
+            {"name": "宁波意琅文化传媒有限公司", "agents": ["王碧群", "史虎生"]},
+            {"name": "上海醒耀文化传媒有限公司", "agents": ["张晨"]},
+        ],
+    }
+    merged = merge_court_pdf_metadata(p_judg, [pdf_doc], lawyer_names={"张合伙人"})
+    assert merged["client_name_guess"] == "上海醒耀文化传媒有限公司"
+    assert merged["opponent_name"] == "宁波意琅文化传媒有限公司"
+
+    # 3. Proactive AI enrichment sanitizer strips lawyers, agent roles, and legacy parties list
+    sms_async = (
+        "【上海市松江区人民法院】张晨：关于（2026）沪0117民初15026号案件，"
+        "将定于2026年12月14日12时00分至2026年12月14日16时00分以异步微法庭方式进行庭审。"
+        "作为本案诉讼代理人，请您在规定时间内进入庭审。"
+    )
+    p_async = parse_sms_regex(sms_async, received_at=datetime(2026, 12, 10, 6, 0, tzinfo=timezone.utc))
+    assert p_async["sms_recipient_name"] == "张晨"
+    assert p_async["sms_recipient_is_agent"] is True
+
+    excluded = _collect_excluded_agent_names(p_async, [pdf_doc], ["张合伙人"], sms_async)
+    assert {"张晨", "张合伙人", "王碧群", "史虎生"} <= excluded
+
+    sanitized_async = _sanitize_suggested_fields(
+        {
+            "client_hint": "张晨（诉讼代理人）",
+            "opponent_name": "史虎生律师",
+            "parties": ["张晨", "宁波意琅文化传媒有限公司"],
+            "court_name": "上海市松江区人民法院",
+            "doc_title_hint": "开庭通知（异步微法庭）",
+        },
+        p_async,
+        excluded_agents=excluded,
+    )
+    assert "client_hint" not in sanitized_async
+    assert "opponent_name" not in sanitized_async
+    assert "parties" not in sanitized_async
+    assert "court_name" not in sanitized_async
+    assert sanitized_async["doc_title_hint"] == "开庭通知（异步微法庭）"
+
+    # Mixed LLM string "张晨；上海醒耀文化传媒有限公司" strips lawyer and keeps real client if missing
+    sanitized_mixed = _sanitize_suggested_fields(
+        {"client_hint": "张晨；上海醒耀文化传媒有限公司", "opponent_name": "王碧群、宁波意琅文化传媒有限公司"},
+        {"agency": "上海市宝山区人民法院"},
+        excluded_agents=excluded,
+    )
+    assert sanitized_mixed["client_hint"] == "上海醒耀文化传媒有限公司"
+    assert sanitized_mixed["opponent_name"] == "宁波意琅文化传媒有限公司"

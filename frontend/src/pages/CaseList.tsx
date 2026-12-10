@@ -321,7 +321,7 @@ export function CaseList() {
             />
             <input
               type="search"
-              aria-label="搜索案件名称、案号、委托人或对方当事人"
+              aria-label="搜索案件名称、案号、委托人或利益相对方"
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
               placeholder="搜索案名、案号或当事人"
@@ -805,7 +805,7 @@ export function CaseList() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="nc-opponent" className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
-                    对方当事人
+                    利益相对方
                   </label>
                   <input
                     id="nc-opponent"

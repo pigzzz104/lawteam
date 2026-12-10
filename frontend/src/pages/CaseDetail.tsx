@@ -96,7 +96,7 @@ const AUDIT_FIELD_LABELS: Record<string, string> = {
   case_category: "案件类型",
   client_name: "委托人",
   client_id_last4: "证件后4位",
-  opponent_name: "对方当事人",
+  opponent_name: "利益相对方",
   handling_agency: "承办机关",
   judge_or_officer_name: "承办法官/人员",
   judge_or_officer_phone: "联系电话",
@@ -1191,7 +1191,7 @@ export function CaseDetail() {
             </dd>
           </div>
           <div>
-            <dt className="text-xs text-[var(--md-sys-color-on-surface-variant)]">对方当事人</dt>
+            <dt className="text-xs text-[var(--md-sys-color-on-surface-variant)]">利益相对方</dt>
             <dd className="mt-0.5 font-medium">{c.opponent_name || "—"}</dd>
           </div>
           <div>
@@ -2379,7 +2379,7 @@ export function CaseDetail() {
 
             <div>
               <label htmlFor="ed-opp" className="block text-xs font-semibold mb-1">
-                对方当事人 / 被害方
+                利益相对方
               </label>
               <input
                 id="ed-opp"

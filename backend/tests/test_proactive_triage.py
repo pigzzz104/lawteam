@@ -444,6 +444,8 @@ async def test_proactive_enrichment_full_capabilities_and_guards(
                 "hearing_location": "第八法庭",
                 "doc_title_hint": "开庭改期通知与质证通知书",
                 "hearing_time": "2026-09-30T14:00:00+08:00",
+                "client_hint": "上海未来科技有限公司",
+                "opponent_name": "华东供应链有限公司",
                 "parties": ["上海未来科技有限公司", "华东供应链有限公司"],
             },
             "multi_doc_hints": [
@@ -562,7 +564,9 @@ async def test_proactive_enrichment_full_capabilities_and_guards(
         assert "court_name" not in enrichment.suggested_fields
         assert enrichment.suggested_fields["hearing_location"] == "第八法庭"
         assert enrichment.suggested_fields["hearing_time"] == "2026-09-30T14:00:00+08:00"
-        assert enrichment.suggested_fields["parties"] == ["上海未来科技有限公司", "华东供应链有限公司"]
+        assert enrichment.suggested_fields["client_hint"] == "上海未来科技有限公司"
+        assert enrichment.suggested_fields["opponent_name"] == "华东供应链有限公司"
+        assert "parties" not in enrichment.suggested_fields
 
         # 4. Multi-doc hints sanitized to valid STANDARD_CASE_SUBFOLDERS
         assert len(enrichment.multi_doc_hints) == 2

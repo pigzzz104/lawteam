@@ -24,7 +24,7 @@ const FIELD_LABELS: Record<string, string> = {
   current_stage: "当前阶段",
   visibility: "可见范围",
   client_name: "委托人",
-  opponent_name: "对方当事人",
+  opponent_name: "利益相对方",
   handling_agency: "办案机关",
   judge_or_officer_name: "承办法官/办案人",
   judge_or_officer_phone: "联系电话",

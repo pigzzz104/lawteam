@@ -215,6 +215,8 @@ def auto_create_case_for_triage(
         or ""
     ).strip()
     client_name = client_raw if len(client_raw) >= 2 else "待补充委托人"
+    opponent_raw = str(payload.get("opponent_name") or "").strip()
+    opponent_name = opponent_raw[:120] if len(opponent_raw) >= 2 else None
     cause_of_action = str(payload.get("cause_of_action") or "").strip()
     charge_name = str(payload.get("charge_name") or "").strip() or None
     is_invoice_payload = (
@@ -279,6 +281,7 @@ def auto_create_case_for_triage(
             visibility=CaseVisibility.TEAM,
             owner_id=owner.id,
             client_name=client_name,
+            opponent_name=opponent_name,
             handling_agency=agency,
             judge_or_officer_name=judge_name,
             judge_or_officer_phone=judge_phone,
@@ -494,6 +497,26 @@ def apply_triage_to_case(
             target_case.judge_or_officer_name = extracted_judge
         if not target_case.judge_or_officer_phone and extracted_phone:
             target_case.judge_or_officer_phone = extracted_phone
+        if item.item_type != "invoice_archive":
+            extracted_client = str(
+                extracted.get("client_hint") or extracted.get("client_name_guess") or ""
+            ).strip()
+            if (
+                target_case.client_name == "待补充委托人"
+                and len(extracted_client) >= 2
+                and extracted_client != "待补充委托人"
+            ):
+                target_case.client_name = extracted_client[:120]
+                if target_case.case_title.endswith("待补充案件"):
+                    target_case.case_title = (
+                        f"{extracted_client}涉嫌{target_case.charge_name}"
+                        if (target_case.case_category == CaseCategory.CRIMINAL and target_case.charge_name)
+                        else extracted_client
+                    )
+        if not target_case.opponent_name and item.item_type != "invoice_archive":
+            extracted_opp = str(extracted.get("opponent_name") or "").strip()
+            if len(extracted_opp) >= 2:
+                target_case.opponent_name = extracted_opp[:120]
         if not target_case.handling_agency and item.item_type != "invoice_archive":
             extracted_agency = str(extracted.get("agency") or "").strip()
             if extracted_agency:

@@ -544,8 +544,17 @@ _ORG_CLIENT_SUFFIX_RE = re.compile(
 _SMS_GREETING_RECIPIENT_RE = re.compile(
     r"(?:^|[】\]])\s*([\u4e00-\u9fa5A-Za-z0-9()（）·]{2,40}?)\s*(?:你好|您好)[，,：:\s]"
 )
+_SMS_COLON_RECIPIENT_RE = re.compile(
+    r"(?:^|[】\]])\s*([\u4e00-\u9fa5·]{2,4})[：:]\s*"
+)
+_SMS_AGENT_ROLE_CTX_RE = re.compile(r"作为(?:本案)?(?:委托)?(?:诉讼)?代理人|作为(?:本案)?辩护人|代理律师")
 _SMS_HELLO_APPLY_RE = re.compile(
     r"(?:你好|您好)[，,]\s*([\u4e00-\u9fa5A-Za-z0-9()（）·]{2,40}?)[，,]\s*你(?:申请|起诉|诉)"
+)
+_SMS_OPPONENT_APPLY_RE = re.compile(
+    r"你(?:申请执行|申请保全|申请财产保全|起诉|诉)\s*"
+    r"([\u4e00-\u9fa5A-Za-z0-9()（）·]{2,40}?)"
+    r"(?:财产保全|行为保全|证据保全|强制执行|一案|案件|合同纠纷|纠纷)"
 )
 _SMS_JUDGE_NAME_RE = re.compile(
     r"(?:承办法官|承办人|审判员|审判长|执行员)(?:已确定为|确定为|现确定为|为|[：:]\s*)"
@@ -615,15 +624,29 @@ def _extract_client_hint(content: str, patterns: Optional[dict[str, Any]] = None
 def _extract_sms_recipient_name(
     content: str, patterns: Optional[dict[str, Any]] = None
 ) -> Optional[str]:
-    """Extract personal addressee name (e.g. 王佩慧你好) for later disambiguation against team lawyers."""
+    """Extract personal addressee name (e.g. 王佩慧你好 / 张晨：) for disambiguation against lawyers."""
     exclude_kws = list((patterns or _patterns()).get("party_exclude_keywords", []))
-    m_greet = _SMS_GREETING_RECIPIENT_RE.search(content)
+    m_greet = _SMS_GREETING_RECIPIENT_RE.search(content) or _SMS_COLON_RECIPIENT_RE.search(content)
     if not m_greet:
         return None
     cand = m_greet.group(1).strip()
     if _ORG_CLIENT_SUFFIX_RE.search(cand):
         return None
     if re.fullmatch(r"[\u4e00-\u9fa5·]{2,4}", cand) and not _is_excluded_party_name(cand, exclude_kws):
+        return cand
+    return None
+
+
+def _extract_opponent_name_sms(
+    content: str, patterns: Optional[dict[str, Any]] = None
+) -> Optional[str]:
+    """Extract counterparty (利益相对方) from explicit SMS phrasing like '你申请执行XX公司财产保全一案'."""
+    exclude_kws = list((patterns or _patterns()).get("party_exclude_keywords", []))
+    m_opp = _SMS_OPPONENT_APPLY_RE.search(content)
+    if not m_opp:
+        return None
+    cand = m_opp.group(1).strip("，,。；;：:的")
+    if len(cand) >= 2 and not _is_excluded_party_name(cand, exclude_kws):
         return cand
     return None
 
@@ -1219,9 +1242,13 @@ def parse_sms_regex(
     agency = _extract_agency(clean_text, patterns)
     doc_title_hint = _extract_doc_title_hint(clean_text)
     client_hint = _extract_client_hint(clean_text, patterns)
+    opponent_name = None if sms_category == "invoice" else _extract_opponent_name_sms(clean_text, patterns)
+    if opponent_name and client_hint and opponent_name == client_hint:
+        opponent_name = None
     sms_recipient_name = (
         None if (sms_category == "invoice" or client_hint) else _extract_sms_recipient_name(clean_text, patterns)
     )
+    sms_recipient_is_agent = bool(sms_recipient_name and _SMS_AGENT_ROLE_CTX_RE.search(clean_text))
     judge_name, judge_phone = (
         (None, None) if sms_category == "invoice" else _extract_judge_info_sms(clean_text)
     )
@@ -1281,6 +1308,10 @@ def parse_sms_regex(
     }
     if sms_recipient_name:
         result["sms_recipient_name"] = sms_recipient_name
+    if sms_recipient_is_agent:
+        result["sms_recipient_is_agent"] = True
+    if opponent_name:
+        result["opponent_name"] = opponent_name
     if judge_name:
         result["judge_name"] = judge_name
     if judge_phone:

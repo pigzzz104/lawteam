@@ -2245,6 +2245,8 @@ export interface components {
             current_stage?: string | null;
             /** Handling Agency */
             handling_agency?: string | null;
+            /** Opponent Name */
+            opponent_name?: string | null;
             /** Procedure Subtype */
             procedure_subtype?: string | null;
             /** @default team */

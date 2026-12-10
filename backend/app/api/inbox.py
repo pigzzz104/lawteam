@@ -135,6 +135,7 @@ class ConfirmCreateCasePayload(BaseModel):
     current_stage: Optional[str] = None
     visibility: CaseVisibility = CaseVisibility.TEAM
     client_name: str = "待补充委托人"
+    opponent_name: Optional[str] = None
     handling_agency: Optional[str] = None
     crime_type: Optional[str] = None
     charge_name: Optional[str] = None
@@ -689,6 +690,11 @@ def confirm_triage_item(
                 visibility=cc.visibility,
                 owner_id=current_user.id,
                 client_name=cc.client_name.strip(),
+                opponent_name=(
+                    (cc.opponent_name or "").strip()
+                    or str((item.extracted_payload or {}).get("opponent_name") or "").strip()
+                    or None
+                ),
                 handling_agency=cc.handling_agency,
                 judge_or_officer_name=extracted_judge,
                 judge_or_officer_phone=extracted_phone,
@@ -987,7 +993,6 @@ def adopt_inbox_ai_suggestion(
             "opponent_name",
             "judge_name",
             "judge_phone",
-            "parties",
         }
         for key, val in suggested.items():
             if key not in allowed_merge_keys or val in (None, "", []):

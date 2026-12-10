@@ -139,6 +139,7 @@ export function InboxTriage() {
   const [newCaseNumber, setNewCaseNumber] = useState("");
   const [newCaseCategory, setNewCaseCategory] = useState<CaseCategory>("civil");
   const [newClientName, setNewClientName] = useState("");
+  const [newOpponentName, setNewOpponentName] = useState("");
   const [newVisibility, setNewVisibility] = useState<CaseVisibility>("team");
   const [newAgency, setNewAgency] = useState("");
   const [newCrimeType, setNewCrimeType] = useState("一般犯罪");
@@ -337,13 +338,14 @@ export function InboxTriage() {
     items.find((i) => i.id === selectedId) ?? items[0];
 
   const syncPayloadKey = selectedItem
-    ? `${selectedItem.id}:${selectedItem.status}:${selectedItem.matched_case_id ?? ""}:${selectedItem.downloaded_files.length}:${String(selectedItem.extracted_payload?.case_number || "")}:${String(selectedItem.extracted_payload?.case_category_guess || "")}:${String(selectedItem.extracted_payload?.doc_title_hint || "")}:${String(selectedItem.extracted_payload?.agency || "")}:${String(selectedItem.extracted_payload?.client_hint || "")}:${String(selectedItem.extracted_payload?.client_name_guess || "")}:${String(selectedItem.extracted_payload?.charge_name || "")}:${String(selectedItem.extracted_payload?.event_type_guess || "")}:${String(selectedItem.extracted_payload?.hearing_time || "")}:${String(selectedItem.extracted_payload?.hearing_location || "")}`
+    ? `${selectedItem.id}:${selectedItem.status}:${selectedItem.matched_case_id ?? ""}:${selectedItem.downloaded_files.length}:${String(selectedItem.extracted_payload?.case_number || "")}:${String(selectedItem.extracted_payload?.case_category_guess || "")}:${String(selectedItem.extracted_payload?.doc_title_hint || "")}:${String(selectedItem.extracted_payload?.agency || "")}:${String(selectedItem.extracted_payload?.client_hint || "")}:${String(selectedItem.extracted_payload?.client_name_guess || "")}:${String(selectedItem.extracted_payload?.opponent_name || "")}:${String(selectedItem.extracted_payload?.charge_name || "")}:${String(selectedItem.extracted_payload?.event_type_guess || "")}:${String(selectedItem.extracted_payload?.hearing_time || "")}:${String(selectedItem.extracted_payload?.hearing_location || "")}`
     : "";
 
   useEffect(() => {
     if (!selectedItem) return;
     const p = selectedItem.extracted_payload || {};
     const parsedClient = (p.client_hint as string) || (p.client_name_guess as string) || "";
+    const parsedOpponent = (p.opponent_name as string) || "";
     const parsedCharge = (p.charge_name as string) || "";
     const parsedCause = (p.cause_of_action as string) || "";
     setCaseModeTouched(false);
@@ -365,6 +367,7 @@ export function InboxTriage() {
     setNewCaseCategory((p.case_category_guess as CaseCategory) || "civil");
     setNewVisibility("team");
     setNewClientName(parsedClient || "待补充委托人");
+    setNewOpponentName(parsedOpponent);
     setNewAgency(
       selectedItem.item_type === "invoice_archive"
         ? ""
@@ -467,6 +470,7 @@ export function InboxTriage() {
                 case_category: newCaseCategory,
                 visibility: newVisibility,
                 client_name: newClientName.trim() || "待补充委托人",
+                opponent_name: newOpponentName.trim() || null,
                 handling_agency: newAgency.trim() || null,
                 ...(newCaseCategory === "criminal"
                   ? {
@@ -1013,6 +1017,8 @@ export function InboxTriage() {
                   (typeof selectedPayload.client_hint === "string" && selectedPayload.client_hint) ||
                   (typeof selectedPayload.client_name_guess === "string" && selectedPayload.client_name_guess) ||
                   "";
+                const parsedOpponent =
+                  typeof selectedPayload.opponent_name === "string" ? selectedPayload.opponent_name : "";
                 const parsedCharge = typeof selectedPayload.charge_name === "string" ? selectedPayload.charge_name : "";
                 const parsedEventDate = typeof selectedPayload.event_date === "string" ? selectedPayload.event_date : "";
                 const parsedHearingTime = typeof selectedPayload.hearing_time === "string" ? selectedPayload.hearing_time : "";
@@ -1034,7 +1040,8 @@ export function InboxTriage() {
                   parsedAgency ? { label: "办案机构", value: parsedAgency } : null,
                   parsedDocTitle ? { label: "文书类型", value: parsedDocTitle } : null,
                   parsedEventLabel && parsedEventLabel !== parsedDocTitle ? { label: "程序节点", value: parsedEventLabel } : null,
-                  parsedClient ? { label: "当事人", value: parsedClient } : null,
+                  parsedClient ? { label: "委托人", value: parsedClient } : null,
+                  parsedOpponent ? { label: "利益相对方", value: parsedOpponent } : null,
                   parsedCharge ? { label: "涉嫌罪名", value: parsedCharge } : null,
                   parsedEventDate && selectedItem.item_type !== "invoice_archive"
                     ? { label: "送达/发生日", value: parsedEventDate }
@@ -1367,6 +1374,18 @@ export function InboxTriage() {
                             required
                             value={newClientName}
                             onChange={(e) => setNewClientName(e.target.value)}
+                            className="lt-input"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="cf-nopponent" className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+                            利益相对方
+                          </label>
+                          <input
+                            id="cf-nopponent"
+                            type="text"
+                            value={newOpponentName}
+                            onChange={(e) => setNewOpponentName(e.target.value)}
                             className="lt-input"
                           />
                         </div>

@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Literal, Optional
@@ -125,7 +126,12 @@ def parse_ai_enrichment(payload: Optional[dict[str, Any]]) -> Optional[InboxAiEn
     if not isinstance(raw, dict):
         return None
     try:
-        return InboxAiEnrichment.model_validate(raw)
+        parsed = InboxAiEnrichment.model_validate(raw)
+        if "parties" in parsed.suggested_fields:
+            parsed.suggested_fields = {
+                k: v for k, v in parsed.suggested_fields.items() if k != "parties"
+            }
+        return parsed
     except Exception:  # noqa: BLE001
         return None
 
@@ -139,6 +145,7 @@ class ProactiveEnrichContext:
     resolved_model: Optional[ResolvedModel] = None
     visible_cases: list[dict[str, Any]] = field(default_factory=list)
     visible_schedules: list[dict[str, Any]] = field(default_factory=list)
+    team_lawyer_names: list[str] = field(default_factory=list)
 
 
 def _db_dt_to_shanghai_iso(dt: datetime) -> str:
@@ -213,11 +220,18 @@ def load_proactive_context(session: Session, owner: User) -> ProactiveEnrichCont
                     }
                 )
 
+    team_lawyer_names = [
+        str(n).strip()
+        for n in session.exec(select(User.full_name).where(User.is_active == True)).all()  # noqa: E712
+        if n and len(str(n).strip()) >= 2
+    ]
+
     return ProactiveEnrichContext(
         enabled=True,
         resolved_model=resolved,
         visible_cases=visible_cases,
         visible_schedules=visible_schedules,
+        team_lawyer_names=team_lawyer_names,
     )
 
 
@@ -273,17 +287,96 @@ def _parse_iso_date(raw: Any) -> Optional[date]:
         return None
 
 
+_AGENT_ROLE_TOKEN_RE = re.compile(
+    r"(?:律师|诉讼代理人|委托代理人|法定代理人|代理人|辩护人|法官|审判员|审判长|书记员|执行员)"
+)
+_AGENT_SMS_CONTEXT_RE = re.compile(r"作为(?:本案)?(?:委托)?(?:诉讼)?代理人|作为(?:本案)?辩护人|代理律师")
+
+
+def _collect_excluded_agent_names(
+    existing_payload: dict[str, Any],
+    parsed_docs: list[dict[str, Any]],
+    team_lawyer_names: list[str],
+    sms_content: str,
+) -> set[str]:
+    excluded: set[str] = set()
+    for name in team_lawyer_names:
+        norm = re.sub(r"\s+", "", str(name)).strip()
+        if len(norm) >= 2:
+            excluded.add(norm)
+    for doc in parsed_docs:
+        if not isinstance(doc, dict):
+            continue
+        for party in doc.get("party_agents") or []:
+            if not isinstance(party, dict):
+                continue
+            for agent in party.get("agents") or []:
+                norm = re.sub(r"\s+", "", str(agent)).strip()
+                if len(norm) >= 2:
+                    excluded.add(norm)
+    recipient = str(existing_payload.get("sms_recipient_name") or "").strip()
+    if recipient and (
+        existing_payload.get("sms_recipient_is_agent")
+        or _AGENT_SMS_CONTEXT_RE.search(sms_content or "")
+    ):
+        excluded.add(re.sub(r"\s+", "", recipient))
+    return excluded
+
+
+def _sanitize_party_suggestion(
+    raw_value: str,
+    *,
+    excluded_agents: set[str],
+    other_side_norm: str = "",
+) -> Optional[str]:
+    """Strip lawyers/agents/role annotations so only real client or counterparty names remain."""
+    kept: list[str] = []
+    seen: set[str] = set()
+    for part in re.split(r"[;；、,，/\n]+", raw_value):
+        token = part.strip()
+        if not token:
+            continue
+        if _AGENT_ROLE_TOKEN_RE.search(token):
+            continue
+        cleaned = re.sub(r"[（(][^）)]*(?:代理|律师|辩护)[^）)]*[）)]", "", token).strip()
+        norm = re.sub(r"\s+", "", cleaned)
+        if len(norm) < 2 or norm in excluded_agents:
+            continue
+        if other_side_norm and (norm == other_side_norm or norm in other_side_norm or other_side_norm in norm):
+            continue
+        if norm not in seen:
+            seen.add(norm)
+            kept.append(cleaned)
+    if not kept:
+        return None
+    return "、".join(kept[:2])[:120]
+
+
 def _sanitize_suggested_fields(
     raw_fields: Any,
     existing_payload: dict[str, Any],
+    *,
+    excluded_agents: Optional[set[str]] = None,
 ) -> dict[str, Any]:
-    """Keep ONLY fields missing from existing_payload; never overwrite regex facts."""
+    """Keep ONLY fields missing from existing_payload; never overwrite regex facts or admit lawyers as parties."""
     if not isinstance(raw_fields, dict):
         return {}
+
+    agent_blocklist = excluded_agents or set()
+    existing_client = str(
+        existing_payload.get("client_hint") or existing_payload.get("client_name_guess") or ""
+    ).strip()
+    existing_opponent = str(existing_payload.get("opponent_name") or "").strip()
+    existing_client_norm = re.sub(r"\s+", "", existing_client)
+    existing_opponent_norm = re.sub(r"\s+", "", existing_opponent)
 
     cleaned: dict[str, Any] = {}
     for key in _SUGGESTED_FIELD_KEYS:
         if existing_payload.get(key):
+            continue
+        if key == "client_hint" and existing_client:
+            continue
+        if key == "court_name" and existing_payload.get("agency"):
             continue
         val = raw_fields.get(key)
         if val is None:
@@ -292,17 +385,26 @@ def _sanitize_suggested_fields(
             iso_val = _normalize_iso_shanghai_datetime(val)
             if iso_val:
                 cleaned[key] = iso_val
+        elif key == "client_hint":
+            sanitized = _sanitize_party_suggestion(
+                str(val).strip(),
+                excluded_agents=agent_blocklist,
+                other_side_norm=existing_opponent_norm,
+            )
+            if sanitized:
+                cleaned[key] = sanitized
+        elif key == "opponent_name":
+            sanitized = _sanitize_party_suggestion(
+                str(val).strip(),
+                excluded_agents=agent_blocklist,
+                other_side_norm=existing_client_norm or re.sub(r"\s+", "", str(cleaned.get("client_hint") or "")),
+            )
+            if sanitized:
+                cleaned[key] = sanitized
         else:
             s = str(val).strip()
             if s:
                 cleaned[key] = s[:200]
-
-    # Parties list (only if not already populated)
-    raw_parties = raw_fields.get("parties")
-    if isinstance(raw_parties, list) and not existing_payload.get("parties"):
-        parties = [str(p).strip()[:80] for p in raw_parties if str(p).strip()]
-        if parties:
-            cleaned["parties"] = parties[:10]
 
     return cleaned
 
@@ -529,12 +631,13 @@ def _build_proactive_prompts(
     invoice_meta: Optional[dict[str, Any]],
     visible_cases: list[dict[str, Any]],
     visible_schedules: list[dict[str, Any]],
+    known_lawyers_and_agents: list[str],
     today_shanghai: date,
 ) -> tuple[str, str]:
     folder_list = "、".join(STANDARD_CASE_SUBFOLDERS)
     system_prompt = (
         "你是中国律师团队办案系统的收件箱结构化信息抽取助手。"
-        "你只能基于给定的短信、文书文本、发票信息和可见案件/日程列表做单次客观事实抽取，"
+        "你只能基于给定的短信、文书信息、发票信息和可见案件/日程列表做单次客观事实抽取，"
         "严禁编造不存在的案号、日期或案件 ID，也绝不要自行推算节假日顺延后的到期日。\n"
         "请严格返回一个合法 JSON 对象（不要包含多余解释），结构如下：\n"
         "{\n"
@@ -545,11 +648,10 @@ def _build_proactive_prompts(
         '    "hearing_time": "ISO格式如 2026-06-15T09:30:00+08:00",\n'
         '    "hearing_location": "法庭/会议地点",\n'
         '    "court_name": "办案机关名称",\n'
-        '    "client_hint": "当事人/委托人线索",\n'
-        '    "opponent_name": "对方当事人",\n'
+        '    "client_hint": "我方委托人（仅填委托人本人或委托单位，严禁填律师或诉讼代理人）",\n'
+        '    "opponent_name": "利益相对方（对方当事人/被申请人/被告等，严禁填律师或代理人）",\n'
         '    "judge_name": "法官/承办法官",\n'
-        '    "judge_phone": "联系电话",\n'
-        '    "parties": ["当事人1", "当事人2"]\n'
+        '    "judge_phone": "联系电话"\n'
         "  },\n"
         '  "multi_doc_hints": [\n'
         f'    {{"doc_title": "子文书标题", "doc_type": "文书类型", "suggested_folder": "仅限:{folder_list}", "summary": "简述"}}\n'
@@ -580,10 +682,12 @@ def _build_proactive_prompts(
         "  ]\n"
         "}\n"
         "注意：\n"
-        "1. 仅当存在多份打包文书时填充 multi_doc_hints，否则返回 []。\n"
-        "2. candidate_cases 只能从给定可见案件列表中选取 case_id；若已有精确案号已匹配无需盲目推荐。\n"
-        "3. 仅当原文明确涉及开庭/谈话/会议改期时填充 reschedule_hint，否则为 null。\n"
-        "4. custom_deadline_hints 仅用于常规法定上诉期/答辩期之外的特别期限（如法院要求限期补交材料、缴费、提交代理词/质证意见等），务必保留原文 evidence_quote。"
+        "1. 系统只存储和展示「委托人 (client_hint)」和「利益相对方 (opponent_name)」。严禁将任何律师、委托诉讼代理人、辩护人、短信代收律师（如 known_lawyers_and_agents 中的姓名或原文标明“作为本案诉讼代理人”的收件人）填入 client_hint 或 opponent_name；若原文仅出现代理律师而未出现真实委托人，client_hint 必须留空。\n"
+        "2. 若 parsed_docs.party_agents 中列出了各方当事人及代理律师，可依据已知代理律师或委托人反推委托人（client_hint）与利益相对方（opponent_name）。\n"
+        "3. 仅当存在多份打包文书时填充 multi_doc_hints，否则返回 []。\n"
+        "4. candidate_cases 只能从给定可见案件列表中选取 case_id；若已有精确案号已匹配无需盲目推荐。\n"
+        "5. 仅当原文明确涉及开庭/谈话/会议改期时填充 reschedule_hint，否则为 null。\n"
+        "6. custom_deadline_hints 仅用于常规法定上诉期/答辩期之外的特别期限（如法院要求限期补交材料、缴费、提交代理词/质证意见等），务必保留原文 evidence_quote。"
     )
 
     # Compact document previews so single-shot prompt stays lean & fast
@@ -594,18 +698,29 @@ def _build_proactive_prompts(
         raw_text = str(doc.get("text_preview") or doc.get("text") or doc.get("raw_text") or "")
         doc_snippets.append(
             {
-                "file_name": doc.get("file_name"),
+                "file_name": doc.get("file_name") or doc.get("filename"),
                 "document_type": doc.get("document_type"),
-                "case_number": doc.get("case_number"),
+                "case_number": doc.get("case_number") or doc.get("case_no"),
                 "hearing_time": doc.get("hearing_time"),
                 "hearing_location": doc.get("hearing_location"),
+                "cause_of_action": doc.get("cause_of_action"),
+                "summoned_party": doc.get("summoned_party"),
+                "party_agents": doc.get("party_agents") or [],
+                "judge_name": doc.get("judge_name"),
+                "judge_phone": doc.get("judge_phone"),
                 "text_excerpt": raw_text[:1200],
             }
         )
 
     existing_summary = {
         k: payload.get(k)
-        for k in (*_SUGGESTED_FIELD_KEYS, "event_type_guess", "case_category_guess", "parties")
+        for k in (
+            *_SUGGESTED_FIELD_KEYS,
+            "agency",
+            "client_name_guess",
+            "event_type_guess",
+            "case_category_guess",
+        )
         if payload.get(k)
     }
 
@@ -614,6 +729,7 @@ def _build_proactive_prompts(
         "item_type": item_type,
         "sms_content": (sms_content or "")[:2000],
         "already_extracted_by_regex": existing_summary,
+        "known_lawyers_and_agents": known_lawyers_and_agents,
         "parsed_docs": doc_snippets,
         "invoice_meta": invoice_meta or payload.get("invoice_meta"),
         "visible_cases": visible_cases[:30],
@@ -647,6 +763,9 @@ async def run_proactive_enrichment(
         return None
 
     today_shanghai = utcnow().astimezone(SHANGHAI_TZ).date()
+    excluded_agents = _collect_excluded_agent_names(
+        payload, docs, context.team_lawyer_names, sms_content
+    )
     system_prompt, user_prompt = _build_proactive_prompts(
         item_type=item_type,
         sms_content=sms_content,
@@ -655,6 +774,7 @@ async def run_proactive_enrichment(
         invoice_meta=invoice_meta,
         visible_cases=context.visible_cases,
         visible_schedules=context.visible_schedules,
+        known_lawyers_and_agents=sorted(excluded_agents),
         today_shanghai=today_shanghai,
     )
 
@@ -679,7 +799,11 @@ async def run_proactive_enrichment(
     if not raw_json:
         return None
 
-    suggested_fields = _sanitize_suggested_fields(raw_json.get("suggested_fields"), payload)
+    suggested_fields = _sanitize_suggested_fields(
+        raw_json.get("suggested_fields"),
+        payload,
+        excluded_agents=excluded_agents,
+    )
     multi_doc_hints = _sanitize_multi_doc_hints(
         raw_json.get("multi_doc_hints"), item_type=item_type
     )

@@ -259,6 +259,57 @@ def infer_client_name_from_parsed_docs(
 
     return None
 
+
+def infer_opponent_name_from_parsed_docs(
+    parsed_docs: list[dict[str, Any]],
+    *,
+    client_name: Optional[str] = None,
+    lawyer_names: Optional[set[str]] = None,
+) -> Optional[str]:
+    """Infer counterparty (利益相对方) from parsed court PDFs once client_name is known."""
+    norm_client = re.sub(r"[\s()（）]+", "", (client_name or "").strip())
+    if not norm_client or norm_client == "待补充委托人":
+        return None
+
+    norm_lawyers = {
+        re.sub(r"\s+", "", n).strip()
+        for n in (lawyer_names or set())
+        if n and len(re.sub(r"\s+", "", n).strip()) >= 2
+    }
+    all_doc_agents: set[str] = set()
+    for doc in parsed_docs:
+        for party in doc.get("party_agents") or []:
+            for a in party.get("agents") or []:
+                na = re.sub(r"\s+", "", str(a)).strip()
+                if len(na) >= 2:
+                    all_doc_agents.add(na)
+    excluded_agents = norm_lawyers | all_doc_agents
+
+    opponents: list[str] = []
+    seen_norm: set[str] = set()
+    for doc in parsed_docs:
+        for party in doc.get("party_agents") or []:
+            raw_name = str(party.get("name") or "").strip()
+            if len(raw_name) < 2:
+                continue
+            compact = re.sub(r"\s+", "", raw_name)
+            norm_p = re.sub(r"[\s()（）]+", "", raw_name)
+            if not norm_p or norm_p == norm_client:
+                continue
+            if norm_p in norm_client or norm_client in norm_p:
+                continue
+            if compact in excluded_agents or "律师" in raw_name:
+                continue
+            if norm_p not in seen_norm:
+                seen_norm.add(norm_p)
+                opponents.append(raw_name)
+
+    if not opponents:
+        return None
+    joined = "、".join(opponents[:2])
+    return joined[:120]
+
+
 _MANUAL_HINTS_MAP = {
     "人脸": "平台要求人脸识别核验，已转人工下载",
     "小程序": "平台要求跳转微信小程序签收，已转人工下载",

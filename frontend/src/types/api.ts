@@ -537,6 +537,7 @@ export interface InboxConfirmRequest {
     current_stage?: string | null;
     visibility: CaseVisibility;
     client_name: string;
+    opponent_name?: string | null;
     handling_agency?: string | null;
     crime_type?: string | null;
     charge_name?: string | null;

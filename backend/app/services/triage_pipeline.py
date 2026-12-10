@@ -32,6 +32,7 @@ from app.models.entities import (
 from app.services.court_fetcher import (
     fetch_court_documents,
     infer_client_name_from_parsed_docs,
+    infer_opponent_name_from_parsed_docs,
 )
 from app.services.deadline_engine import rule_matches_case
 from app.services.invoice_fetcher import fetch_and_stage_invoice
@@ -964,6 +965,7 @@ def merge_court_pdf_metadata(
             recipient_name
             and recipient_is_listed_party
             and not recipient_is_listed_agent
+            and not updated.get("sms_recipient_is_agent")
             and norm_recipient not in effective_lawyers
         ):
             has_lawyer_anchor = False
@@ -980,6 +982,18 @@ def merge_court_pdf_metadata(
                 inferred_client = recipient_name
         if inferred_client:
             updated["client_name_guess"] = inferred_client
+
+    resolved_client = str(
+        updated.get("client_hint") or updated.get("client_name_guess") or ""
+    ).strip()
+    if resolved_client and not updated.get("opponent_name"):
+        inferred_opponent = infer_opponent_name_from_parsed_docs(
+            parsed_docs,
+            client_name=resolved_client,
+            lawyer_names=lawyer_names,
+        )
+        if inferred_opponent:
+            updated["opponent_name"] = inferred_opponent
     return updated
 
 
@@ -1111,6 +1125,7 @@ async def _run_enrich_io(
                         parsed_docs,
                         getattr(court_result, "court_name", None),
                         getattr(court_result, "sent_at", None),
+                        lawyer_names=set(snapshot.proactive_context.team_lawyer_names),
                     )
             inv_meta: Optional[dict[str, Any]] = None
             if invoice_result is not None and getattr(invoice_result, "status", None) == "fetched":
