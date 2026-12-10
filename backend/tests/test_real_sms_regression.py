@@ -88,6 +88,35 @@ def test_non_lawyer_personal_recipient_preferred_over_unanchored_pdf_fallback() 
     assert merged["client_name_guess"] == "李明"
 
 
+def test_sms_recipient_matching_pdf_agent_resolves_client_without_user_name_match() -> None:
+    sms = (
+        "【上海市宝山区人民法院】张晨你好，请查收（2026）沪0113民初25775号案件中你的送达文书。"
+        "点击链接查阅：https://zxfw.court.gov.cn/zxfw/#/pagesAjkj/app/wssd/index"
+        "?qdbh=aaaa&sdbh=bbbb&sdsin=cccc"
+    )
+    parsed = parse_sms_regex(sms, received_at=datetime(2026, 12, 10, 6, 0, tzinfo=timezone.utc))
+    pdf_doc = {
+        "document_type": "民事判决书",
+        "doc_event_type": "judgment_served",
+        "case_no": "（2026）沪0113民初25775号",
+        "party_agents": [
+            {"name": "宁波某传媒有限公司", "agents": ["王某", "史某"]},
+            {"name": "上海某文化传媒有限公司", "agents": ["张晨"]},
+        ],
+    }
+    # Even if system user full_name is "张合伙人" (not "张晨"), matching SMS addressee against PDF agents locks client
+    merged = merge_court_pdf_metadata(parsed, [pdf_doc], lawyer_names={"张合伙人"})
+    assert merged["client_name_guess"] == "上海某文化传媒有限公司"
+
+    # And when PDF has no party_agents (evidence bundle), personal addressee not in party list is NOT misattributed as client
+    merged_ev = merge_court_pdf_metadata(
+        parsed,
+        [{"document_type": "被告证据清单", "doc_event_type": None, "party_agents": []}],
+        lawyer_names={"张合伙人"},
+    )
+    assert merged_ev.get("client_name_guess") is None
+
+
 def test_preservation_filing_and_judge_assignment_sms_extraction() -> None:
     sms_filing = (
         "【上海市徐汇区人民法院】你好，王某，你申请执行某文化科技有限公司财产保全一案，"

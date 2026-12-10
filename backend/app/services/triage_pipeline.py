@@ -932,19 +932,46 @@ def merge_court_pdf_metadata(
             for n in (lawyer_names or set())
             if n and len(re.sub(r"\s+", "", n).strip()) >= 2
         }
-        inferred_client = infer_client_name_from_parsed_docs(
-            parsed_docs, lawyer_names=lawyer_names
-        )
-        # If SMS addressee is a non-lawyer individual (e.g. "王佩慧你好") and no lawyer-agent
-        # anchor matched a different party, prefer the actual addressee over an unanchored fallback.
         recipient_name = str(updated.get("sms_recipient_name") or "").strip()
-        if recipient_name and re.sub(r"\s+", "", recipient_name) not in norm_lawyers:
+        norm_recipient = re.sub(r"\s+", "", recipient_name)
+        recipient_is_listed_agent = False
+        recipient_is_listed_party = False
+        if norm_recipient:
+            for doc in parsed_docs:
+                for party in doc.get("party_agents") or []:
+                    party_norm = re.sub(r"\s+", "", str(party.get("name") or ""))
+                    if party_norm and party_norm == norm_recipient:
+                        recipient_is_listed_party = True
+                    agents_norm = {
+                        re.sub(r"\s+", "", str(a)) for a in (party.get("agents") or [])
+                    }
+                    if norm_recipient in agents_norm:
+                        recipient_is_listed_agent = True
+                summoned_norm = re.sub(r"\s+", "", str(doc.get("summoned_party") or ""))
+                if summoned_norm and summoned_norm == norm_recipient:
+                    recipient_is_listed_party = True
+
+        effective_lawyers = set(norm_lawyers)
+        if recipient_is_listed_agent and norm_recipient:
+            effective_lawyers.add(norm_recipient)
+
+        inferred_client = infer_client_name_from_parsed_docs(
+            parsed_docs, lawyer_names=effective_lawyers
+        )
+        # If SMS addressee is explicitly a listed party in the PDF (and not a lawyer/agent)
+        # and no lawyer-agent anchor matched another party, prefer the actual addressee party.
+        if (
+            recipient_name
+            and recipient_is_listed_party
+            and not recipient_is_listed_agent
+            and norm_recipient not in effective_lawyers
+        ):
             has_lawyer_anchor = False
-            if norm_lawyers:
+            if effective_lawyers:
                 for doc in parsed_docs:
                     for party in doc.get("party_agents") or []:
                         agents = {re.sub(r"\s+", "", str(a)) for a in (party.get("agents") or [])}
-                        if agents & norm_lawyers:
+                        if agents & effective_lawyers:
                             has_lawyer_anchor = True
                             break
                     if has_lawyer_anchor:
