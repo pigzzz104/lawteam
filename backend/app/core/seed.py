@@ -190,6 +190,13 @@ DEFAULT_AUTO_TRIAGE_POLICIES = [
         "mode": "auto_archive",
         "sort_order": 5,
     },
+    {
+        "policy_key": "progress_notice",
+        "label": "立案受理、承办法官及程序进度通知",
+        "description": "识别明确案号的立案告知、分案承办法官及程序进展短信时，自动入案（无对应在办案时自动新建案件）、推进阶段并回填承办法官与联系电话。",
+        "mode": "auto_archive",
+        "sort_order": 6,
+    },
 ]
 
 _RETIRED_AUTO_TRIAGE_POLICY_KEYS = ("noise_other_sms",)

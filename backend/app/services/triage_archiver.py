@@ -130,6 +130,10 @@ def infer_procedure_subtype_from_case_number(
             return "行政复议"
         if "行初" in case_number:
             return "行政一审"
+    elif case_cat == CaseCategory.ENFORCEMENT:
+        if "执保" in case_number or "财保" in case_number:
+            return "财产保全"
+        return "执行"
     return None
 
 

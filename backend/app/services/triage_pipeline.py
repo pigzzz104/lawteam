@@ -320,6 +320,9 @@ def evaluate_and_apply_auto_triage(
         elif ev_type_probe == "document_served" and triage.downloaded_files and payload.get("doc_title_hint"):
             blocked_policy = _policy_requires_confirm(policies, "routine_doc")
             can_auto_cover = blocked_policy is None
+        elif ev_type_probe in ("case_filed", "case_progress_notified"):
+            blocked_policy = _policy_requires_confirm(policies, "progress_notice")
+            can_auto_cover = blocked_policy is None
         elif ev_type_probe:
             inferred_probe_subtype = infer_procedure_subtype_from_case_number(
                 probe_cat, parsed_case_no
@@ -487,6 +490,42 @@ def evaluate_and_apply_auto_triage(
                 else f"常规程序文书「{doc_hint}」已自动归档至「01_司法与程序文书」"
             ),
             **routine_hearing_kwargs,
+        )
+        return triage
+
+    # 3b-2. Plain-text judicial progress notices (立案受理 / 承办法官告知 / 程序进度通知 across all categories)
+    if ev_type in ("case_filed", "case_progress_notified"):
+        progress_policy = _policy_requires_confirm(policies, "progress_notice")
+        if progress_policy is not None:
+            payload["triage_decision"] = "needs_confirm"
+            payload["triage_reason"] = (
+                f"已识别明确案号与程序进展，团队策略已将「{progress_policy.label}」设为人工二次复核"
+            )
+            triage.extracted_payload = payload
+            return triage
+        triage.extracted_payload = payload
+        judge_note = str(payload.get("judge_name") or "").strip()
+        progress_label = (
+            "立案受理告知"
+            if ev_type == "case_filed"
+            else (f"承办法官确定（{judge_note}）" if judge_note else "程序进度告知")
+        )
+        apply_triage_to_case(
+            session,
+            item=triage,
+            actor_user=owner,
+            target_case=target_case,
+            file_subfolder="01_司法与程序文书",
+            event_type=ev_type,
+            event_date=_parse_event_date(payload.get("event_date")),
+            event_notes=f"自动记录：{progress_label}",
+            auto_archived=True,
+            created_case=auto_created_flag,
+            triage_reason=(
+                f"已自动新建案件「{target_case.case_title}」并记录「{progress_label}」"
+                if auto_created_flag
+                else f"已匹配案号并自动记录「{progress_label}」"
+            ),
         )
         return triage
 
@@ -835,10 +874,15 @@ _DOC_EVENT_PRIORITY: dict[str, int] = {
     "arrest_executed": 75,
     "prosecution_review_started": 75,
     "pre_litigation_preservation_done": 75,
+    "preservation_bank_done": 75,
+    "preservation_movable_done": 75,
+    "preservation_real_estate_done": 75,
     "bail_granted": 70,
     "residential_surveillance_granted": 70,
     "judgment_effective": 70,
     "hearing_scheduled": 50,
+    "case_filed": 25,
+    "case_progress_notified": 20,
     "document_served": 10,
 }
 

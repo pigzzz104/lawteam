@@ -263,3 +263,93 @@ def test_opponent_inference_and_proactive_enrichment_strips_lawyers_and_parties(
     )
     assert sanitized_mixed["client_hint"] == "上海醒耀文化传媒有限公司"
     assert sanitized_mixed["opponent_name"] == "宁波意琅文化传媒有限公司"
+
+
+def test_preservation_and_general_progress_notices_auto_archive(client) -> None:
+    """Verify 执保 filing/judge notices, civil filing, and bank preservation auto-archive cleanly."""
+    import secrets
+    from sqlmodel import Session, select
+
+    from app.database import engine
+    from app.models.entities import AutoTriagePolicy, Case, Deadline, InboxTriageItem, TriageStatus, User
+    from app.services.sms_normalizer import normalize_sms_request
+    from app.services.triage_pipeline import enrich_and_fetch_triage_item, ingest_sms_and_create_triage
+    import asyncio
+
+    suffix = str(secrets.randbelow(8999) + 1000)
+    zhibao_no = f"（2026）沪0104执保{suffix}号"
+    civil_no = f"（2026）沪0115民初{suffix}号"
+
+    with Session(engine) as session:
+        user = session.exec(select(User).where(User.username == "partner_admin")).first()
+        assert user is not None
+
+        sms1 = (
+            f"【上海市徐汇区人民法院】你好，王某，你申请执行某文化科技有限公司财产保全一案，"
+            f"本院已于2026年11月26日立案执行，案号为{zhibao_no}，本院将在完成财产查控并确定案件承办法官后向你告知。"
+        )
+        sms2 = (
+            f"【上海市徐汇区人民法院】你好，王某，你申请保全某文化科技有限公司财产保全一案，"
+            f"案号为{zhibao_no}，承办法官已确定为刘霞，办公地址上海市徐汇区龙漕路128号、联系电话34168168。"
+        )
+        sms3 = (
+            f"【上海市徐汇区人民法院】你好，王某，案号{zhibao_no}财产保全一案，"
+            f"本院已于2026年12月01日依法冻结被申请人银行存款。"
+        )
+        sms4 = (
+            f"【上海市浦东新区人民法院】某科技股份有限公司你好，你起诉某商贸有限公司买卖合同纠纷一案，"
+            f"本院已于2026年12月05日正式立案受理，案号为{civil_no}，承办法官为陈明，联系电话021-38794518。"
+        )
+
+        triage_ids: list[int] = []
+        for body in (sms1, sms2, sms3, sms4):
+            import json as _json
+
+            norm = normalize_sms_request(
+                raw_body=_json.dumps({"sender": "12368", "content": body}).encode("utf-8"),
+                content_type="application/json",
+                query_params={},
+                headers={},
+                user=user,
+            )
+            _, tri, _ = ingest_sms_and_create_triage(session, user, norm)
+            assert tri.id is not None
+            triage_ids.append(tri.id)
+
+    for tid in triage_ids:
+        asyncio.run(enrich_and_fetch_triage_item(tid, run_fetch=False))
+
+    with Session(engine) as session:
+        # 1. All 4 progress/preservation SMS auto-archived into 2 cases
+        for tid in triage_ids:
+            t = session.get(InboxTriageItem, tid)
+            assert t is not None and t.status == TriageStatus.CONFIRMED
+
+        zb_case = session.exec(select(Case).where(Case.case_number == zhibao_no)).first()
+        assert zb_case is not None
+        assert zb_case.case_category.value == "enforcement"
+        assert zb_case.procedure_subtype == "财产保全"
+        assert zb_case.client_name == "王某"
+        assert zb_case.opponent_name == "某文化科技有限公司"
+        assert zb_case.judge_or_officer_name == "刘霞"
+        assert zb_case.judge_or_officer_phone == "34168168"
+        assert zb_case.current_stage == "已采取保全/续封盯防"
+
+        # Bank preservation derived 1-year exact calendar renewal deadline (2027-12-01)
+        zb_dls = list(session.exec(select(Deadline).where(Deadline.case_id == zb_case.id)).all())
+        assert any(d.rule_code == "ENF_PRESERVATION_BANK_1Y" and d.due_date.isoformat() == "2027-12-01" for d in zb_dls)
+
+        # 2. Civil filing + judge notice auto-created civil case and advanced to 已立案
+        civ_case = session.exec(select(Case).where(Case.case_number == civil_no)).first()
+        assert civ_case is not None
+        assert civ_case.case_category.value == "civil"
+        assert civ_case.client_name == "某科技股份有限公司"
+        assert civ_case.judge_or_officer_name == "陈明"
+        assert civ_case.judge_or_officer_phone == "021-38794518"
+        assert civ_case.current_stage == "已立案"
+
+        # 3. Verify progress_notice policy toggle is seeded
+        pol = session.exec(
+            select(AutoTriagePolicy).where(AutoTriagePolicy.policy_key == "progress_notice")
+        ).first()
+        assert pol is not None and pol.mode == "auto_archive"

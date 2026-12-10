@@ -378,6 +378,8 @@ export const EVENT_TYPE_PRESETS: Array<{ value: string; label: string; categorie
   { value: "enforcement_notice_served", label: "执行通知书/报告财产令送达", categories: ["enforcement"] },
   { value: "enforcement_objection_served", label: "执行异议裁定书送达", categories: ["enforcement"] },
   { value: "enforcement_settlement_signed", label: "执行和解协议签署", categories: ["enforcement"] },
+  { value: "case_filed", label: "立案受理 / 执行立案", categories: ["civil", "administrative", "labor_arbitration", "commercial_arb", "enforcement"] },
+  { value: "case_progress_notified", label: "程序进度 / 承办法官告知", categories: ["civil", "criminal", "administrative", "labor_arbitration", "commercial_arb", "enforcement"] },
   { value: "retainer_started", label: "常年法律顾问服务起算", categories: ["non_litigation"] },
   { value: "project_milestone_started", label: "非诉尽调/专项成果节点起算", categories: ["non_litigation"] },
   { value: "payment_notice_issued", label: "非诉项目阶段请款单发出", categories: ["non_litigation"] },
@@ -387,6 +389,8 @@ export const EVENT_TYPE_PRESETS: Array<{ value: string; label: string; categorie
 export const EVENT_TYPE_LABELS: Record<string, string> = {
   hearing_scheduled: "开庭 / 传唤",
   document_served: "程序文书送达",
+  case_filed: "立案受理 / 执行立案",
+  case_progress_notified: "程序进度 / 承办法官告知",
   judgment_served: "判决书送达",
   ruling_served: "可上诉裁定送达",
   pleading_served: "起诉状/申请书副本送达",

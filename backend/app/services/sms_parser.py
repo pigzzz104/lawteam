@@ -126,6 +126,7 @@ _CASE_CATEGORY_ORDER = (
 )
 
 _SUGGESTED_STAGE_BY_EVENT: dict[tuple[str, str], str] = {
+    ("civil", "case_filed"): "已立案",
     ("civil", "pleading_served"): "举证答辩",
     ("civil", "evidence_notice_served"): "举证答辩",
     ("civil", "hearing_scheduled"): "待开庭/审理",
@@ -137,15 +138,19 @@ _SUGGESTED_STAGE_BY_EVENT: dict[tuple[str, str], str] = {
     ("criminal", "prosecution_review_started"): "审查起诉(阅卷/量刑)",
     ("criminal", "hearing_scheduled"): "刑事一审",
     ("criminal", "judgment_served"): "刑事一审",
+    ("administrative", "case_filed"): "已立案",
     ("administrative", "pleading_served"): "被告举证与答辩(15日盯防)",
     ("administrative", "hearing_scheduled"): "开庭审理",
     ("administrative", "judgment_served"): "裁判与上诉期",
+    ("labor_arbitration", "case_filed"): "仲裁申请/立案",
     ("labor_arbitration", "pleading_served"): "举证与答辩",
     ("labor_arbitration", "hearing_scheduled"): "仲裁开庭",
     ("labor_arbitration", "arbitration_award_served"): "裁决与15日起诉期",
+    ("commercial_arb", "case_filed"): "仲裁申请/立案",
     ("commercial_arb", "pleading_served"): "组庭与答辩举证",
     ("commercial_arb", "hearing_scheduled"): "仲裁开庭",
     ("commercial_arb", "arbitration_award_served"): "裁决与3个月撤裁期",
+    ("enforcement", "case_filed"): "已立案",
     ("enforcement", "enforcement_notice_served"): "网络查控与财产调查",
     ("enforcement", "preservation_bank_done"): "查封处置/续封盯防",
     ("enforcement", "preservation_movable_done"): "查封处置/续封盯防",
@@ -1036,6 +1041,15 @@ _SEMANTIC_EVENT_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
     "pre_litigation_preservation_done": (
         re.compile(r"诉前(?:财产|行为)?保全(?:裁定书?|措施|完毕|完成)"),
     ),
+    "preservation_bank_done": (
+        re.compile(r"(?:已|完成|依法)?(?:冻结|续冻)[^，。；\n]{0,14}(?:银行)?(?:存款|账户|资金)"),
+    ),
+    "preservation_movable_done": (
+        re.compile(r"(?:已|完成|依法)?(?:查封|扣押|续封)[^，。；\n]{0,14}(?:动产|车辆|机器|设备|货物)"),
+    ),
+    "preservation_real_estate_done": (
+        re.compile(r"(?:已|完成|依法)?(?:查封|冻结|续封|续冻)[^，。；\n]{0,14}(?:不动产|房产|房屋|土地|股权|股份)"),
+    ),
     "prosecution_review_started": (
         re.compile(r"(?:移送|转送|进入|受理|报送)[^，。；\n]{0,14}审查起诉"),
         re.compile(r"审查起诉(?:阶段|环节|期限|告知书|通知书)"),
@@ -1045,6 +1059,14 @@ _SEMANTIC_EVENT_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
         re.compile(r"(?:定于|将于|拟于|兹定于)[^，。；\n]{0,64}(?:公开)?(?:开庭|庭审|听证|质证|谈话|调解)"),
         re.compile(r"(?:开庭|庭审|听证|谈话)(?:时间|日期)[：:\s]"),
         re.compile(r"(?:进入|参与|参加)(?:异步微法庭|微法庭|互联网法庭|在线)?庭审"),
+    ),
+    "case_filed": (
+        re.compile(r"(?:本院|我院|本委|已于?)[^，。；\n]{0,20}(?:正式)?(?:立案执行|立案受理|立案审查|立案)"),
+        re.compile(r"(?:立案受理通知书|受理案件通知书|立案通知书|受理通知书|予以立案|已受理(?:你|您|贵))"),
+    ),
+    "case_progress_notified": (
+        re.compile(r"(?:承办法官|承办人|主审法官|审判员|执行员|书记员|合议庭)(?:组成人员)?(?:已确定|确定为|已分配|变更为|为|[：:])"),
+        re.compile(r"(?:财产查控|网络查控|已移送|移送至|转为普通程序|转入普通程序|独任审理|已分案|已结案|终结本次执行|诉讼费|保全费|退费|案件进程|合议庭组成人员通知书)"),
     ),
 }
 
@@ -1067,6 +1089,8 @@ _VALID_EVENT_TYPES = frozenset(
         "pre_litigation_preservation_done",
         "prosecution_review_started",
         "hearing_scheduled",
+        "case_filed",
+        "case_progress_notified",
         "document_served",
         "preservation_bank_done",
         "preservation_movable_done",
@@ -1081,7 +1105,7 @@ _VALID_EVENT_TYPES = frozenset(
 def _guess_event_type(content: str, doc_title_hint: Optional[str], patterns: dict[str, Any]) -> Optional[str]:
     search_space = f"{doc_title_hint or ''} {content}"
     ev_keywords: dict[str, list[str]] = patterns.get("event_type_keywords", {})
-    # Check specific procedural docs before generic hearing/service
+    # Check specific procedural docs before generic hearing/service/progress notices
     priority = (
         "judgment_served",
         "judgment_effective",
@@ -1098,6 +1122,9 @@ def _guess_event_type(content: str, doc_title_hint: Optional[str], patterns: dic
         "bail_granted",
         "residential_surveillance_granted",
         "pre_litigation_preservation_done",
+        "preservation_bank_done",
+        "preservation_movable_done",
+        "preservation_real_estate_done",
         "prosecution_review_started",
         "hearing_scheduled",
     )
@@ -1126,6 +1153,10 @@ def _guess_event_type(content: str, doc_title_hint: Optional[str], patterns: dic
         )
     ):
         return "document_served"
+    for progress_ev in ("case_filed", "case_progress_notified"):
+        sem_pats = _SEMANTIC_EVENT_PATTERNS.get(progress_ev)
+        if sem_pats and any(p.search(search_space) for p in sem_pats):
+            return progress_ev
     return None
 
 
@@ -1408,6 +1439,7 @@ _SUGGESTED_STAGE_BY_SUBTYPE_EVENT: dict[tuple[str, str, str], str] = {
     ("civil", "二审", "hearing_scheduled"): "开庭审理",
     ("civil", "二审", "judgment_served"): "裁判生效",
     ("civil", "二审", "ruling_served"): "裁判生效",
+    ("civil", "再审", "case_filed"): "已受理",
     ("civil", "再审", "hearing_scheduled"): "审查听证",
     ("civil", "再审", "judgment_served"): "待裁判",
     ("civil", "再审", "ruling_served"): "待裁判",
@@ -1422,9 +1454,15 @@ _SUGGESTED_STAGE_BY_SUBTYPE_EVENT: dict[tuple[str, str, str], str] = {
     ("criminal", "刑事二审", "hearing_scheduled"): "二审开庭",
     ("criminal", "刑事二审", "judgment_served"): "终审生效归档",
     ("criminal", "刑事二审", "ruling_served"): "终审生效归档",
+    ("administrative", "行政复议", "case_filed"): "已受理",
     ("administrative", "行政复议", "reconsideration_decision_served"): "复议决定(15日起诉期)",
+    ("administrative", "行政二审", "case_filed"): "已立案",
     ("administrative", "行政二审", "hearing_scheduled"): "开庭审理",
     ("administrative", "行政二审", "judgment_served"): "终审归档",
+    ("enforcement", "财产保全", "case_filed"): "已立案查控",
+    ("enforcement", "财产保全", "preservation_bank_done"): "已采取保全/续封盯防",
+    ("enforcement", "财产保全", "preservation_movable_done"): "已采取保全/续封盯防",
+    ("enforcement", "财产保全", "preservation_real_estate_done"): "已采取保全/续封盯防",
 }
 
 
