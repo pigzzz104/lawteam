@@ -147,7 +147,8 @@ def test_sms_case_numbers_urls_categories_dates_and_codes() -> None:
     med = parse_sms_regex("【上海法院】请查收【2026】沪0115民初1234-1号民事调解书。")
     assert med["case_number"] == "（2026）沪0115民初1234-1号"
     assert med["doc_title_hint"] == "民事调解书"
-    assert med["event_type_guess"] == "document_served"
+    assert med["event_type_guess"] == "mediation_served"
+    assert med["suggested_stage"] == "结案归档"
 
     # Item 4 & 11: glued Chinese text after URL & extraction code with 为/是
     glued = parse_sms_regex(

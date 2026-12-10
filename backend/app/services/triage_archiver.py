@@ -621,6 +621,26 @@ def apply_triage_to_case(
         created_event_id: Optional[int] = None
         deadline_count = 0
         clean_event_type = event_type.strip() if event_type else None
+
+        # Update criminal custody status BEFORE deriving deadlines so current & existing events
+        # evaluate holiday_roll_mode / condition_match against the new custody state.
+        custody_changed = False
+        if target_case.case_category == CaseCategory.CRIMINAL and clean_event_type:
+            next_custody: Optional[str] = None
+            if clean_event_type in ("detention_notified", "case_transferred_arrest", "arrest_executed"):
+                next_custody = "在押"
+            elif clean_event_type == "bail_granted":
+                next_custody = "取保候审"
+            elif clean_event_type == "residential_surveillance_granted":
+                next_custody = "监视居住"
+            if next_custody and target_case.custody_status != next_custody:
+                extracted["previous_custody_status"] = target_case.custody_status
+                extracted["custody_status_changed"] = True
+                target_case.custody_status = next_custody
+                custody_changed = True
+                session.add(target_case)
+                session.flush()
+
         if clean_event_type and event_date:
             ev = CaseEvent(
                 case_id=target_case.id,
@@ -637,6 +657,14 @@ def apply_triage_to_case(
             created_event_id = ev.id
             deadlines = derive_deadlines_for_event(session, target_case, ev)
             deadline_count = len(deadlines)
+
+        if custody_changed:
+            existing_events = list(
+                session.exec(select(CaseEvent).where(CaseEvent.case_id == target_case.id)).all()
+            )
+            for existing_ev in existing_events:
+                if existing_ev.id != created_event_id:
+                    derive_deadlines_for_event(session, target_case, existing_ev)
 
         created_schedule_id: Optional[int] = None
         if st_utc is not None and en_utc is not None:
@@ -699,13 +727,6 @@ def apply_triage_to_case(
         if target_case.case_category == CaseCategory.CRIMINAL:
             if not target_case.charge_name and extracted.get("charge_name"):
                 target_case.charge_name = str(extracted["charge_name"]).strip() or None
-            if not target_case.custody_status:
-                if clean_event_type in ("detention_notified", "case_transferred_arrest", "arrest_executed"):
-                    target_case.custody_status = "在押"
-                elif clean_event_type == "bail_granted":
-                    target_case.custody_status = "取保候审"
-                elif clean_event_type == "residential_surveillance_granted":
-                    target_case.custody_status = "监视居住"
         target_case.updated_at = now
         session.add(target_case)
 
@@ -870,6 +891,8 @@ def reopen_triage_item(
                 session.delete(ev)
 
     prev_stage = extracted.pop("previous_case_stage", None)
+    custody_was_changed = bool(extracted.pop("custody_status_changed", False))
+    prev_custody = extracted.pop("previous_custody_status", None)
     auto_case_id = extracted.pop("auto_created_case_id", None)
     extracted.pop("auto_created_case", None)
     extracted.pop("archived_subfolder", None)
@@ -894,6 +917,14 @@ def reopen_triage_item(
             if isinstance(prev_stage, str) and prev_stage.strip():
                 prev_case.current_stage = prev_stage.strip()
                 session.add(prev_case)
+            if custody_was_changed:
+                prev_case.custody_status = prev_custody if isinstance(prev_custody, str) else None
+                session.add(prev_case)
+                session.flush()
+                for rem_ev in session.exec(
+                    select(CaseEvent).where(CaseEvent.case_id == prev_case.id)
+                ).all():
+                    derive_deadlines_for_event(session, prev_case, rem_ev)
             if auto_case_id == prev_case_id:
                 has_ev = session.exec(select(CaseEvent.id).where(CaseEvent.case_id == prev_case_id)).first() is not None
                 has_dl = session.exec(select(Deadline.id).where(Deadline.case_id == prev_case_id)).first() is not None

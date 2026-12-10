@@ -32,6 +32,7 @@ import {
   CASE_MEMBER_ROLE_LABELS,
   CRIME_TYPE_OPTIONS,
   CUSTODY_STATUS_OPTIONS,
+  LABOR_CASE_SIDE_OPTIONS,
 } from "@/lib/domain";
 import type { CaseCategory, CaseListItem, CaseMemberRole, CaseVisibility } from "@/types/api";
 
@@ -68,6 +69,7 @@ export function CaseList() {
   const [custodyPlace, setCustodyPlace] = useState("");
   const [crimeType, setCrimeType] = useState("一般犯罪");
   const [chargeName, setChargeName] = useState("");
+  const [caseSide, setCaseSide] = useState("");
   const [selectedMembers, setSelectedMembers] = useState<
     Array<{ user_id: number; role_in_case: CaseMemberRole }>
   >([]);
@@ -116,6 +118,7 @@ export function CaseList() {
     setCustodyPlace("");
     setCrimeType("一般犯罪");
     setChargeName("");
+    setCaseSide("");
     setSelectedMembers([]);
     setCreateOpen(true);
   };
@@ -134,6 +137,7 @@ export function CaseList() {
         opponent_name: opponentName.trim() || null,
         handling_agency: handlingAgency.trim() || null,
         is_foreign_related: isForeignRelated,
+        case_side: caseCategory === "labor_arbitration" ? caseSide.trim() || null : null,
         custody_status: caseCategory === "criminal" ? custodyStatus.trim() || null : null,
         custody_place: caseCategory === "criminal" ? custodyPlace.trim() || null : null,
         crime_type: caseCategory === "criminal" ? crimeType || "一般犯罪" : null,
@@ -733,6 +737,28 @@ export function CaseList() {
               ]}
             />
           </div>
+
+          {caseCategory === "labor_arbitration" && (
+            <div className="lt-section-divider">
+              <label
+                htmlFor="nc-case-side"
+                className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]"
+              >
+                代理立场
+              </label>
+              <MdSelect
+                id="nc-case-side"
+                value={caseSide}
+                onChange={(e) => setCaseSide(e.target.value)}
+              >
+                {LABOR_CASE_SIDE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </MdSelect>
+            </div>
+          )}
 
           {caseCategory === "criminal" && (
             <div className="lt-section-divider grid grid-cols-1 sm:grid-cols-2 gap-3">

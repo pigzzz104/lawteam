@@ -697,10 +697,21 @@ export function InboxTriage() {
 
   const selectedPayload = selectedItem?.extracted_payload || {};
   const isAutoCreatedCase = Boolean(selectedPayload.auto_created_case);
-  const relatedCaseHint =
-    typeof selectedPayload.related_case_hint === "string"
-      ? selectedPayload.related_case_hint
+  const rawRelatedHint = selectedPayload.related_case_hint;
+  const relatedCaseHintObj =
+    rawRelatedHint &&
+    typeof rawRelatedHint === "object" &&
+    !Array.isArray(rawRelatedHint) &&
+    typeof (rawRelatedHint as { case_id?: unknown }).case_id === "number"
+      ? (rawRelatedHint as {
+          case_id: number;
+          case_title?: string;
+          case_number?: string | null;
+          procedure_subtype?: string | null;
+        })
       : null;
+  const relatedCaseHintText =
+    typeof rawRelatedHint === "string" && rawRelatedHint.trim() ? rawRelatedHint.trim() : null;
 
   return (
     <div>
@@ -988,9 +999,29 @@ export function InboxTriage() {
                   </div>
                 )}
 
-              {relatedCaseHint && (
-                <div className="rounded-[var(--md-sys-shape-corner-md)] border border-primary/25 bg-primary-container/40 px-3.5 py-2.5 text-xs text-[var(--md-sys-color-on-primary-container)]">
-                  {relatedCaseHint}
+              {(relatedCaseHintObj || relatedCaseHintText) && (
+                <div className="rounded-[var(--md-sys-shape-corner-md)] border border-primary/25 bg-primary-container/40 px-3.5 py-2.5 text-xs text-[var(--md-sys-color-on-primary-container)] flex flex-wrap items-center justify-between gap-2">
+                  {relatedCaseHintObj ? (
+                    <>
+                      <span>
+                        同委托人关联在办案卷：
+                        <strong className="font-semibold">
+                          {relatedCaseHintObj.case_title || `案件#${relatedCaseHintObj.case_id}`}
+                        </strong>
+                        {relatedCaseHintObj.procedure_subtype ? `（${relatedCaseHintObj.procedure_subtype}）` : ""}
+                        {relatedCaseHintObj.case_number ? ` · ${relatedCaseHintObj.case_number}` : ""}
+                      </span>
+                      <Link
+                        to={`/cases/${relatedCaseHintObj.case_id}`}
+                        className="inline-flex items-center gap-1 font-semibold underline underline-offset-2 hover:opacity-80"
+                      >
+                        <span>查看关联案卷</span>
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Link>
+                    </>
+                  ) : (
+                    <span>{relatedCaseHintText}</span>
+                  )}
                 </div>
               )}
 

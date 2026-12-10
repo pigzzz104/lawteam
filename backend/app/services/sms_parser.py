@@ -131,6 +131,8 @@ _SUGGESTED_STAGE_BY_EVENT: dict[tuple[str, str], str] = {
     ("civil", "evidence_notice_served"): "举证答辩",
     ("civil", "hearing_scheduled"): "待开庭/审理",
     ("civil", "judgment_served"): "裁判与上诉期",
+    ("civil", "judgment_effective"): "结案归档",
+    ("civil", "mediation_served"): "结案归档",
     ("civil", "ruling_served"): "裁判与上诉期",
     ("criminal", "detention_notified"): "侦查阶段(刑拘)",
     ("criminal", "case_transferred_arrest"): "审查批捕(黄金37天)",
@@ -142,20 +144,26 @@ _SUGGESTED_STAGE_BY_EVENT: dict[tuple[str, str], str] = {
     ("administrative", "pleading_served"): "被告举证与答辩(15日盯防)",
     ("administrative", "hearing_scheduled"): "开庭审理",
     ("administrative", "judgment_served"): "裁判与上诉期",
+    ("administrative", "judgment_effective"): "结案归档",
+    ("administrative", "mediation_served"): "结案归档",
     ("labor_arbitration", "case_filed"): "仲裁申请/立案",
     ("labor_arbitration", "pleading_served"): "举证与答辩",
     ("labor_arbitration", "hearing_scheduled"): "仲裁开庭",
     ("labor_arbitration", "arbitration_award_served"): "裁决与15日起诉期",
+    ("labor_arbitration", "labor_final_award_served"): "裁决与15日起诉期",
+    ("labor_arbitration", "mediation_served"): "结案归档",
     ("commercial_arb", "case_filed"): "仲裁申请/立案",
     ("commercial_arb", "pleading_served"): "组庭与答辩举证",
     ("commercial_arb", "hearing_scheduled"): "仲裁开庭",
     ("commercial_arb", "arbitration_award_served"): "裁决与3个月撤裁期",
+    ("commercial_arb", "mediation_served"): "结案归档",
     ("enforcement", "case_filed"): "已立案",
     ("enforcement", "enforcement_notice_served"): "网络查控与财产调查",
     ("enforcement", "preservation_bank_done"): "查封处置/续封盯防",
     ("enforcement", "preservation_movable_done"): "查封处置/续封盯防",
     ("enforcement", "preservation_real_estate_done"): "查封处置/续封盯防",
     ("enforcement", "enforcement_settlement_signed"): "终本/执行完毕",
+    ("enforcement", "enforcement_terminated"): "终本/执行完毕",
     ("non_litigation", "retainer_started"): "尽调/起草阶段",
     ("non_litigation", "project_milestone_started"): "谈判/交付",
     ("non_litigation", "payment_notice_issued"): "项目完结",
@@ -801,6 +809,59 @@ _PRESERVATION_LIFT_RE = re.compile(
     r"解除对[^，。；\n]{1,30}(?:查封|冻结|扣押)|"
     r"(?:裁定|决定|依法)解除(?:查封|冻结|扣押|保全))"
 )
+_ENFORCEMENT_TERMINATED_RE = re.compile(
+    r"(?:终结本次执行程序|终结本次执行|终本裁定|"
+    r"终结(?:本案|案件)?执行(?:程序|裁定)?|"
+    r"(?:本案|执行)已(?:经)?执行完毕|执结通知书?)"
+)
+_MEDIATION_DOC_RE = re.compile(
+    r"(?:民事调解书|行政调解书|仲裁调解书|司法确认调解协议裁定书|调解书)"
+)
+_APPEALABLE_JUDGMENT_NOTICE_RE = re.compile(
+    r"(?:如不服本判决[^。；\n]{0,36}(?:提起上诉|上诉于|递交上诉状)|"
+    r"可在判决书送达之日起(?:十五|15|十|10|三十|30)日内[^。；\n]{0,24}上诉)"
+)
+_SMALL_CLAIMS_FINAL_JUDGMENT_RE = re.compile(
+    r"(?:本判决为终审判决|系终审判决|实行一审终审|一审终审判决|"
+    r"本判决一经作出即发生法律效力|小额诉讼[^。\n]{0,40}终审|"
+    r"(?:适用|按照)小额诉讼程序[^。\n]{0,120}(?:判决如下|判决书|终审|不得上诉))"
+)
+_LABOR_NON_FINAL_AWARD_RE = re.compile(r"非终局裁决|不是终局裁决|不属(?:于)?终局裁决")
+_LABOR_FINAL_AWARD_RE = re.compile(
+    r"(?:一裁终局|本裁决为终局裁决|系终局裁决|属于终局裁决|终局裁决书?|"
+    r"第四十七条[^。\n]{0,40}终局|"
+    r"用人单位[^。\n]{0,40}(?:三十|30)日内[^。\n]{0,30}撤销)"
+)
+_COMMERCIAL_ARB_MARKER_RE = re.compile(r"(?:商事仲裁|贸仲|国际经济贸易仲裁|海事仲裁)")
+
+
+def is_small_claims_final_judgment(text: str) -> bool:
+    """Return True when judgment text clearly indicates small-claims/final first-instance judgment (no appeal)."""
+    if not text:
+        return False
+    compact = re.sub(r"[ \t\r\n]+", "", text)
+    if _APPEALABLE_JUDGMENT_NOTICE_RE.search(compact):
+        return False
+    if _SMALL_CLAIMS_FINAL_JUDGMENT_RE.search(compact):
+        return True
+    return "小额诉讼" in compact and any(
+        k in compact for k in ("判决书", "判决如下", "不得上诉", "一审终审")
+    )
+
+
+def is_labor_final_award_text(text: str) -> bool:
+    """Return True when a labor arbitration award is clearly 一裁终局 (final award under Art. 47)."""
+    if not text:
+        return False
+    compact = re.sub(r"[ \t\r\n]+", "", text)
+    if _COMMERCIAL_ARB_MARKER_RE.search(compact):
+        return False
+    if _LABOR_NON_FINAL_AWARD_RE.search(compact) and not re.search(
+        r"(?:本裁决为终局裁决|一裁终局|用人单位[^。\n]{0,40}(?:三十|30)日内[^。\n]{0,30}撤销)",
+        compact,
+    ):
+        return False
+    return bool(_LABOR_FINAL_AWARD_RE.search(compact))
 _CIVIL_APPEALABLE_RULING_RE = re.compile(
     r"(不予受理|管辖权?.{0,6}异议|驳回起诉|驳回.{0,16}的起诉|递交上诉状|提起上诉|可以上诉|如不服本裁定.{0,24}上诉)"
 )
@@ -845,6 +906,8 @@ def classify_ruling_event_type(text: str) -> Optional[str]:
         return "enforcement_objection_served"
     if _PRESERVATION_LIFT_RE.search(compact):
         return "preservation_lifted"
+    if _ENFORCEMENT_TERMINATED_RE.search(compact):
+        return "enforcement_terminated"
     # Second-instance / retrial final rulings are non-appealable regardless of first-instance summary
     if "终审裁定" in compact or _FINAL_STAGE_CASE_NO_RE.search(compact):
         return "document_served"
@@ -1059,6 +1122,7 @@ _SEMANTIC_EVENT_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
         re.compile(r"(?:已|完成|依法)?(?:查封|冻结|续封|续冻)[^，。；\n]{0,14}(?:不动产|房产|房屋|土地|股权|股份)"),
     ),
     "preservation_lifted": (_PRESERVATION_LIFT_RE,),
+    "enforcement_terminated": (_ENFORCEMENT_TERMINATED_RE,),
     "prosecution_review_started": (
         re.compile(r"(?:移送|转送|进入|受理|报送)[^，。；\n]{0,14}审查起诉"),
         re.compile(r"审查起诉(?:阶段|环节|期限|告知书|通知书)"),
@@ -1075,7 +1139,7 @@ _SEMANTIC_EVENT_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
     ),
     "case_progress_notified": (
         re.compile(r"(?:承办法官|承办人|主审法官|审判员|执行员|书记员|合议庭)(?:组成人员)?(?:已确定|确定为|已分配|变更为|为|[：:])"),
-        re.compile(r"(?:财产查控|网络查控|已移送|移送至|转为普通程序|转入普通程序|独任审理|已分案|已结案|终结本次执行|诉讼费|保全费|退费|案件进程|合议庭组成人员通知书)"),
+        re.compile(r"(?:财产查控|网络查控|已移送|移送至|转为普通程序|转入普通程序|独任审理|已分案|已结案|诉讼费|保全费|退费|案件进程|合议庭组成人员通知书)"),
     ),
 }
 
@@ -1089,7 +1153,10 @@ _VALID_EVENT_TYPES = frozenset(
         "evidence_notice_served",
         "pleading_served",
         "arbitration_award_served",
+        "labor_final_award_served",
         "reconsideration_decision_served",
+        "mediation_served",
+        "enforcement_terminated",
         "detention_notified",
         "case_transferred_arrest",
         "arrest_executed",
@@ -1136,6 +1203,7 @@ def _guess_event_type(content: str, doc_title_hint: Optional[str], patterns: dic
         "preservation_movable_done",
         "preservation_real_estate_done",
         "preservation_lifted",
+        "enforcement_terminated",
         "prosecution_review_started",
         "hearing_scheduled",
     )
@@ -1148,12 +1216,16 @@ def _guess_event_type(content: str, doc_title_hint: Optional[str], patterns: dic
                 return None
             continue
         if any(kw in search_space for kw in ev_keywords.get(ev, [])):
+            if ev == "judgment_served" and is_small_claims_final_judgment(search_space):
+                return "judgment_effective"
+            if ev == "arbitration_award_served" and is_labor_final_award_text(search_space):
+                return "labor_final_award_served"
             return ev
         sem_pats = _SEMANTIC_EVENT_PATTERNS.get(ev)
         if sem_pats and any(p.search(search_space) for p in sem_pats):
             return ev
-    if any(k in search_space for k in ("民事调解书", "行政调解书", "仲裁调解书", "调解书")):
-        return "document_served"
+    if _MEDIATION_DOC_RE.search(search_space):
+        return "mediation_served"
     if "执行" in search_space and any(k in search_space for k in ("调查令", "执行通知书", "限期履行")):
         return "enforcement_notice_served"
     if "送达文书" in content or (
@@ -1449,10 +1521,14 @@ _SUGGESTED_STAGE_BY_SUBTYPE_EVENT: dict[tuple[str, str, str], str] = {
     ("civil", "二审", "evidence_notice_served"): "举证质证",
     ("civil", "二审", "hearing_scheduled"): "开庭审理",
     ("civil", "二审", "judgment_served"): "裁判生效",
+    ("civil", "二审", "judgment_effective"): "裁判生效",
+    ("civil", "二审", "mediation_served"): "结案归档",
     ("civil", "二审", "ruling_served"): "裁判生效",
     ("civil", "再审", "case_filed"): "已受理",
     ("civil", "再审", "hearing_scheduled"): "审查听证",
     ("civil", "再审", "judgment_served"): "待裁判",
+    ("civil", "再审", "judgment_effective"): "结案归档",
+    ("civil", "再审", "mediation_served"): "结案归档",
     ("civil", "再审", "ruling_served"): "待裁判",
     ("criminal", "侦查", "detention_notified"): "侦查阶段(刑拘)",
     ("criminal", "侦查", "case_transferred_arrest"): "审查批捕(黄金37天)",
@@ -1470,11 +1546,15 @@ _SUGGESTED_STAGE_BY_SUBTYPE_EVENT: dict[tuple[str, str, str], str] = {
     ("administrative", "行政二审", "case_filed"): "已立案",
     ("administrative", "行政二审", "hearing_scheduled"): "开庭审理",
     ("administrative", "行政二审", "judgment_served"): "终审归档",
+    ("administrative", "行政二审", "judgment_effective"): "终审归档",
+    ("administrative", "行政二审", "mediation_served"): "终审归档",
+    ("enforcement", "执行", "enforcement_terminated"): "终本/执行完毕",
     ("enforcement", "财产保全", "case_filed"): "已立案查控",
     ("enforcement", "财产保全", "preservation_bank_done"): "已采取保全/续封盯防",
     ("enforcement", "财产保全", "preservation_movable_done"): "已采取保全/续封盯防",
     ("enforcement", "财产保全", "preservation_real_estate_done"): "已采取保全/续封盯防",
     ("enforcement", "财产保全", "preservation_lifted"): "续保/解保处理",
+    ("enforcement", "财产保全", "enforcement_terminated"): "结案归档",
 }
 
 

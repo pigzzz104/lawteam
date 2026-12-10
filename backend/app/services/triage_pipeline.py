@@ -101,8 +101,10 @@ def _apply_match_metadata(
 _JUDGMENT_RULING_EVENTS = frozenset(
     {
         "judgment_served",
+        "judgment_effective",
         "ruling_served",
         "arbitration_award_served",
+        "labor_final_award_served",
         "reconsideration_decision_served",
         "enforcement_objection_served",
     }
@@ -259,13 +261,30 @@ def evaluate_and_apply_auto_triage(
         return triage
 
     # 3. Judicial SMS / Court Docs: require exact case number match OR explicit case_number for auto-create
-    if match_res.confidence == "ambiguous":
-        payload["triage_decision"] = "needs_confirm"
-        payload["triage_reason"] = match_res.reason or "命中多个在办案件，请人工指定归属"
-        triage.extracted_payload = payload
-        return triage
-
     parsed_case_no = normalize_case_number(payload.get("case_number"))
+    if match_res.confidence == "ambiguous":
+        should_block_ambiguous = True
+        if parsed_case_no and match_res.candidate_case_ids:
+            # If this SMS carries a brand-new explicit case_number and every ambiguous same-client
+            # candidate already has its own distinct case_number, allow auto-creating the new case
+            # (e.g. a repeat client's new 二审/执保/执行 proceeding) with related_case_hint.
+            cand_cases = list(
+                session.exec(
+                    select(Case).where(col(Case.id).in_(match_res.candidate_case_ids))
+                ).all()
+            )
+            if cand_cases and all(
+                bool(normalize_case_number(c.case_number))
+                and normalize_case_number(c.case_number) != parsed_case_no
+                for c in cand_cases
+            ):
+                should_block_ambiguous = False
+        if should_block_ambiguous:
+            payload["triage_decision"] = "needs_confirm"
+            payload["triage_reason"] = match_res.reason or "命中多个在办案件，请人工指定归属"
+            triage.extracted_payload = payload
+            return triage
+
     target_case: Optional[Case] = None
     auto_created_flag = False
     related_hint: Optional[dict[str, Any]] = None
@@ -320,7 +339,7 @@ def evaluate_and_apply_auto_triage(
         elif ev_type_probe == "document_served" and triage.downloaded_files and payload.get("doc_title_hint"):
             blocked_policy = _policy_requires_confirm(policies, "routine_doc")
             can_auto_cover = blocked_policy is None
-        elif ev_type_probe == "preservation_lifted":
+        elif ev_type_probe in ("preservation_lifted", "mediation_served", "enforcement_terminated"):
             pk = "routine_doc" if triage.downloaded_files else "progress_notice"
             blocked_policy = _policy_requires_confirm(policies, pk)
             can_auto_cover = blocked_policy is None
@@ -525,6 +544,39 @@ def evaluate_and_apply_auto_triage(
                 f"已自动新建案件「{target_case.case_title}」并归档解除保全文书「{doc_hint}」"
                 if auto_created_flag
                 else f"已归档解除保全文书「{doc_hint}」并记录解除保全节点"
+            ),
+        )
+        return triage
+
+    # 3b-1c. Mediation agreement / enforcement termination ruling -> auto-archive & advance to closing stage
+    if ev_type in ("mediation_served", "enforcement_terminated"):
+        pk = "routine_doc" if triage.downloaded_files else "progress_notice"
+        close_policy = _policy_requires_confirm(policies, pk)
+        if close_policy is not None:
+            payload["triage_decision"] = "needs_confirm"
+            payload["triage_reason"] = (
+                f"已识别结案类程序文书，团队策略已将「{close_policy.label}」设为人工二次复核"
+            )
+            triage.extracted_payload = payload
+            return triage
+        triage.extracted_payload = payload
+        default_doc_label = "民事调解书" if ev_type == "mediation_served" else "终结执行裁定书"
+        doc_hint = str(payload.get("doc_title_hint") or default_doc_label)
+        apply_triage_to_case(
+            session,
+            item=triage,
+            actor_user=owner,
+            target_case=target_case,
+            file_subfolder="01_司法与程序文书",
+            event_type=ev_type,
+            event_date=_parse_event_date(payload.get("event_date")),
+            event_notes=f"自动归档：{doc_hint}",
+            auto_archived=True,
+            created_case=auto_created_flag,
+            triage_reason=(
+                f"已自动新建案件「{target_case.case_title}」、归档「{doc_hint}」并推进结案阶段"
+                if auto_created_flag
+                else f"已归档「{doc_hint}」并自动推进至结案阶段（无上诉期）"
             ),
         )
         return triage
@@ -898,6 +950,7 @@ _GENERIC_DOC_TITLE_PLACEHOLDERS = frozenset(
 )
 _DOC_EVENT_PRIORITY: dict[str, int] = {
     "judgment_served": 100,
+    "labor_final_award_served": 96,
     "arbitration_award_served": 95,
     "reconsideration_decision_served": 95,
     "enforcement_objection_served": 92,
@@ -916,6 +969,8 @@ _DOC_EVENT_PRIORITY: dict[str, int] = {
     "bail_granted": 70,
     "residential_surveillance_granted": 70,
     "judgment_effective": 70,
+    "mediation_served": 65,
+    "enforcement_terminated": 65,
     "preservation_lifted": 60,
     "hearing_scheduled": 50,
     "case_filed": 25,
@@ -990,10 +1045,13 @@ def merge_court_pdf_metadata(
     if best_pdf_event is not None:
         cur_ev = updated.get("event_type_guess")
         cur_prio = _DOC_EVENT_PRIORITY.get(str(cur_ev or ""), 0)
-        # Authoritative PDF event upgrades generic SMS guesses, and corrects coarse SMS ruling_served
-        # (e.g. second-instance/non-appealable ruling PDF downgraded to document_served).
+        # Authoritative PDF event upgrades generic SMS guesses, and corrects coarse SMS guesses
+        # (e.g. non-appealable ruling -> document_served, small-claims final judgment -> judgment_effective,
+        #  labor final award -> labor_final_award_served).
         if (
             cur_ev in (None, "document_served", "ruling_served")
+            or (cur_ev == "judgment_served" and best_pdf_event == "judgment_effective")
+            or (cur_ev == "arbitration_award_served" and best_pdf_event == "labor_final_award_served")
             or best_pdf_priority > cur_prio
         ):
             updated["event_type_guess"] = best_pdf_event

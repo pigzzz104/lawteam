@@ -361,7 +361,8 @@ export const EVENT_TYPE_PRESETS: Array<{ value: string; label: string; categorie
   { value: "pleading_served", label: "起诉状/仲裁申请书副本送达", categories: ["civil", "administrative", "labor_arbitration"] },
   { value: "evidence_notice_served", label: "举证通知书送达", categories: ["civil"] },
   { value: "pre_litigation_preservation_done", label: "诉前保全完成", categories: ["civil"] },
-  { value: "judgment_effective", label: "终审判决生效", categories: ["civil", "administrative"] },
+  { value: "judgment_effective", label: "终审判决生效（含小额终审）", categories: ["civil", "administrative"] },
+  { value: "mediation_served", label: "调解书送达/生效", categories: ["civil", "administrative", "labor_arbitration", "commercial_arb"] },
   { value: "performance_expired", label: "履行期限届满", categories: ["civil", "enforcement", "administrative", "commercial_arb"] },
   { value: "preservation_bank_done", label: "银行存款冻结完成", categories: ["civil", "enforcement"] },
   { value: "preservation_movable_done", label: "动产查封扣押完成", categories: ["civil", "enforcement"] },
@@ -375,10 +376,12 @@ export const EVENT_TYPE_PRESETS: Array<{ value: string; label: string; categorie
   { value: "prosecution_review_started", label: "移送审查起诉", categories: ["criminal"] },
   { value: "admin_act_known", label: "知道/应当知道行政行为", categories: ["administrative"] },
   { value: "reconsideration_decision_served", label: "行政复议决定书送达", categories: ["administrative"] },
-  { value: "arbitration_award_served", label: "仲裁裁决书送达", categories: ["labor_arbitration", "commercial_arb"] },
+  { value: "arbitration_award_served", label: "仲裁裁决书送达（非终局/商事）", categories: ["labor_arbitration", "commercial_arb"] },
+  { value: "labor_final_award_served", label: "劳动仲裁一裁终局裁决送达", categories: ["labor_arbitration"] },
   { value: "enforcement_notice_served", label: "执行通知书/报告财产令送达", categories: ["enforcement"] },
   { value: "enforcement_objection_served", label: "执行异议裁定书送达", categories: ["enforcement"] },
   { value: "enforcement_settlement_signed", label: "执行和解协议签署", categories: ["enforcement"] },
+  { value: "enforcement_terminated", label: "终结执行 / 终结本次执行", categories: ["enforcement"] },
   { value: "case_filed", label: "立案受理 / 执行立案", categories: ["civil", "administrative", "labor_arbitration", "commercial_arb", "enforcement"] },
   { value: "case_progress_notified", label: "程序进度 / 承办法官告知", categories: ["civil", "criminal", "administrative", "labor_arbitration", "commercial_arb", "enforcement"] },
   { value: "retainer_started", label: "常年法律顾问服务起算", categories: ["non_litigation"] },
@@ -397,7 +400,8 @@ export const EVENT_TYPE_LABELS: Record<string, string> = {
   pleading_served: "起诉状/申请书副本送达",
   evidence_notice_served: "举证通知书送达",
   pre_litigation_preservation_done: "诉前保全完成",
-  judgment_effective: "判决生效",
+  judgment_effective: "终审判决生效",
+  mediation_served: "调解书送达/生效",
   performance_expired: "履行期限届满",
   preservation_bank_done: "银行存款冻结完成",
   preservation_movable_done: "动产查封扣押完成",
@@ -412,9 +416,11 @@ export const EVENT_TYPE_LABELS: Record<string, string> = {
   admin_act_known: "知道行政行为",
   reconsideration_decision_served: "行政复议决定书送达",
   arbitration_award_served: "仲裁裁决书送达",
+  labor_final_award_served: "劳动仲裁终局裁决书送达",
   enforcement_notice_served: "执行通知书/报告财产令送达",
   enforcement_objection_served: "执行异议裁定书送达",
   enforcement_settlement_signed: "执行和解协议签署",
+  enforcement_terminated: "终结执行 / 终本裁定",
   retainer_started: "常年法顾服务起算",
   project_milestone_started: "非诉项目交付节点起算",
   payment_notice_issued: "非诉阶段请款单发出",
@@ -424,6 +430,12 @@ export const EVENT_TYPE_LABELS: Record<string, string> = {
 export function getEventTypeLabel(eventType: string): string {
   return EVENT_TYPE_LABELS[eventType] ?? eventType;
 }
+
+export const LABOR_CASE_SIDE_OPTIONS = [
+  { value: "", label: "未指定（按15日与30日双兜底）" },
+  { value: "劳动者", label: "劳动者（一裁终局适用15日起诉期）" },
+  { value: "用人单位", label: "用人单位（一裁终局适用30日撤裁期）" },
+];
 
 export const SERVICE_METHOD_OPTIONS = [
   { value: "electronic", label: "电子送达（即日生效）" },

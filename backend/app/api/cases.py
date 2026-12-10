@@ -160,6 +160,22 @@ class CaseBatchDeleteResponse(BaseModel):
     deleted_count: int
 
 
+class RelatedCaseSummary(BaseModel):
+    id: int
+    case_title: str
+    case_number: Optional[str] = None
+    case_category: CaseCategory
+    procedure_subtype: str
+    current_stage: str
+    client_name: str
+    opponent_name: Optional[str] = None
+    handling_agency: Optional[str] = None
+    is_archived: bool = False
+    open_deadlines_count: int = 0
+    next_deadline_date: Optional[date] = None
+    relation_label: str = "同委托人"
+
+
 class CaseDetailRead(BaseModel):
     case: Case
     stage_days_elapsed: int
@@ -169,6 +185,7 @@ class CaseDetailRead(BaseModel):
     deadlines: list[Deadline]
     documents: list[Document]
     files_tree: dict[str, list[dict[str, Any]]]
+    related_cases: list[RelatedCaseSummary] = Field(default_factory=list)
 
 
 class CaseEventResponse(BaseModel):
@@ -586,6 +603,119 @@ def create_case(
     return get_case_detail(case.id, current_user=current_user, session=session)
 
 
+_RELATED_PROCEDURE_ORDER: dict[str, int] = {
+    "劳动仲裁": 10,
+    "商事仲裁": 12,
+    "行政复议": 15,
+    "侦查": 16,
+    "审查起诉": 18,
+    "一审": 20,
+    "刑事一审": 20,
+    "行政一审": 20,
+    "财产保全": 25,
+    "二审": 30,
+    "刑事二审": 30,
+    "行政二审": 30,
+    "再审": 40,
+    "执行": 50,
+}
+
+
+def _fetch_related_cases(
+    session: Session,
+    current_user: User,
+    case: Case,
+) -> list[RelatedCaseSummary]:
+    """Find accessible cross-procedure related cases for the same client (PRIVATE-isolated)."""
+    from app.services.triage_archiver import _norm_party_key, _opponents_overlap
+
+    assert case.id is not None
+    src_client = _norm_party_key(case.client_name)
+    if not src_client or case.client_name.strip() == "待补充委托人":
+        return []
+
+    accessible_ids = get_accessible_case_ids_filter(current_user, session)
+    if not accessible_ids:
+        return []
+
+    candidates = list(
+        session.exec(
+            select(Case).where(
+                col(Case.id).in_(accessible_ids),
+                Case.id != case.id,
+            )
+        ).all()
+    )
+
+    matched: list[tuple[int, Case, str]] = []
+    for cand in candidates:
+        if cand.id is None:
+            continue
+        # Defense-in-depth PRIVATE isolation (ADMIN cannot view others' private cases)
+        if cand.visibility == CaseVisibility.PRIVATE and cand.owner_id != current_user.id:
+            continue
+        if _norm_party_key(cand.client_name) != src_client:
+            continue
+        if case.opponent_name and cand.opponent_name:
+            if not _opponents_overlap(case.opponent_name, cand.opponent_name):
+                continue
+            matched.append((0, cand, "同委托人·同相对方"))
+        else:
+            matched.append((1, cand, "同委托人"))
+
+    if not matched:
+        return []
+
+    matched.sort(
+        key=lambda item: (
+            1 if item[1].is_archived else 0,
+            item[0],
+            _RELATED_PROCEDURE_ORDER.get(item[1].procedure_subtype, 99),
+            -(item[1].id or 0),
+        )
+    )
+    matched = matched[:12]
+
+    rel_ids = [c.id for _, c, _ in matched if c.id is not None]
+    dl_rows = list(
+        session.exec(
+            select(Deadline).where(
+                col(Deadline.case_id).in_(rel_ids),
+                Deadline.is_completed == False,  # noqa: E712
+            )
+        ).all()
+    )
+    dl_count_by_case: dict[int, int] = {}
+    dl_next_by_case: dict[int, date] = {}
+    for dl in dl_rows:
+        dl_count_by_case[dl.case_id] = dl_count_by_case.get(dl.case_id, 0) + 1
+        prev_due = dl_next_by_case.get(dl.case_id)
+        if prev_due is None or dl.due_date < prev_due:
+            dl_next_by_case[dl.case_id] = dl.due_date
+
+    results: list[RelatedCaseSummary] = []
+    for _rank, rc, rel_label in matched:
+        assert rc.id is not None
+        results.append(
+            RelatedCaseSummary(
+                id=rc.id,
+                case_title=rc.case_title,
+                case_number=rc.case_number,
+                case_category=rc.case_category,
+                procedure_subtype=rc.procedure_subtype,
+                current_stage=rc.current_stage,
+                client_name=rc.client_name,
+                opponent_name=rc.opponent_name,
+                handling_agency=rc.handling_agency,
+                is_archived=rc.is_archived,
+                open_deadlines_count=dl_count_by_case.get(rc.id, 0),
+                next_deadline_date=dl_next_by_case.get(rc.id),
+                relation_label=rel_label,
+            )
+        )
+    return results
+
+
 @router.get("/{case_id}", response_model=CaseDetailRead)
 def get_case_detail(
     case_id: int,
@@ -619,6 +749,7 @@ def get_case_detail(
         ).all()
     )
     files_tree = file_bridge.list_case_files(case.folder_rel_path)
+    related_cases = _fetch_related_cases(session, current_user, case)
     return CaseDetailRead(
         case=case,
         stage_days_elapsed=elapsed,
@@ -628,6 +759,7 @@ def get_case_detail(
         deadlines=deadlines,
         documents=documents,
         files_tree=files_tree,
+        related_cases=related_cases,
     )
 
 
@@ -674,6 +806,7 @@ def update_case(
     rule_affecting_fields = (
         "case_category",
         "procedure_subtype",
+        "case_side",
         "is_foreign_related",
         "custody_status",
         "crime_type",
@@ -812,9 +945,26 @@ def create_case_event(
     case = check_case_access(session.get(Case, case_id), current_user, session)
     assert case.id is not None
 
+    clean_event_type = payload.event_type.strip()
+    custody_changed = False
+    if case.case_category == CaseCategory.CRIMINAL:
+        next_custody: Optional[str] = None
+        if clean_event_type in ("detention_notified", "case_transferred_arrest", "arrest_executed"):
+            next_custody = "在押"
+        elif clean_event_type == "bail_granted":
+            next_custody = "取保候审"
+        elif clean_event_type == "residential_surveillance_granted":
+            next_custody = "监视居住"
+        if next_custody and case.custody_status != next_custody:
+            case.custody_status = next_custody
+            case.updated_at = utcnow()
+            custody_changed = True
+            session.add(case)
+            session.flush()
+
     event = CaseEvent(
         case_id=case.id,
-        event_type=payload.event_type.strip(),
+        event_type=clean_event_type,
         event_date=payload.event_date,
         service_method=payload.service_method,
         authority_specified_days=payload.authority_specified_days,
@@ -830,6 +980,12 @@ def create_case_event(
         from app.services.deadline_engine import derive_deadlines_for_event
 
         derived = derive_deadlines_for_event(session, case, event)
+        if custody_changed:
+            for existing_ev in session.exec(
+                select(CaseEvent).where(CaseEvent.case_id == case.id)
+            ).all():
+                if existing_ev.id != event.id:
+                    derive_deadlines_for_event(session, case, existing_ev)
     except ImportError:
         derived = []
 

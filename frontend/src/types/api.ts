@@ -286,6 +286,22 @@ export interface CaseFileEntry {
   modified_at: string;
 }
 
+export interface RelatedCaseSummary {
+  id: number;
+  case_title: string;
+  case_number: string | null;
+  case_category: CaseCategory;
+  procedure_subtype: string;
+  current_stage: string;
+  client_name: string;
+  opponent_name: string | null;
+  handling_agency: string | null;
+  is_archived: boolean;
+  open_deadlines_count: number;
+  next_deadline_date: string | null;
+  relation_label: string;
+}
+
 export interface CaseDetailRead {
   case: CaseRecord;
   stage_days_elapsed: number;
@@ -295,6 +311,7 @@ export interface CaseDetailRead {
   deadlines: Deadline[];
   documents: DocumentRecord[];
   files_tree: Record<string, CaseFileEntry[]>;
+  related_cases: RelatedCaseSummary[];
 }
 
 export interface CaseEventResponse {

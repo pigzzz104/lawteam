@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   Archive,
   ArrowLeft,
+  ArrowRight,
   CalendarClock,
   Check,
   CheckCircle2,
@@ -15,6 +16,7 @@ import {
   FileText,
   FolderOpen,
   History,
+  Link2,
   MapPin,
   Plus,
   RefreshCw,
@@ -47,6 +49,7 @@ import {
   DEFAULT_UNIFIED_REMINDER_RULES,
   EVENT_TYPE_PRESETS,
   HOLIDAY_ROLL_LABELS,
+  LABOR_CASE_SIDE_OPTIONS,
   NOTIFY_TARGET_LABELS,
   RISK_LEVEL_DEADLINE_PRESETS,
   RISK_LEVEL_META,
@@ -96,6 +99,7 @@ const AUDIT_FIELD_LABELS: Record<string, string> = {
   case_category: "案件类型",
   client_name: "委托人",
   client_id_last4: "证件后4位",
+  case_side: "代理立场",
   opponent_name: "利益相对方",
   handling_agency: "承办机关",
   judge_or_officer_name: "承办法官/人员",
@@ -442,6 +446,7 @@ export function CaseDetail() {
   const [editVisibility, setEditVisibility] = useState<CaseVisibility>("team");
   const [editCrimeType, setEditCrimeType] = useState("一般犯罪");
   const [editChargeName, setEditChargeName] = useState("");
+  const [editCaseSide, setEditCaseSide] = useState("");
 
   // Members editor
   const [draftMembers, setDraftMembers] = useState<Record<number, CaseMemberRole | "none">>({});
@@ -929,6 +934,7 @@ export function CaseDetail() {
     setEditVisibility(c.visibility);
     setEditCrimeType(c.crime_type || "一般犯罪");
     setEditChargeName(c.charge_name || "");
+    setEditCaseSide(c.case_side || "");
     setEditCaseError(null);
     setEditCaseOpen(true);
   };
@@ -1068,6 +1074,7 @@ export function CaseDetail() {
           </div>
 
           {(c.is_foreign_related ||
+            c.case_side ||
             (c.case_category === "criminal" && c.charge_name) ||
             c.custody_status ||
             (!showStageStepper && detail.stale_warning) ||
@@ -1077,6 +1084,11 @@ export function CaseDetail() {
                 <span className="inline-flex items-center gap-1 rounded-full bg-[var(--md-sys-color-surface-container-high)] px-2.5 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
                   <Archive className="h-3 w-3" aria-hidden="true" />
                   已归档
+                </span>
+              )}
+              {c.case_side && (
+                <span className="rounded-full bg-[var(--md-sys-color-tertiary-container)] px-2.5 py-0.5 text-xs font-medium text-[var(--md-sys-color-on-tertiary-container)]">
+                  {c.case_side}
                 </span>
               )}
               {c.is_foreign_related && (
@@ -1342,6 +1354,62 @@ export function CaseDetail() {
                 </div>
               );
             })()}
+          </div>
+        )}
+
+        {/* Cross-Procedure Related Cases Strip */}
+        {(detail.related_cases?.length ?? 0) > 0 && (
+          <div className="lt-section-divider space-y-2.5">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+              <Link2 className="h-3.5 w-3.5 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
+              <span>关联案卷</span>
+              <span className="rounded-full bg-[var(--md-sys-color-surface-container-high)] px-2 py-0.5 text-[11px] tabular-nums">
+                {detail.related_cases.length}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {detail.related_cases.map((rc) => (
+                <Link
+                  key={rc.id}
+                  to={`/cases/${rc.id}`}
+                  className="group flex items-center justify-between gap-3 rounded-[var(--md-sys-shape-corner-md)] border border-border/80 bg-[var(--md-sys-color-surface-container-lowest)] px-3.5 py-2.5 transition-colors hover:border-primary/40 hover:bg-[var(--md-sys-color-surface-container-low)]"
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${CASE_CATEGORY_META[rc.case_category].badgeClass}`}
+                      >
+                        {rc.procedure_subtype}
+                      </span>
+                      <span className="truncate text-xs font-semibold text-[var(--md-sys-color-on-surface)] tabular-nums">
+                        {rc.case_number || rc.case_title}
+                      </span>
+                      {rc.is_archived && (
+                        <span className="rounded-full bg-[var(--md-sys-color-surface-container-high)] px-1.5 py-0.5 text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+                          已归档
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                      <span>{rc.current_stage}</span>
+                      {rc.next_deadline_date && (
+                        <>
+                          <span aria-hidden="true" className="lt-vsep" />
+                          <span className="tabular-nums text-[var(--md-sys-color-primary)]">
+                            最近期限 {rc.next_deadline_date}
+                            {rc.open_deadlines_count > 1 ? ` (+${rc.open_deadlines_count - 1})` : ""}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  <ArrowRight
+                    className="h-4 w-4 shrink-0 text-[var(--md-sys-color-on-surface-variant)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--md-sys-color-primary)]"
+                    aria-hidden="true"
+                  />
+                </Link>
+              ))}
+            </div>
           </div>
         )}
       </section>
@@ -2285,6 +2353,9 @@ export function CaseDetail() {
               judge_or_officer_name: editJudgeName.trim() || null,
               judge_or_officer_phone: editJudgePhone.trim() || null,
               is_foreign_related: editForeign,
+              ...(c.case_category === "labor_arbitration"
+                ? { case_side: editCaseSide.trim() || null }
+                : {}),
               ...(user?.id === c.owner_id ? { visibility: editVisibility } : {}),
               ...(c.case_category === "criminal"
                 ? {
@@ -2440,6 +2511,28 @@ export function CaseDetail() {
               />
             </div>
           </div>
+
+          {c.case_category === "labor_arbitration" && (
+            <div className="lt-section-divider">
+              <label
+                htmlFor="ed-case-side"
+                className="mb-1 block text-xs font-semibold text-[var(--md-sys-color-on-surface)]"
+              >
+                代理立场
+              </label>
+              <MdSelect
+                id="ed-case-side"
+                value={editCaseSide}
+                onChange={(e) => setEditCaseSide(e.target.value)}
+              >
+                {LABOR_CASE_SIDE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </MdSelect>
+            </div>
+          )}
 
           {c.case_category === "criminal" && (
             <div className="lt-section-divider grid grid-cols-1 sm:grid-cols-2 gap-3">

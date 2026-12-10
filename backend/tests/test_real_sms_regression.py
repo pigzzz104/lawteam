@@ -379,6 +379,7 @@ def test_preservation_lift_cross_links_zhibao_conservatively_without_closing_ren
     suffix = str(secrets.randbelow(8999) + 1000)
     zhibao_no = f"（2026）沪0104执保{suffix}号"
     main_no = f"（2026）沪0104民初{suffix}号"
+    opp_name = f"星河文化{suffix}科技有限公司"
 
     with Session(engine) as session:
         user = session.exec(select(User).where(User.username == "partner_admin")).first()
@@ -386,7 +387,7 @@ def test_preservation_lift_cross_links_zhibao_conservatively_without_closing_ren
 
         # Step A: Create 执保 case with an active 1-year bank preservation renewal deadline
         sms_freeze = (
-            f"【上海市徐汇区人民法院】你好，林某，你申请执行星河文化科技有限公司财产保全一案，"
+            f"【上海市徐汇区人民法院】你好，林某，你申请执行{opp_name}财产保全一案，"
             f"案号{zhibao_no}，本院已于2026年12月01日依法冻结银行存款。"
         )
         norm_f = normalize_sms_request(
@@ -411,7 +412,7 @@ def test_preservation_lift_cross_links_zhibao_conservatively_without_closing_ren
 
         # Step B: Main civil case receives a lift ruling SMS
         sms_lift = (
-            f"【上海市徐汇区人民法院】你好，林某，你起诉星河文化科技有限公司合同纠纷一案，"
+            f"【上海市徐汇区人民法院】你好，林某，你起诉{opp_name}合同纠纷一案，"
             f"案号为{main_no}，本院已作出解除财产保全裁定书。"
         )
         norm_l = normalize_sms_request(

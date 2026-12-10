@@ -41,6 +41,8 @@ from app.services.ocr_service import (
 from app.services.sms_parser import (
     classify_ruling_event_type,
     extract_case_number_from_text,
+    is_labor_final_award_text,
+    is_small_claims_final_judgment,
     parse_cn_clock_hm,
 )
 
@@ -415,10 +417,10 @@ def _extract_court_fields_from_text(
         ("刑事判决书", "judgment_served"),
         ("行政判决书", "judgment_served"),
         ("判决书", "judgment_served"),
-        ("民事调解书", "document_served"),
-        ("行政调解书", "document_served"),
-        ("仲裁调解书", "document_served"),
-        ("调解书", "document_served"),
+        ("民事调解书", "mediation_served"),
+        ("行政调解书", "mediation_served"),
+        ("仲裁调解书", "mediation_served"),
+        ("调解书", "mediation_served"),
         ("执行异议裁定书", "enforcement_objection_served"),
         ("解除财产保全裁定书", "preservation_lifted"),
         ("解除保全裁定书", "preservation_lifted"),
@@ -484,6 +486,20 @@ def _extract_court_fields_from_text(
                 doc_info["document_type"] = (
                     "民事裁定书（解保）" if "解保" in compact_filename else "解除保全裁定书"
                 )
+            elif ruling_ev == "enforcement_terminated":
+                doc_info["document_type"] = (
+                    "执行裁定书（终本）"
+                    if ("终结本次执行" in compact_combined or "终本" in compact_combined)
+                    else "执行裁定书（终结执行）"
+                )
+        elif ev == "judgment_served" and is_small_claims_final_judgment(compact_combined):
+            doc_info["doc_event_type"] = "judgment_effective"
+            doc_info["is_final_judgment"] = True
+            if "小额诉讼" in compact_combined:
+                doc_info["document_type"] = "民事判决书（小额终审）"
+        elif ev == "arbitration_award_served" and is_labor_final_award_text(compact_combined):
+            doc_info["doc_event_type"] = "labor_final_award_served"
+            doc_info["document_type"] = "劳动仲裁终局裁决书"
         else:
             doc_info["doc_event_type"] = ev
 

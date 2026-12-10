@@ -2016,6 +2016,8 @@ export interface components {
             };
             /** Members */
             members: components["schemas"]["CaseMemberRead"][];
+            /** Related Cases */
+            related_cases?: components["schemas"]["RelatedCaseSummary"][];
             /** Stage Days Elapsed */
             stage_days_elapsed: number;
             /** Stale Warning */
@@ -3143,6 +3145,43 @@ export interface components {
              * @default false
              */
             tool_calling_ok: boolean;
+        };
+        /** RelatedCaseSummary */
+        RelatedCaseSummary: {
+            case_category: components["schemas"]["CaseCategory"];
+            /** Case Number */
+            case_number?: string | null;
+            /** Case Title */
+            case_title: string;
+            /** Client Name */
+            client_name: string;
+            /** Current Stage */
+            current_stage: string;
+            /** Handling Agency */
+            handling_agency?: string | null;
+            /** Id */
+            id: number;
+            /**
+             * Is Archived
+             * @default false
+             */
+            is_archived: boolean;
+            /** Next Deadline Date */
+            next_deadline_date?: string | null;
+            /**
+             * Open Deadlines Count
+             * @default 0
+             */
+            open_deadlines_count: number;
+            /** Opponent Name */
+            opponent_name?: string | null;
+            /** Procedure Subtype */
+            procedure_subtype: string;
+            /**
+             * Relation Label
+             * @default 同委托人
+             */
+            relation_label: string;
         };
         /** ReminderDeliveryRead */
         ReminderDeliveryRead: {
