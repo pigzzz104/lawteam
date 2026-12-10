@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Optional
@@ -926,9 +927,30 @@ def merge_court_pdf_metadata(
         )
 
     if not updated.get("client_hint") and not updated.get("client_name_guess"):
+        norm_lawyers = {
+            re.sub(r"\s+", "", n).strip()
+            for n in (lawyer_names or set())
+            if n and len(re.sub(r"\s+", "", n).strip()) >= 2
+        }
         inferred_client = infer_client_name_from_parsed_docs(
             parsed_docs, lawyer_names=lawyer_names
         )
+        # If SMS addressee is a non-lawyer individual (e.g. "王佩慧你好") and no lawyer-agent
+        # anchor matched a different party, prefer the actual addressee over an unanchored fallback.
+        recipient_name = str(updated.get("sms_recipient_name") or "").strip()
+        if recipient_name and re.sub(r"\s+", "", recipient_name) not in norm_lawyers:
+            has_lawyer_anchor = False
+            if norm_lawyers:
+                for doc in parsed_docs:
+                    for party in doc.get("party_agents") or []:
+                        agents = {re.sub(r"\s+", "", str(a)) for a in (party.get("agents") or [])}
+                        if agents & norm_lawyers:
+                            has_lawyer_anchor = True
+                            break
+                    if has_lawyer_anchor:
+                        break
+            if not has_lawyer_anchor:
+                inferred_client = recipient_name
         if inferred_client:
             updated["client_name_guess"] = inferred_client
     return updated

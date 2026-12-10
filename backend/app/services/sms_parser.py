@@ -174,15 +174,38 @@ def normalize_case_number(raw: Optional[str]) -> Optional[str]:
     return cleaned or None
 
 
+_JUDICIAL_CASE_PREFIX_ANCHOR_RE = re.compile(
+    r"[仲检公拘捕刑民行执赔复法诉审调裁保侦查立受警看]"
+)
+
+
+def is_valid_case_number(raw: Optional[str]) -> bool:
+    """Reject administrative policy numbers (e.g. 粤人社规〔2022〕11号) that lack judicial anchors."""
+    norm = normalize_case_number(raw)
+    if not norm:
+        return False
+    # Year-leading court/judicial format: （2026）沪0104民初25139号
+    if re.match(r"^（\d{4}）", norm):
+        return True
+    # Prefix-leading format (arbitration/police/procuratorate): must contain a judicial/agency anchor
+    m_pref = re.match(r"^(.+?)（\d{4}）", norm)
+    if m_pref:
+        return bool(_JUDICIAL_CASE_PREFIX_ANCHOR_RE.search(m_pref.group(1)))
+    return False
+
+
 def extract_case_number_from_text(text: str) -> Optional[str]:
-    """Extract and normalize the first legal case number found in ``text``."""
+    """Extract and normalize the first valid legal case number found in ``text``."""
     if not text:
         return None
     pat = _patterns().get("case_number_pattern")
     if not pat:
         return None
-    m = re.search(pat, text)
-    return normalize_case_number(m.group(0)) if m else None
+    for m in re.finditer(pat, text):
+        cand = normalize_case_number(m.group(0))
+        if cand and is_valid_case_number(cand):
+            return cand
+    return None
 
 
 def _case_number_match_keys(raw: Optional[str]) -> set[str]:
@@ -380,7 +403,7 @@ def _extract_event_date_iso(content: str, fallback_dt: Optional[datetime] = None
         r"(?:(?:已于|于|自)\s*)?(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})日?"
         r"(?:[ \t]*(?:上午|下午|晚上|凌晨)?[ \t]*\d{1,2}[时点:：]\d{0,2}分?)?"
         r"(?:[ \t]*(?:因[^，。；\n]{1,20}|向[^，。；\n]{1,10}|由[^，。；\n]{1,14}|被[^，。；\n]{1,14}?(?=(?:刑事)?拘留|刑拘|逮捕|取保)))?"
-        r"[ \t]*(?:被?(?:依法)?(?:刑事拘留|刑拘|拘留|逮捕|取保候审|取保|送达|签收|收到|冻结|查封|移送))",
+        r"[ \t]*(?:被?(?:依法)?(?:刑事拘留|刑拘|拘留|逮捕|取保候审|取保|送达|签收|收到|冻结|查封|移送|立案执行|立案受理|立案|受理))",
     )
     for pat in explicit_patterns:
         for m in re.finditer(pat, content):
@@ -484,10 +507,60 @@ _EXPLICIT_CLIENT_LABEL_RE = re.compile(
     r"(?:委托人|当事人)[：:]\s*([\u4e00-\u9fa5A-Za-z0-9()（）·]{2,40}?)(?=[，,。；;\s]|$)"
 )
 _CHARGE_NAME_RE = re.compile(r"(?:因?涉嫌|犯)([\u4e00-\u9fa5、]{2,24}罪)")
+_GENERIC_CHARGE_EXCLUSIONS = frozenset(
+    {
+        "前款罪",
+        "本罪",
+        "此罪",
+        "数罪",
+        "重罪",
+        "轻罪",
+        "同罪",
+        "一罪",
+        "该罪",
+        "另罪",
+        "新罪",
+        "漏罪",
+        "余罪",
+        "各罪",
+        "以上各罪",
+        "上述各罪",
+        "下列各罪",
+        "本条之罪",
+    }
+)
 _CAUSE_IN_SMS_RE = re.compile(r"([\u4e00-\u9fa5]{2,20}纠纷)(?:一案|案件)?")
 _SMS_HEARING_LOC_RE = re.compile(
-    r"(?:(?:应到处所|开庭处所|(?:开庭|听证|庭审)?地点)[：:\s]*([^\r\n，,。；;]{2,48})"
+    r"(?:(?:(?:应到处所|开庭处所|(?:开庭|听证|庭审|谈话|调解|应到|审理)地点)[：:\s]*|(?<!工作)(?<!居住)(?<!住所)(?<!履行)(?<!发货)(?<!交货)(?<!办公)地点[：:]\s*)([^\r\n，,。；;]{2,48})"
     r"|在(?:本院|我院)?[ \t]*([\u4e00-\u9fa5A-Za-z0-9第\-（）()]{2,36}(?:法庭|审判庭|调解室|仲裁庭|谈话室|听证室|会议室|仲裁室)))"
+)
+_ONLINE_HEARING_LOC_RE = re.compile(
+    r"(案沪通[-—]?异步微法庭|异步微法庭|互联网法庭|云间法庭|微法庭|在线庭审)"
+)
+_ORG_CLIENT_SUFFIX_RE = re.compile(
+    r"(?:有限责任公司|股份有限公司|集团有限公司|控股有限公司|有限公司|股份公司|集团公司|"
+    r"合伙企业|事务所|研究院|合作社|工作室|分公司|支公司|委员会|公司|集团|银行|医院|学校|中心|厂)$"
+)
+_SMS_GREETING_RECIPIENT_RE = re.compile(
+    r"(?:^|[】\]])\s*([\u4e00-\u9fa5A-Za-z0-9()（）·]{2,40}?)\s*(?:你好|您好)[，,：:\s]"
+)
+_SMS_HELLO_APPLY_RE = re.compile(
+    r"(?:你好|您好)[，,]\s*([\u4e00-\u9fa5A-Za-z0-9()（）·]{2,40}?)[，,]\s*你(?:申请|起诉|诉)"
+)
+_SMS_JUDGE_NAME_RE = re.compile(
+    r"(?:承办法官|承办人|审判员|审判长|执行员)(?:已确定为|确定为|现确定为|为|[：:]\s*)"
+    r"([\u4e00-\u9fa5]{2,4})(?=[，,。；;、\s]|$)"
+)
+_SMS_JUDGE_PHONE_RE = re.compile(
+    r"(?<!企业)(?<!公司)(?<!单位)(?<!客户)(?<!本人)(?<!个人)"
+    r"(?:联系电话|法官电话|书记员电话|办案电话|咨询电话)[：:\s]*"
+    r"(1[3-9]\d{9}|(?:[（(]\d{3,4}[）)][ \t]*|\d{3,4}[-－— \t])?\d{7,8}(?:(?:转|[-－—])\d{1,6})?)"
+)
+_NON_DELIVERY_LINK_CTX_RE = re.compile(
+    r"(?:操作指引|使用指引|查看指引|操作指南|使用指南|使用说明|帮助说明|操作手册|指引)[：:\s]*$"
+)
+_NON_DELIVERY_LINK_PATH_RE = re.compile(
+    r"(?:/zhiyin/|/guide/|/help/|/manual/|messageStatic)", re.IGNORECASE
 )
 _BARE_PORTAL_URL_RE = re.compile(
     r"(?<![/:A-Za-z0-9])"
@@ -524,12 +597,75 @@ def _extract_client_hint(content: str, patterns: Optional[dict[str, Any]] = None
         cand = m_lbl.group(1).strip()
         if not _is_excluded_party_name(cand, exclude_kws):
             return cand
+    # 4. Direct applicant greeting: e.g. 【上海市徐汇区人民法院】你好，王佩慧，你申请执行...
+    m_apply = _SMS_HELLO_APPLY_RE.search(content)
+    if m_apply:
+        cand = m_apply.group(1).strip()
+        if not _is_excluded_party_name(cand, exclude_kws):
+            return cand
+    # 5. Corporate/organization addressee greeting: e.g. 【xxx法院】淮安佰来物联网科技有限公司你好，请查收...
+    m_greet = _SMS_GREETING_RECIPIENT_RE.search(content)
+    if m_greet:
+        cand = m_greet.group(1).strip()
+        if _ORG_CLIENT_SUFFIX_RE.search(cand) and not _is_excluded_party_name(cand, exclude_kws):
+            return cand
     return None
 
 
+def _extract_sms_recipient_name(
+    content: str, patterns: Optional[dict[str, Any]] = None
+) -> Optional[str]:
+    """Extract personal addressee name (e.g. 王佩慧你好) for later disambiguation against team lawyers."""
+    exclude_kws = list((patterns or _patterns()).get("party_exclude_keywords", []))
+    m_greet = _SMS_GREETING_RECIPIENT_RE.search(content)
+    if not m_greet:
+        return None
+    cand = m_greet.group(1).strip()
+    if _ORG_CLIENT_SUFFIX_RE.search(cand):
+        return None
+    if re.fullmatch(r"[\u4e00-\u9fa5·]{2,4}", cand) and not _is_excluded_party_name(cand, exclude_kws):
+        return cand
+    return None
+
+
+def _extract_judge_info_sms(content: str) -> tuple[Optional[str], Optional[str]]:
+    judge_name: Optional[str] = None
+    judge_phone: Optional[str] = None
+    m_judge = _SMS_JUDGE_NAME_RE.search(content)
+    if m_judge:
+        cand = m_judge.group(1).strip()
+        if 2 <= len(cand) <= 4 and not any(
+            k in cand for k in ("告知", "通知", "确定", "安排", "法院", "法庭", "法官")
+        ):
+            judge_name = cand
+    m_phone = _SMS_JUDGE_PHONE_RE.search(content)
+    if m_phone:
+        raw_phone = m_phone.group(1).strip()
+        raw_phone = re.sub(r"^[（(](\d{3,4})[）)][ \t]*", r"\1-", raw_phone)
+        raw_phone = re.sub(r"[ \t]+", "-", raw_phone)
+        judge_phone = raw_phone.replace("－", "-").replace("—", "-")
+    return judge_name, judge_phone
+
+
+def _is_bare_portal_homepage(url: str) -> bool:
+    parsed = urlparse(url)
+    path = (parsed.path or "").strip()
+    has_payload = bool((parsed.query or "").strip() or (parsed.fragment or "").strip())
+    if has_payload:
+        return False
+    if path in ("", "/"):
+        return True
+    if (parsed.hostname or "").lower().endswith("zxfw.court.gov.cn") and path.rstrip("/") == "/zxfw":
+        return True
+    return False
+
+
 def _extract_charge_name(content: str) -> Optional[str]:
-    m = _CHARGE_NAME_RE.search(content)
-    return m.group(1).strip() if m else None
+    for m in _CHARGE_NAME_RE.finditer(content):
+        cand = m.group(1).strip()
+        if cand not in _GENERIC_CHARGE_EXCLUSIONS:
+            return cand
+    return None
 
 
 def _extract_cause_of_action_sms(content: str) -> Optional[str]:
@@ -547,10 +683,15 @@ def _extract_cause_of_action_sms(content: str) -> Optional[str]:
 
 def _extract_hearing_location_sms(content: str) -> Optional[str]:
     m = _SMS_HEARING_LOC_RE.search(content)
-    if not m:
-        return None
-    raw = (m.group(1) or m.group(2) or "").strip()
-    return re.sub(r"[ \t]+", "", raw) or None
+    if m:
+        raw = (m.group(1) or m.group(2) or "").strip()
+        cleaned = re.sub(r"[ \t]+", "", raw)
+        if cleaned:
+            return cleaned
+    m_online = _ONLINE_HEARING_LOC_RE.search(content)
+    if m_online:
+        return m_online.group(1).strip()
+    return None
 
 
 def _extract_agency(content: str, patterns: dict[str, Any]) -> Optional[str]:
@@ -878,8 +1019,9 @@ _SEMANTIC_EVENT_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
         re.compile(r"起诉意见书"),
     ),
     "hearing_scheduled": (
-        re.compile(r"(?:定于|将于|拟于|兹定于)[^，。；\n]{0,32}(?:公开)?(?:开庭|庭审|听证|质证|谈话|调解)"),
+        re.compile(r"(?:定于|将于|拟于|兹定于)[^，。；\n]{0,64}(?:公开)?(?:开庭|庭审|听证|质证|谈话|调解)"),
         re.compile(r"(?:开庭|庭审|听证|谈话)(?:时间|日期)[：:\s]"),
+        re.compile(r"(?:进入|参与|参加)(?:异步微法庭|微法庭|互联网法庭|在线)?庭审"),
     ),
 }
 
@@ -977,12 +1119,7 @@ def parse_sms_regex(
     link_search_text = _BARE_PORTAL_URL_RE.sub(r"https://\1", clean_text)
 
     # 1. Case number
-    case_no_raw: Optional[str] = None
-    case_no_pat = patterns.get("case_number_pattern")
-    if case_no_pat:
-        m_case = re.search(case_no_pat, clean_text)
-        if m_case:
-            case_no_raw = normalize_case_number(m_case.group(0))
+    case_no_raw = extract_case_number_from_text(clean_text)
 
     # 2. SMS category & triage item_type
     sms_category = _classify_sms_category(
@@ -999,7 +1136,7 @@ def parse_sms_regex(
             continue
         for m in re.finditer(pat, link_search_text):
             url = m.group(0).rstrip(_TRAILING_PUNCT)
-            if url in seen_urls:
+            if url in seen_urls or _is_bare_portal_homepage(url):
                 continue
             seen_urls.add(url)
             court_links.append(
@@ -1017,7 +1154,10 @@ def parse_sms_regex(
     if sms_category in ("court_service", "procuratorate_12309", "arbitration") and not court_links:
         for m in re.finditer(r"https?://[^\s<>'\"\u4e00-\u9fa5，。；：！？（）【】《》、]+", link_search_text):
             url = m.group(0).rstrip(_TRAILING_PUNCT)
-            if url in seen_urls:
+            if url in seen_urls or _is_bare_portal_homepage(url):
+                continue
+            ctx_before = link_search_text[max(0, m.start() - 24) : m.start()]
+            if _NON_DELIVERY_LINK_CTX_RE.search(ctx_before) or _NON_DELIVERY_LINK_PATH_RE.search(url):
                 continue
             seen_urls.add(url)
             domain = urlparse(url).netloc.lower() or "generic_portal"
@@ -1079,9 +1219,17 @@ def parse_sms_regex(
     agency = _extract_agency(clean_text, patterns)
     doc_title_hint = _extract_doc_title_hint(clean_text)
     client_hint = _extract_client_hint(clean_text, patterns)
+    sms_recipient_name = (
+        None if (sms_category == "invoice" or client_hint) else _extract_sms_recipient_name(clean_text, patterns)
+    )
+    judge_name, judge_phone = (
+        (None, None) if sms_category == "invoice" else _extract_judge_info_sms(clean_text)
+    )
     charge_name = _extract_charge_name(clean_text)
     cause_of_action = _extract_cause_of_action_sms(clean_text)
     case_category_guess = _guess_case_category(clean_text, case_no_raw, patterns)
+    if case_category_guess and case_category_guess != "criminal":
+        charge_name = None
     event_type_guess = (
         None
         if sms_category == "invoice"
@@ -1131,6 +1279,12 @@ def parse_sms_regex(
         "password": password,
         "llm_assisted": False,
     }
+    if sms_recipient_name:
+        result["sms_recipient_name"] = sms_recipient_name
+    if judge_name:
+        result["judge_name"] = judge_name
+    if judge_phone:
+        result["judge_phone"] = judge_phone
     if invoice_meta is not None:
         result["invoice_meta"] = invoice_meta
     return result

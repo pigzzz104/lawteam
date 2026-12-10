@@ -40,7 +40,7 @@ from app.services.ocr_service import (
 )
 from app.services.sms_parser import (
     classify_ruling_event_type,
-    normalize_case_number,
+    extract_case_number_from_text,
     parse_cn_clock_hm,
 )
 
@@ -51,7 +51,6 @@ ZXFW_API_URL = "https://zxfw.court.gov.cn/yzw/yzw-zxfw-sdfw/api/v1/sdfw/getWsLis
 HBFY_API_URL = "http://dzsd.hbfy.gov.cn/delimobile/tDeliSms/findSmsInfo"
 
 _SMS_PATTERNS = load_sms_patterns()
-_CASE_NO_RE = re.compile(str(_SMS_PATTERNS["case_number_pattern"]))
 _AGENCY_RES = [re.compile(str(p)) for p in _SMS_PATTERNS.get("agency_patterns", [])]
 _HEARING_TIME_RE = re.compile(
     r"(?:定于|开庭时间|传唤时间|听证时间|应到时间)[：:\s]*"
@@ -66,7 +65,7 @@ _SPLIT_HEARING_CLOCK_RE = re.compile(
     r"(?:开庭时间|听证时间|应到时间|传唤时间)[：:\s]*((?:上午|下午|中午|晚上)?[ \t]*\d{1,2}[ \t]*[时点:：](?:[ \t]*\d{1,2}(?:[ \t]*分)?|[ \t]*[半整])?)"
 )
 _HEARING_LOC_RE = re.compile(
-    r"(?:(?:应到处所|开庭处所|(?:开庭|听证|庭审)?地点)[：:\s]*([^\r\n]{2,60})"
+    r"(?:(?:(?:应到处所|开庭处所|(?:开庭|听证|庭审|谈话|调解|应到|审理)地点)[：:\s]*|(?<!工作)(?<!居住)(?<!住所)(?<!履行)(?<!发货)(?<!交货)(?<!办公)地点[：:]\s*)([^\r\n]{2,60})"
     r"|在(?:本院)?[ \t]*([\u4e00-\u9fa5A-Za-z0-9第\-（）() ]{2,40}(?:法庭|审判庭|调解室|仲裁庭|谈话室|听证室|会议室|仲裁室)))"
 )
 _HEARING_LOC_TRAILING_FIELD_RE = re.compile(
@@ -109,6 +108,7 @@ _NON_PERSON_TITLES = (
     "通知",
 )
 _CONTACT_PHONE_RE = re.compile(
+    r"(?<!企业)(?<!公司)(?<!单位)(?<!客户)(?<!本人)(?<!个人)(?<!家庭)(?<!收件人)(?<!寄件人)"
     r"(?:联系电话|法官电话|书记员电话|办案电话|电话)[：:\s]*"
     r"(1[3-9]\d{9}|(?:[（(]\d{3,4}[）)][ \t]*|\d{3,4}[-－— \t])?\d{7,8}(?:(?:转|[-－—])\d{1,6})?)"
 )
@@ -116,6 +116,37 @@ _SUMMONS_REASON_RE = re.compile(r"传\s*唤\s*事\s*由[：:\s]*([^\r\n]{2,30})"
 _CAUSE_OF_ACTION_RE = re.compile(r"案\s*由[：:\s]*([^\r\n]{2,40})")
 _CAUSE_IN_PROSE_RE = re.compile(r"([\u4e00-\u9fa5]{2,20}纠纷)一案")
 _DOC_CHARGE_RE = re.compile(r"(?:因?涉嫌|犯)([\u4e00-\u9fa5、]{2,24}罪)")
+_DOC_CHARGE_EXCLUSIONS = frozenset(
+    {
+        "前款罪",
+        "本罪",
+        "此罪",
+        "数罪",
+        "重罪",
+        "轻罪",
+        "同罪",
+        "一罪",
+        "该罪",
+        "另罪",
+        "新罪",
+        "漏罪",
+        "余罪",
+        "各罪",
+        "以上各罪",
+        "上述各罪",
+        "下列各罪",
+        "本条之罪",
+    }
+)
+_EVIDENCE_ATTACHMENT_FILENAME_RE = re.compile(
+    r"(?:证据\s*\d*|证据清单|银行流水|聊天记录|收入明细|截图|缴费记录|签收回执|"
+    r"企业信用信息公示报告|谈话录音|录音文字|书面回复|解除劳动合同通知书|工资流水|个税|社保)"
+)
+_NON_CRIMINAL_DOC_OR_CASE_RE = re.compile(r"(?:民事|执行|行政|仲裁|民[初终再申]|执[保异恢复裁监协]?|行[初终再申])")
+_PARTY_NOISE_RE = re.compile(
+    r"(?:[\[\]@]|https?://|以下简称|与被告|与原告|登记状态|于当日|于\d{4}年|谈话中|书面回复|电子邮件|邮箱)"
+)
+_PARTY_NOISE_EXACT = frozenset({"人事", "员工", "经理", "法定代表人", "负责人", "财务", "客服", "系统"})
 _SUMMONED_PARTY_RE = re.compile(r"被\s*传\s*唤\s*人[：:\s]*([^\r\n]{2,40})")
 _PARTY_ROLE_LINE_RE = re.compile(
     r"^\s*(?:原\s*审\s*原\s*告|原\s*审\s*被\s*告|原\s*审\s*第\s*三\s*人|"
@@ -131,30 +162,49 @@ _AGENT_LINE_RE = re.compile(
 )
 
 
+def _clean_party_name(raw_name: str) -> Optional[str]:
+    name = re.sub(r"[ \t]+", "", raw_name).strip("，,。；;：:")
+    # Strip trailing unclosed parenthetical role annotation (e.g. 宁波意琅文化传媒有限公司（反诉被告)
+    name = re.sub(r"[（(](?:反诉|原审|本诉|一审|二审|再审|系|以下简称)[^）)]*$", "", name).strip()
+    if not (2 <= len(name) <= 36):
+        return None
+    if name in _PARTY_NOISE_EXACT or _PARTY_NOISE_RE.search(name):
+        return None
+    if not re.search(r"[\u4e00-\u9fa5A-Za-z]", name):
+        return None
+    return name
+
+
 def _extract_party_agent_pairs(text: str) -> list[dict[str, Any]]:
     """Parse Chinese court document party blocks and their listed counsel/agents."""
     parties: list[dict[str, Any]] = []
+    seen_names: set[str] = set()
     current: Optional[dict[str, Any]] = None
-    for raw_line in text.splitlines():
+    for idx, raw_line in enumerate(text.splitlines()):
+        if idx >= 80 or len(parties) >= 20:
+            break
         line = raw_line.strip()
         if not line:
             continue
         # Stop scanning once the body narrative begins
-        if re.search(r"一案[，,。]|裁定如下|判决如下|本院认为", line):
+        if re.search(r"一案[，,。]|裁定如下|判决如下|本院认为|经审理查明", line):
             break
         m_party = _PARTY_ROLE_LINE_RE.match(line)
         if m_party:
-            name = re.sub(r"[ \t]+", "", m_party.group(1)).strip("，,。；;")
-            if len(name) >= 2:
+            name = _clean_party_name(m_party.group(1))
+            if name and name not in seen_names:
+                seen_names.add(name)
                 current = {"name": name, "agents": []}
                 parties.append(current)
+            else:
+                current = None
             continue
         m_agent = _AGENT_LINE_RE.match(line)
         if m_agent and current is not None:
             raw_agents = re.sub(r"[ \t]+", "", m_agent.group(1)).strip("，,。；;")
             for part in re.split(r"[、,，和及]+", raw_agents):
                 agent_name = part.strip("，,。；;")
-                if len(agent_name) >= 2:
+                if 2 <= len(agent_name) <= 12 and agent_name not in current["agents"]:
                     current["agents"].append(agent_name)
     return parties
 
@@ -377,15 +427,23 @@ def _extract_court_fields_from_text(
 
     if text:
         # Prefer document header zone for case_no and court_name to avoid prior-instance citations
-        m_case = _CASE_NO_RE.search(header_zone) or _CASE_NO_RE.search(text)
-        if m_case:
-            doc_info["case_no"] = normalize_case_number(m_case.group(0))
+        found_case_no = extract_case_number_from_text(header_zone) or extract_case_number_from_text(text)
+        if found_case_no:
+            doc_info["case_no"] = found_case_no
 
         for ag_re in _AGENCY_RES:
             m_ag = ag_re.search(header_zone)
             if m_ag:
                 doc_info["court_name"] = m_ag.group(1).strip()
                 break
+
+        is_evidence_attachment = (
+            doc_info["doc_event_type"] is None
+            and doc_info["court_name"] is None
+            and bool(_EVIDENCE_ATTACHMENT_FILENAME_RE.search(compact_filename))
+        )
+        if is_evidence_attachment:
+            return doc_info
 
         m_time = _HEARING_TIME_RE.search(text)
         raw_time: Optional[str] = m_time.group(1) if m_time else None
@@ -456,9 +514,17 @@ def _extract_court_fields_from_text(
                             cand_cause = tail
                 doc_info["cause_of_action"] = cand_cause
 
-        m_charge = _DOC_CHARGE_RE.search(text)
-        if m_charge:
-            doc_info["charge_name"] = m_charge.group(1).strip()
+        is_clearly_non_criminal = bool(
+            _NON_CRIMINAL_DOC_OR_CASE_RE.search(
+                f"{doc_info.get('case_no') or ''} {doc_info.get('document_type') or ''}"
+            )
+        )
+        if not is_clearly_non_criminal:
+            for m_charge in _DOC_CHARGE_RE.finditer(text):
+                cand_charge = m_charge.group(1).strip()
+                if cand_charge not in _DOC_CHARGE_EXCLUSIONS:
+                    doc_info["charge_name"] = cand_charge
+                    break
 
         m_party = _SUMMONED_PARTY_RE.search(text)
         if m_party:
@@ -473,9 +539,10 @@ def _extract_pdf_text_sync(data: bytes, filename: str) -> str:
     try:
         with pdfplumber.open(io.BytesIO(data)) as pdf:
             total = len(pdf.pages)
-            # Read first 3 pages (header/case_no/parties) + last 2 pages (dispositive ruling/appeal clause/judge)
+            # Read first 3 pages (header/case_no/parties) + last 4 pages
+            # (dispositive ruling/appeal clause/judge before attached statutory appendices)
             indices = list(range(min(3, total)))
-            for idx in range(max(0, total - 2), total):
+            for idx in range(max(0, total - 4), total):
                 if idx not in indices:
                     indices.append(idx)
             pages_text = [pdf.pages[i].extract_text() or "" for i in indices]

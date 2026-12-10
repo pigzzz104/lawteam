@@ -367,5 +367,19 @@ def format_court_doc_filename(
     safe_ext = ext if ext.startswith(".") else f".{ext}"
     date_part = sanitize_segment(received_date, fallback="unknown-date", max_len=16)
     case_part = sanitize_segment(case_number or "未立案", fallback="未立案", max_len=40)
-    title_part = sanitize_segment(doc_title, fallback="司法文书", max_len=50)
+    clean_title = (doc_title or "").strip()
+    if case_number:
+        norm_cn = case_number.strip()
+        variants = {
+            norm_cn,
+            norm_cn.replace("（", "(").replace("）", ")"),
+            norm_cn.replace("(", "（").replace(")", "）"),
+        }
+        for v in variants:
+            if v and clean_title.startswith(v):
+                stripped = clean_title[len(v) :].lstrip(" _-—：:、")
+                if len(stripped) >= 2:
+                    clean_title = stripped
+                    break
+    title_part = sanitize_segment(clean_title, fallback="司法文书", max_len=50)
     return sanitize_filename(f"{date_part}_{case_part}_{title_part}{safe_ext}")

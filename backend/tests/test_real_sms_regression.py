@@ -1,0 +1,161 @@
+"""Regression tests derived from real-world court SMS & delivery document audits."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+from app.services import file_bridge
+from app.services.court_fetcher import _extract_court_fields_from_text
+from app.services.sms_parser import extract_case_number_from_text, parse_sms_regex
+from app.services.triage_pipeline import merge_court_pdf_metadata
+
+
+def test_zxfw_sms_filters_bare_portal_homepage_link() -> None:
+    sms = (
+        "【上海市徐汇区人民法院】张晨你好，请查收（2026）沪0104民初25139号案件中你的送达文书。"
+        "点击链接查阅：https://zxfw.court.gov.cn/zxfw/#/pagesAjkj/app/wssd/index"
+        "?qdbh=11111111111111111111111111111111&sdbh=22222222222222222222222222222222"
+        "&sdsin=33333333333333333333333333333333 。"
+        "您也可以登录https://zxfw.court.gov.cn/ 或搜索“人民法院在线服务全国版”小程序查看详情。"
+    )
+    parsed = parse_sms_regex(sms, received_at=datetime(2026, 12, 10, 6, 0, tzinfo=timezone.utc))
+    assert len(parsed["court_links"]) == 1
+    assert "qdbh=" in parsed["court_links"][0]["url"]
+    assert parsed["client_hint"] is None
+    assert parsed["sms_recipient_name"] == "张晨"
+
+
+def test_async_micro_court_hearing_sms_parses_event_and_skips_guide_link() -> None:
+    sms = (
+        "【上海市松江区人民法院】张晨：关于（2026）沪0117民初15026号案件，"
+        "将定于2026年12月14日12时00分至2026年12月14日16时00分以异步微法庭方式进行庭审，预计启动宣判。"
+        "作为本案诉讼代理人，请您在规定时间内进入庭审。"
+        "点击链接查看操作指引：https://shwft.12368.sh.cn/wft-web/zhiyin/messageStatic/index_v7.html"
+    )
+    parsed = parse_sms_regex(sms, received_at=datetime(2026, 12, 10, 6, 0, tzinfo=timezone.utc))
+    assert parsed["case_number"] == "（2026）沪0117民初15026号"
+    assert parsed["event_type_guess"] == "hearing_scheduled"
+    assert parsed["hearing_time"] == "2026-12-14T12:00:00+08:00"
+    assert parsed["hearing_location"] == "异步微法庭"
+    assert parsed["suggested_stage"] == "待开庭/审理"
+    assert parsed["court_links"] == []
+
+
+def test_corporate_addressee_prevents_opponent_counsel_misattribution() -> None:
+    sms = (
+        "【上海市普陀区人民法院】甲科技有限公司你好，请查收（2026）沪0107执4727号案件中你的送达文书。"
+        "点击链接查阅：https://zxfw.court.gov.cn/zxfw/#/pagesAjkj/app/wssd/index"
+        "?qdbh=aaaa&sdbh=bbbb&sdsin=cccc"
+    )
+    parsed = parse_sms_regex(sms, received_at=datetime(2026, 12, 10, 6, 0, tzinfo=timezone.utc))
+    assert parsed["client_hint"] == "甲科技有限公司"
+    assert parsed["case_category_guess"] == "enforcement"
+
+    # Even if opponent party has listed counsel in PDF, corporate addressee client_hint must win
+    pdf_doc = {
+        "document_type": "执行裁定书",
+        "doc_event_type": "document_served",
+        "case_no": "（2026）沪0107执4727号",
+        "party_agents": [
+            {"name": "乙某", "agents": ["对方律师"]},
+            {"name": "甲科技有限公司", "agents": []},
+        ],
+    }
+    merged = merge_court_pdf_metadata(parsed, [pdf_doc], lawyer_names={"张晨"})
+    assert merged["client_hint"] == "甲科技有限公司"
+    assert merged.get("client_name_guess") is None
+
+
+def test_non_lawyer_personal_recipient_preferred_over_unanchored_pdf_fallback() -> None:
+    sms = (
+        "【上海市徐汇区人民法院】李明你好，请查收（2026）沪0104民初10001号案件中你的送达文书。"
+        "点击链接查阅：https://zxfw.court.gov.cn/zxfw/#/pagesAjkj/app/wssd/index"
+        "?qdbh=aaaa&sdbh=bbbb&sdsin=cccc"
+    )
+    parsed = parse_sms_regex(sms, received_at=datetime(2026, 12, 10, 6, 0, tzinfo=timezone.utc))
+    assert parsed["sms_recipient_name"] == "李明"
+
+    pdf_doc = {
+        "document_type": "民事裁定书",
+        "doc_event_type": "document_served",
+        "case_no": "（2026）沪0104民初10001号",
+        "party_agents": [
+            {"name": "对方当事甲", "agents": ["对方律师"]},
+            {"name": "李明", "agents": []},
+        ],
+    }
+    merged = merge_court_pdf_metadata(parsed, [pdf_doc], lawyer_names={"张晨"})
+    assert merged["client_name_guess"] == "李明"
+
+
+def test_preservation_filing_and_judge_assignment_sms_extraction() -> None:
+    sms_filing = (
+        "【上海市徐汇区人民法院】你好，王某，你申请执行某文化科技有限公司财产保全一案，"
+        "本院已于2026年11月26日立案执行，案号为（2026）沪0104执保5175号。"
+    )
+    p1 = parse_sms_regex(sms_filing, received_at=datetime(2026, 12, 10, 6, 0, tzinfo=timezone.utc))
+    assert p1["case_number"] == "（2026）沪0104执保5175号"
+    assert p1["case_category_guess"] == "enforcement"
+    assert p1["event_date"] == "2026-11-26"
+    assert p1["client_hint"] == "王某"
+
+    sms_judge = (
+        "【上海市徐汇区人民法院】你好，王某，你申请保全某文化科技有限公司财产保全一案，"
+        "案号为（2026）沪0104执保5175号，承办法官已确定为刘霞，"
+        "办公地址上海市徐汇区龙漕路128号、联系电话34168168。"
+    )
+    p2 = parse_sms_regex(sms_judge, received_at=datetime(2026, 12, 10, 6, 0, tzinfo=timezone.utc))
+    assert p2["client_hint"] == "王某"
+    assert p2["judge_name"] == "刘霞"
+    assert p2["judge_phone"] == "34168168"
+
+
+def test_case_number_rejects_admin_policy_doc_numbers() -> None:
+    text = "根据《关于实施阶段性缓缴政策的通知》（粤人社规〔2022〕11号）规定办理。"
+    assert extract_case_number_from_text(text) is None
+    assert extract_case_number_from_text("沪劳人仲（2026）100号裁决书") == "沪劳人仲（2026）100号"
+
+
+def test_evidence_attachment_and_non_criminal_notice_do_not_pollute_fields() -> None:
+    # 1. Evidence PDF containing company phone, work location, transcript markers
+    ev_text = (
+        "原劳动合同已无法继续按照原岗位、原工作地点及原履行条件继续履行。\n"
+        "企业联系电话: 13800138000 企业电子邮箱：hr@example.com\n"
+        "申请人：[00:01:23] 我确认。\n"
+        "被申请人：人事 好的。\n"
+    )
+    ev_info = _extract_court_fields_from_text(
+        ev_text,
+        "被告证据7-企业信用信息公示报告.pdf",
+        has_text=True,
+    )
+    assert ev_info["hearing_location"] is None
+    assert ev_info["judge_phone"] is None
+    assert ev_info["party_agents"] == []
+
+    # 2. Enforcement notice citing Criminal Law "单位犯前款罪的" must not set charge_name
+    enf_text = (
+        "桐乡市人民法院\n"
+        "执行通知书\n"
+        "（2026）浙0483执10509号\n"
+        "根据《中华人民共和国刑法》第三百一十三条规定，单位犯前款罪的，对单位判处罚金。\n"
+        "联系电话：0573-88905172\n"
+    )
+    enf_info = _extract_court_fields_from_text(
+        enf_text,
+        "2执行通知书、被执行人须知.pdf",
+        has_text=True,
+    )
+    assert enf_info["doc_event_type"] == "enforcement_notice_served"
+    assert enf_info["charge_name"] is None
+    assert enf_info["judge_phone"] == "0573-88905172"
+
+
+def test_format_court_doc_filename_deduplicates_leading_case_number() -> None:
+    name = file_bridge.format_court_doc_filename(
+        received_date="2026-12-10",
+        case_number="（2026）沪0113民初25775号",
+        doc_title="（2026）沪0113民初25775号民事判决书",
+        ext=".pdf",
+    )
+    assert name == "2026-12-10_（2026）沪0113民初25775号_民事判决书.pdf"
